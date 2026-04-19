@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Allows sharing files from the app's internal cache directory -->
+    <cache-path name="qr_share" path="qr_share/" />
+</paths>

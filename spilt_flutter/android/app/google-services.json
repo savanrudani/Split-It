@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1067266274012",
+    "project_id": "spiltapp-b3f9c",
+    "storage_bucket": "spiltapp-b3f9c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067266274012:android:2026e164e0ce1b8edc7a19",
+        "android_client_info": {
+          "package_name": "com.spiltapp.spilt_flutter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1067266274012-b8p9vcbfptvhbkkl5s8hjh43p4f13657.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.spiltapp.spilt_flutter",
+            "certificate_hash": "9df07d502de4750e6704062daeb9fbd4d6ff55fd"
+          }
+        },
+        {
+          "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5kzdja3SlpTnXXAvBzf8Vd_W0AWr_w5w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

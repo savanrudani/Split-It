@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 splash screen animated icon.
+  Canvas: 108×108dp. Safe/visible zone: 72×72dp centered (18dp inset each side).
+  Animation: icon scales from 0 → 1.12 → 1.0 (overshoot bounce) + fade in.
+  Duration: ~700ms total so it plays fully within the 1000ms window.
+-->
+<animated-vector
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+
+            <!-- Entire icon group — pivot at center, animated -->
+            <group
+                android:name="icon_group"
+                android:pivotX="54"
+                android:pivotY="54"
+                android:scaleX="0"
+                android:scaleY="0"
+                android:alpha="0">
+
+                <!-- Rounded square background - BLACK -->
+                <path
+                    android:name="bg"
+                    android:fillColor="#000000"
+                    android:pathData="
+                        M36,22
+                        Q22,22 22,36
+                        L22,72
+                        Q22,86 36,86
+                        L72,86
+                        Q86,86 86,72
+                        L86,36
+                        Q86,22 72,22
+                        Z" />
+
+                <!-- ₹ symbol — White on Black -->
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M38,36 L70,36 Q72,36 72,38 Q72,40 70,40 L38,40 Q36,40 36,38 Q36,36 38,36 Z" />
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M38,44 L70,44 Q72,44 72,46 Q72,48 70,48 L38,48 Q36,48 36,46 Q36,44 38,44 Z" />
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M38,36 L42,36 L42,72 L38,72 Q36,72 36,70 L36,38 Q36,36 38,36 Z" />
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M44,48 L68,48 L44,72 L40,72 Z" />
+
+                <!-- Branding text area (Moved higher up into the 72dp safe circle) -->
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M34,78 L74,78 L74,84 L34,84 Z" />
+
+            </group>
+
+        </vector>
+    </aapt:attr>
+
+    <!-- Phase 1 (0–400ms): scale 0→1.12 + fade 0→1 -->
+    <!-- Phase 2 (400–550ms): scale 1.12→0.95 (pull back) -->
+    <!-- Phase 3 (550–700ms): scale 0.95→1.0 (settle) -->
+    <target android:name="icon_group">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+
+                <!-- Scale X: 3-phase bounce -->
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:propertyName="scaleX"
+                        android:valueFrom="0.0"
+                        android:valueTo="1.12"
+                        android:duration="400"
+                        android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.12"
+                        android:valueTo="0.95"
+                        android:duration="150"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                    <objectAnimator
+                        android:propertyName="scaleX"
+                        android:valueFrom="0.95"
+                        android:valueTo="1.0"
+                        android:duration="150"
+                        android:interpolator="@android:interpolator/decelerate_quad" />
+                </set>
+
+                <!-- Scale Y: same 3-phase bounce -->
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:propertyName="scaleY"
+                        android:valueFrom="0.0"
+                        android:valueTo="1.12"
+                        android:duration="400"
+                        android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.12"
+                        android:valueTo="0.95"
+                        android:duration="150"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                    <objectAnimator
+                        android:propertyName="scaleY"
+                        android:valueFrom="0.95"
+                        android:valueTo="1.0"
+                        android:duration="150"
+                        android:interpolator="@android:interpolator/decelerate_quad" />
+                </set>
+
+                <!-- Alpha: fade in quickly at start -->
+                <objectAnimator
+                    android:propertyName="alpha"
+                    android:valueFrom="0.0"
+                    android:valueTo="1.0"
+                    android:duration="200"
+                    android:interpolator="@android:interpolator/decelerate_quad" />
+
+            </set>
+        </aapt:attr>
+    </target>
+
+</animated-vector>

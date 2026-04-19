@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="%PUBLIC_URL%/logo192.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#f7f8fc" />
+  <meta name="description" content="Spilt — split expenses with friends" />
+  <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
+  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+  <title>Spilt</title>
+  <style>
+    /* Prevent white flash on load / retry / offline */
+    html,
+    body {
+      margin: 0;
+      background: #f7f8fc;
+    }
+
+    #root {
+      min-height: 100vh;
+      background: #f7f8fc;
+    }
+  </style>
+  <script>
+    // Suppress "Script error." from Android WebView injected scripts.
+    // Must run BEFORE the React bundle so we register in capture phase first.
+    (function () {
+      function suppress(e) {
+        var msg = e.message || e.reason && (e.reason.message || String(e.reason)) || '';
+        if (!msg || msg === 'Script error.' || msg === 'error') {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      }
+      window.addEventListener('error', suppress, true);
+      window.addEventListener('unhandledrejection', suppress, true);
+    })();
+  </script>
+</head>
+
+<body>
+  <noscript>You need to enable JavaScript to run this app.</noscript>
+  <div id="root"></div>
+</body>
+
+</html>

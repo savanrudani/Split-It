@@ -1,0 +1,34 @@
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+/* UPI Info Box for both Light and Dark mode */
+.upi-info-box {
+  background-color: #f0f4ff;
+  border: 1px solid #cce0ff;
+  color: #667eea;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 8px;
+  text-align: center;
+  box-shadow: 0 2px 4px rgba(102, 126, 234, 0.08);
+}
+
+body.dark .upi-info-box {
+  background-color: #1a1a35;
+  border: 1px solid #2a2a45;
+  color: #a78bfa;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}

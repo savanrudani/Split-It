@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native splash: just the gradient, no icon.
+     Flutter immediately takes over and animates the icon in,
+     creating a seamless transition. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#000000"
+                android:endColor="#000000"
+                android:angle="135"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:bottom="48dp">
+        <bitmap
+            android:src="@drawable/branding"
+            android:gravity="bottom|center_horizontal" />
+    </item>
+</layer-list>
