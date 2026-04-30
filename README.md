@@ -1,4 +1,4 @@
-# 💸 SplitPay v2
+# 💸 SplitPay
 
 SplitPay is a comprehensive money management and expense splitting application designed to help individuals and groups track their finances with ease. This repository is a monorepo containing the web client, mobile application, and backend cloud functions.
 
