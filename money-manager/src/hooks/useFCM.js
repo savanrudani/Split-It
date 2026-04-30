@@ -149,12 +149,14 @@ export const sendPushNotification = async ({ toUid, title, body, data = {} }) =>
   const chatId    = data.chatId    || '';
   const splitId   = data.splitId   || '';
   const msgId     = data.msgId     || '';
+  const senderUid = data.senderUid || '';
+  const requestId = data.requestId || '';
 
   // In Flutter WebView: delegate to Dart (no CORS restrictions in native HTTP)
-  // Format: sendNotification|<token>|<title>|<body>|<friendUid>|<notifType>|<amount>|<chatId>|<splitId>|<msgId>
+  // Format: sendNotification|<token>|<title>|<body>|<friendUid>|<notifType>|<amount>|<chatId>|<splitId>|<msgId>|<senderUid>|<toUid>|<requestId>
   if (typeof window.Android !== 'undefined') {
     window.Android.postMessage(
-      `sendNotification|${token}|${title}|${body || ''}|${friendUid}|${notifType}|${amount}|${chatId}|${splitId}|${msgId}`
+      `sendNotification|${token}|${title}|${body || ''}|${friendUid}|${notifType}|${amount}|${chatId}|${splitId}|${msgId}|${senderUid}|${toUid}|${requestId}`
     );
     console.log('[FCM] ✅ Delegated to Flutter native');
     return;

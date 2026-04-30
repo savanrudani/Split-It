@@ -163,7 +163,7 @@ export const sendFriendRequest = async (fromUid, fromProfile, toUid) => {
   const snap = await getDocs(q);
   if (!snap.empty) return; // already sent
 
-  await addDoc(collection(db, 'friendRequests'), {
+  const ref = await addDoc(collection(db, 'friendRequests'), {
     fromUid,
     toUid,
     fromName: fromProfile.name || '',
@@ -176,7 +176,12 @@ export const sendFriendRequest = async (fromUid, fromProfile, toUid) => {
     toUid,
     title: fromProfile.name || 'Spilt',
     body: `${fromProfile.name} sent you a friend request on SpiltPay`,
-    data: { notifType: 'friendRequest' },
+    data: {
+      notifType: 'friendRequest',
+      fromUid,
+      toUid,
+      requestId: ref.id,
+    },
   });
 };
 
@@ -274,12 +279,29 @@ export const useLedger = (myUid, friends) => {
   useEffect(() => {
     if (!myUid) return;
 
-    // Reset ledger to only current friends — removes deleted friends instantly
     if (friends.length === 0) {
       setLedger({});
       return;
     }
 
+    // ── Cache-first: render instantly from localStorage ───────────────────────
+    try {
+      const cachedStr = localStorage.getItem(`ledger_${myUid}`);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        if (Object.keys(cached).length > 0) {
+          // Only keep keys that are still friends
+          const friendUidSet = new Set(friends.map(f => f.uid));
+          const pruned = {};
+          for (const k of Object.keys(cached)) {
+            if (friendUidSet.has(k)) pruned[k] = cached[k];
+          }
+          if (Object.keys(pruned).length > 0) setLedger(pruned);
+        }
+      }
+    } catch (_) {}
+
+    // ── Live Firestore listeners update in background ─────────────────────────
     const friendUids = new Set(friends.map(f => f.uid));
 
     const unsubs = friends.map((friend) => {
@@ -289,26 +311,27 @@ export const useLedger = (myUid, friends) => {
           const data = snap.data();
           const myBalance = data[myUid] || 0;
           setLedger((prev) => {
-            // Drop any keys no longer in friends list while updating
             const next = {};
             for (const k of Object.keys(prev)) {
               if (friendUids.has(k)) next[k] = prev[k];
             }
             next[friend.uid] = myBalance;
+            // Persist updated ledger to localStorage
+            try { localStorage.setItem(`ledger_${myUid}`, JSON.stringify(next)); } catch (_) {}
             return next;
           });
         } else {
-          // Ledger doc deleted (friend removed) — drop from state
           setLedger((prev) => {
             const next = { ...prev };
             delete next[friend.uid];
+            try { localStorage.setItem(`ledger_${myUid}`, JSON.stringify(next)); } catch (_) {}
             return next;
           });
         }
       });
     });
 
-    // Also prune any stale keys immediately when friends list shrinks
+    // Prune stale keys immediately when friends list shrinks
     setLedger((prev) => {
       const next = {};
       for (const k of Object.keys(prev)) {

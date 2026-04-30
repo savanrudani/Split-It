@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   collection, addDoc, onSnapshot, updateDoc, deleteDoc,
   query, orderBy, limitToLast, getDocs, endBefore,
-  serverTimestamp, doc,
+  serverTimestamp, doc, setDoc
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { chatId } from './useFirestore';
@@ -14,6 +14,7 @@ const useChat = (myUid, friendUid) => {
   const [loading, setLoading]           = useState(true);
   const [hasMore, setHasMore]           = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [reconnectTrigger, setReconnectTrigger] = useState(0);
 
   const cid = myUid && friendUid ? chatId(myUid, friendUid) : null;
 
@@ -22,6 +23,21 @@ const useChat = (myUid, friendUid) => {
   // All older-page messages accumulated (prepended before the live window)
   const olderMsgs = useRef([]);
 
+  // Force reconnect when app wakes up from background or network reconnects
+  useEffect(() => {
+    const handleWakeUp = () => {
+      if (document.visibilityState === 'visible') {
+        setReconnectTrigger(prev => prev + 1);
+      }
+    };
+    window.addEventListener('visibilitychange', handleWakeUp);
+    window.addEventListener('online', handleWakeUp);
+    return () => {
+      window.removeEventListener('visibilitychange', handleWakeUp);
+      window.removeEventListener('online', handleWakeUp);
+    };
+  }, []);
+
   useEffect(() => {
     if (!cid) return;
     olderMsgs.current  = [];
@@ -29,6 +45,18 @@ const useChat = (myUid, friendUid) => {
     setMessages([]);
     setHasMore(false);
     setLoading(true);
+
+    // ── Cache-first: render instantly from localStorage ───────────────────────
+    try {
+      const cachedStr = localStorage.getItem(`chat_${cid}`);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        if (cached.length > 0) {
+          setMessages(cached);
+          setLoading(false);
+        }
+      }
+    } catch (_) {}
 
     // Live subscription — last 50 messages (all types), real-time
     const q = query(
@@ -53,12 +81,14 @@ const useChat = (myUid, friendUid) => {
       // Deduplicate: older pages prepended, then recent window
       const olderIds = new Set(olderMsgs.current.map(m => m.id));
       const freshRecent = recent.filter(m => !olderIds.has(m.id));
-      setMessages([...olderMsgs.current, ...freshRecent]);
+      const nextMessages = [...olderMsgs.current, ...freshRecent];
+      setMessages(nextMessages);
+      try { localStorage.setItem(`chat_${cid}`, JSON.stringify(nextMessages)); } catch (_) {}
       setLoading(false);
     });
 
     return unsub;
-  }, [cid, myUid]);
+  }, [cid, myUid, reconnectTrigger]);
 
   // Called when user taps "↑ Load older messages"
   const loadOlder = useCallback(async () => {
@@ -97,7 +127,23 @@ const useChat = (myUid, friendUid) => {
 
   const sendMessage = async (msg) => {
     if (!cid) return;
-    await addDoc(collection(db, 'chats', cid, 'messages'), {
+
+    // 1. Generate a new document reference so we know the ID instantly
+    const newDocRef = doc(collection(db, 'chats', cid, 'messages'));
+
+    // 2. Optimistically update the UI instantly (0ms delay)
+    const optimisticMsg = {
+      ...msg,
+      id: newDocRef.id,
+      createdAt: new Date(), // Fake local timestamp so it renders at the bottom instantly
+      isOptimistic: true     // Optional flag to style it as "sending..."
+    };
+    
+    // Instantly show the message on screen before the server even responds
+    setMessages(prev => [...prev, optimisticMsg]);
+
+    // 3. Send to server and await it (as requested)
+    await setDoc(newDocRef, {
       ...msg,
       createdAt: serverTimestamp(),
     });

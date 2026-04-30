@@ -240,6 +240,7 @@ const Chat = ({ user, friend, onBack, messages, loading, sendMessage, balance,
     useEffect(() => {
         friendRef.current = friend;
         initialScrollDone.current = false; // reset on friend change
+        chatOpenedAt.current = Date.now(); // reset timer on friend change
     }, [friend]);
 
     const bottomRef = useRef(null);
@@ -247,6 +248,7 @@ const Chat = ({ user, friend, onBack, messages, loading, sendMessage, balance,
     const initialScrollDone = useRef(false);
     const sentinelRef = useRef(null);         // top-of-chat sentinel for auto-load-older
     const savedScrollHeight = useRef(null);   // scroll anchor for load-older
+    const chatOpenedAt = useRef(Date.now());
 
     const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 3000); };
 
@@ -254,13 +256,26 @@ const Chat = ({ user, friend, onBack, messages, loading, sendMessage, balance,
     // Skip entirely when load-older is in progress — we'll anchor scroll instead.
     useLayoutEffect(() => {
         if (!messages.length || savedScrollHeight.current) return; // skip during load-older
-        if (!initialScrollDone.current) {
-            if (!loading) {
-                bottomRef.current?.scrollIntoView({ behavior: 'instant' });
+        
+        const chatBody = chatBodyRef.current;
+        if (!chatBody) return;
+
+        // If the chat was opened recently, or switching friends, force INSTANT snap
+        const isJustOpened = Date.now() - chatOpenedAt.current < 2000;
+
+        if (!initialScrollDone.current || isJustOpened) {
+            // Snap to bottom immediately. No animation.
+            chatBody.scrollTop = chatBody.scrollHeight;
+            // Mark initial scroll as done only once we have actual messages
+            if (messages.length > 0) {
                 initialScrollDone.current = true;
             }
         } else {
-            bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+            // Normal behavior for new messages arriving while looking at the chat
+            const isNearBottom = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 500;
+            if (isNearBottom) {
+                bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }
         }
     }, [messages, loading]);
 

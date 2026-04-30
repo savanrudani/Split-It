@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -81,14 +82,84 @@ const _kPayChannelDesc = 'Payment confirmation and receipt alerts';
 final FlutterLocalNotificationsPlugin _localNotif =
     FlutterLocalNotificationsPlugin();
 
-// ─── Background notification action handler ───────────────────────────────────
+String _chatId(String uid1, String uid2) {
+  final list = [uid1, uid2];
+  list.sort();
+  return list.join('_');
+}
+
+Future<void> _handleNotificationActionInFirestore(String actionId, Map<String, dynamic> data) async {
+  try {
+    await Firebase.initializeApp();
+    final db = FirebaseFirestore.instance;
+    final friendUid = data['friendUid'] ?? '';
+    final msgId = data['msgId'] ?? '';
+    final chatId = data['chatId'] ?? '';
+    final senderUid = data['senderUid'] ?? '';
+    final toUid = data['toUid'] ?? '';
+    final requestId = data['requestId'] ?? '';
+    final amount = double.tryParse(data['amount'] ?? '0') ?? 0.0;
+
+    if (actionId == 'action_received') {
+      if (chatId.isEmpty || msgId.isEmpty || toUid.isEmpty || senderUid.isEmpty) return;
+      await db.runTransaction((tx) async {
+        final ledgerRef = db.collection('ledger').doc(chatId);
+        final ledgerSnap = await tx.get(ledgerRef);
+        final lData = ledgerSnap.exists ? ledgerSnap.data()! : <String, dynamic>{};
+        final receiverBalance = (lData[toUid] as num?)?.toDouble() ?? 0.0;
+        final newReceiverBalance = receiverBalance - amount;
+        tx.set(ledgerRef, {
+          toUid: newReceiverBalance,
+          senderUid: -newReceiverBalance,
+        }, SetOptions(merge: true));
+
+        final msgRef = db.collection('chats').doc(chatId).collection('messages').doc(msgId);
+        tx.update(msgRef, {
+          'type': 'payment',
+          'confirmedByUid': toUid,
+          'text': 'Confirmed receipt of ₹${amount.toStringAsFixed(2)}',
+        });
+      });
+    } else if (actionId == 'action_not_received') {
+      if (chatId.isEmpty || msgId.isEmpty) return;
+      await db.collection('chats').doc(chatId).collection('messages').doc(msgId).update({
+        'type': 'pendingPayment',
+        'disputed': true,
+      });
+    } else if (actionId == 'action_accept') {
+      final fromUid = data['fromUid'] ?? '';
+      if (requestId.isEmpty || toUid.isEmpty || fromUid.isEmpty) return;
+      await db.runTransaction((tx) async {
+        final reqRef = db.collection('friendRequests').doc(requestId);
+        tx.delete(reqRef);
+        final myFriendRef = db.collection('users').doc(toUid).collection('friends').doc(fromUid);
+        final theirFriendRef = db.collection('users').doc(fromUid).collection('friends').doc(toUid);
+        tx.set(myFriendRef, {'uid': fromUid, 'addedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+        tx.set(theirFriendRef, {'uid': toUid, 'addedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      });
+    } else if (actionId == 'action_decline') {
+      if (requestId.isEmpty) return;
+      await db.collection('friendRequests').doc(requestId).delete();
+    }
+  } catch (e) {
+    debugPrint('Firestore action error: $e');
+  }
+}
+
 // Must be top-level. Called when user taps an action button on a notification
 // while app is in background or terminated.
 @pragma('vm:entry-point')
-void _onBackgroundNotificationResponse(NotificationResponse response) {
+void _onBackgroundNotificationResponse(NotificationResponse response) async {
   final payload = response.payload ?? '';
   final actionId = response.actionId ?? '';
   debugPrint('[Notif] Background action: $actionId payload: $payload');
+  
+  Map<String, dynamic> data = {};
+  try { data = jsonDecode(payload) as Map<String, dynamic>; } catch (_) {}
+  
+  // Directly write to Firestore without waking the WebView
+  await _handleNotificationActionInFirestore(actionId, data);
+  
   // Pipes the action into the stream so the widget can handle it when alive
   _notifActionStream.add(response);
 }
@@ -115,32 +186,6 @@ void _showStyledNotification({
   final payload   = jsonEncode(data);
   final id        = DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF;
 
-  List<AndroidNotificationAction> actions = [];
-  switch (notifType) {
-    case 'pendingPayment':
-      actions = [
-        const AndroidNotificationAction('action_received',     '✅ Received',     showsUserInterface: true),
-        const AndroidNotificationAction('action_not_received', '❌ Not Received', showsUserInterface: true),
-      ];
-      break;
-    case 'friendRequest':
-      actions = [
-        const AndroidNotificationAction('action_accept',  '✅ Accept',  showsUserInterface: true),
-        const AndroidNotificationAction('action_decline', '❌ Decline', showsUserInterface: false),
-      ];
-      break;
-    case 'payerConfirm':
-      actions = [
-        const AndroidNotificationAction('action_paid',     '✅ Yes, I Paid', showsUserInterface: true),
-        const AndroidNotificationAction('action_not_paid', '❌ Not Paid',     showsUserInterface: false),
-      ];
-      break;
-    default:
-      actions = [
-        const AndroidNotificationAction('action_open_chat', '💬 Open Chat', showsUserInterface: true),
-      ];
-  }
-
   final androidDetails = AndroidNotificationDetails(
     _kPaymentChannel,
     _kPayChannelName,
@@ -153,7 +198,6 @@ void _showStyledNotification({
       contentTitle: title,
       summaryText: 'SpiltPay',
     ),
-    actions: actions,
   );
 
   _localNotif.show(
@@ -377,9 +421,12 @@ class _WebViewPageState extends State<WebViewPage> with WidgetsBindingObserver, 
 
 
   // ─── Handle a notification action button tap ───────────────────────────────
-  void _handlePayloadAction({required String actionId, required String payload}) {
+  void _handlePayloadAction({required String actionId, required String payload}) async {
     Map<String, dynamic> data = {};
     try { data = jsonDecode(payload) as Map<String, dynamic>; } catch (_) {}
+    // First apply to Firestore natively
+    await _handleNotificationActionInFirestore(actionId, data);
+
     final friendUid = data['friendUid'] ?? '';
 
     switch (actionId) {
@@ -531,7 +578,7 @@ class _WebViewPageState extends State<WebViewPage> with WidgetsBindingObserver, 
         _handleGetContacts();
         break;
       case 'sendNotification':
-        // Format: sendNotification|<fcmToken>|<title>|<body>|<friendUid>|<notifType>|<amount>|<chatId>|<splitId>|<msgId>
+        // Format: sendNotification|<fcmToken>|<title>|<body>|<friendUid>|<notifType>|<amount>|<chatId>|<splitId>|<msgId>|<senderUid>|<toUid>|<requestId>
         if (parts.length >= 4) {
           _sendFlutterNotification(
             token:      parts[1],
@@ -543,6 +590,9 @@ class _WebViewPageState extends State<WebViewPage> with WidgetsBindingObserver, 
             chatId:     parts.length > 7 ? parts[7] : '',
             splitId:    parts.length > 8 ? parts[8] : '',
             msgId:      parts.length > 9 ? parts[9] : '',
+            senderUid:  parts.length > 10 ? parts[10] : '',
+            toUid:      parts.length > 11 ? parts[11] : '',
+            requestId:  parts.length > 12 ? parts[12] : '',
           );
         }
         break;
@@ -612,6 +662,9 @@ class _WebViewPageState extends State<WebViewPage> with WidgetsBindingObserver, 
     String chatId     = '',
     String splitId    = '',
     String msgId      = '',
+    String senderUid  = '',
+    String toUid      = '',
+    String requestId  = '',
   }) async {
     try {
       final accessToken = await _getAccessToken();
@@ -636,6 +689,9 @@ class _WebViewPageState extends State<WebViewPage> with WidgetsBindingObserver, 
               'chatId':    chatId,
               'splitId':   splitId,
               'msgId':     msgId,
+              'senderUid': senderUid,
+              'toUid':     toUid,
+              'requestId': requestId,
             },
             'android': {'priority': 'HIGH'},
           },

@@ -5,8 +5,7 @@ import { useFriends, useLedger, removeFriend, updateLedgerAfterSplit, saveSplit,
 import useChat from './hooks/useChat';
 import { useUnread, markChatAsRead } from './hooks/useUnread';
 import { useTransactions } from './hooks/useSplits';
-import { sendPushNotification } from './hooks/useFCM';
-import useFCM from './hooks/useFCM';
+import useFCM, { sendPushNotification } from './hooks/useFCM';
 import Login from './components/Login/Login';
 import Home from './components/Home/Home';
 import Chat from './components/Chat/Chat';
@@ -35,6 +34,7 @@ function App() {
   const [homeModalOpen, setHomeModalOpen] = useState(false);
   const closeHomeModalRef = useRef(null);
   const splitBackRef = useRef(null); // SplitModal registers its step-aware back handler here
+  const [pendingFCMOpen, setPendingFCMOpen] = useState(null); // Queue FCM open until friends load
 
   // Wraps any async action: shows spinner, prevents re-entry, hides spinner when done.
   // Safety timeout: if an operation hangs for >12 s (e.g. Firebase not responding),
@@ -168,7 +168,7 @@ function App() {
             const oldQ = query(collection(db, 'chats', cid, 'messages'), where('type', '==', 'pendingPayment'));
             const oldSnap = await getDocs(oldQ);
             await Promise.all(oldSnap.docs.map((d) => deleteDoc(doc(db, 'chats', cid, 'messages', d.id))));
-            await addDoc(collection(db, 'chats', cid, 'messages'), {
+            const newMsgRef = await addDoc(collection(db, 'chats', cid, 'messages'), {
               type: 'pendingPayment',
               senderUid: user.uid,
               senderName: user.name,
@@ -177,7 +177,7 @@ function App() {
               createdAt: serverTimestamp(),
             });
             const _pendingFriend = friends.find(f => f.uid === friendUid);
-            await sendPushNotification({ toUid: friendUid, title: user.name || 'Spilt', body: `${user.name} sent you ₹${Number(amount).toFixed(2)} — did you receive it?`, data: { friendUid: user.uid, notifType: 'pendingPayment', amount: String(amount) }});
+            await sendPushNotification({ toUid: friendUid, title: user.name || 'Spilt', body: `${user.name} sent you ₹${Number(amount).toFixed(2)} — did you receive it?`, data: { friendUid: user.uid, notifType: 'pendingPayment', amount: String(amount), msgId: newMsgRef.id, chatId: cid, senderUid: user.uid, toUid: friendUid }});
           } catch (_) {}
           localStorage.removeItem('pendingPayConfirm');
           setPendingConfirm(null);
@@ -188,10 +188,10 @@ function App() {
       }
     };
     return () => { window.onUPIResponse = null; };
-  }, [user]);
+  }, [user, friends]); // Added friends to dependencies to prevent stale closures
 
   const isSyncingRef = React.useRef(false);
-  const forceDataSync = async () => {
+  const forceDataSync = React.useCallback(async () => {
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
     try {
@@ -205,7 +205,7 @@ function App() {
     } finally {
       isSyncingRef.current = false;
     }
-  };
+  }, []);
 
   // Pull-to-refresh from Flutter: force Firestore to re-fetch from server (not cache)
   useEffect(() => {
@@ -220,8 +220,7 @@ function App() {
       }
     };
     return () => { window.onFlutterRefresh = null; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [forceDataSync]);
 
   // ── Auto-sync on app resume ───────────────────────────────────────────────
   useEffect(() => {
@@ -254,12 +253,12 @@ function App() {
     ? (friends.find((f) => f.uid === selectedFriend.uid) || selectedFriend)
     : null;
 
-  const openChat = (friend) => {
+  const openChat = React.useCallback((friend) => {
     setSelectedFriend(friend);
     setView('chat');
     if (user?.uid) markChatAsRead(user.uid, friend.uid);
-  };
-  const goHome = () => { setSelectedFriend(null); setView('home'); };
+  }, [user?.uid]);
+  const goHome = React.useCallback(() => { setSelectedFriend(null); setView('home'); }, []);
   // FCM push notifications
   useFCM(user?.uid);
 
@@ -275,13 +274,30 @@ function App() {
   // Open chat from notification tap
   useEffect(() => {
     const handler = (e) => {
-      const f = friends.find(f => f.uid === e.detail.friendUid);
-      if (f) openChat(f);
+      const targetUid = e.detail.friendUid;
+      const f = friends.find(f => f.uid === targetUid);
+      if (f) {
+        openChat(f);
+      } else {
+        // Friends might still be loading, queue the action
+        setPendingFCMOpen(targetUid);
+      }
     };
     window.addEventListener('openChat', handler);
     return () => window.removeEventListener('openChat', handler);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [friends]);
+
+  // Execute queued FCM open once friends are loaded
+  useEffect(() => {
+    if (pendingFCMOpen && friends.length > 0) {
+      const f = friends.find(f => f.uid === pendingFCMOpen);
+      if (f) {
+        openChat(f);
+        setPendingFCMOpen(null);
+      }
+    }
+  }, [friends, pendingFCMOpen]);
 
   // Handle notification action button taps (Received, Not Received, Accept, Decline)
   useEffect(() => {
@@ -447,14 +463,33 @@ function App() {
     // Silently delete all previous unconfirmed pendingPayment messages
     const oldPending = messages.filter((m) => m.type === 'pendingPayment');
     await Promise.all(oldPending.map((m) => deleteMessage(m.id)));
-    await sendMessage({
+    const { chatId } = await import('./hooks/useFirestore');
+    const { addDoc, collection, serverTimestamp } = await import('firebase/firestore');
+    const { db } = await import('./firebase');
+    const cid = chatId(user.uid, friend.uid);
+    // Create the message and capture its ID so Flutter can update it directly
+    const msgRef = await addDoc(collection(db, 'chats', cid, 'messages'), {
       type: 'pendingPayment',
       senderUid: user.uid,
       senderName: user.name,
       amount,
       text: `${user.name} sent ₹${amount.toFixed(2)} — awaiting confirmation`,
+      createdAt: serverTimestamp(),
     });
-    await sendPushNotification({ toUid: friend.uid, title: user.name || 'Spilt', body: `${user.name} sent you ₹${amount.toFixed(2)} — did you receive it?`, data: { friendUid: user.uid, notifType: 'pendingPayment', amount: String(amount) }});
+    await sendPushNotification({
+      toUid: friend.uid,
+      title: user.name || 'Spilt',
+      body: `${user.name} sent you ₹${amount.toFixed(2)} — did you receive it?`,
+      data: {
+        friendUid: user.uid,
+        notifType: 'pendingPayment',
+        amount: String(amount),
+        msgId: msgRef.id,
+        chatId: cid,
+        senderUid: user.uid,
+        toUid: friend.uid,
+      },
+    });
   });
 
   // Called by Chat when user taps Pay — saves flag so confirm shows on home if app closed
@@ -469,14 +504,18 @@ function App() {
     try {
       if (didPay && pendingConfirm) {
         const { amount, friendUid } = pendingConfirm;
-        const { chatId } = await import('./hooks/useFirestore');
+        const { chatId: cid } = await import('./hooks/useFirestore');
         const { addDoc, collection, serverTimestamp, getDocs, query, where, deleteDoc, doc } = await import('firebase/firestore');
         const { db } = await import('./firebase');
-        const cid = chatId(user.uid, friendUid);
-        const oldQ = query(collection(db, 'chats', cid, 'messages'), where('type', '==', 'pendingPayment'));
+        const chatDocId = cid(user.uid, friendUid);
+        
+        // Clean up old pending cards
+        const oldQ = query(collection(db, 'chats', chatDocId, 'messages'), where('type', '==', 'pendingPayment'));
         const oldSnap = await getDocs(oldQ);
-        await Promise.all(oldSnap.docs.map((d) => deleteDoc(doc(db, 'chats', cid, 'messages', d.id))));
-        await addDoc(collection(db, 'chats', cid, 'messages'), {
+        await Promise.all(oldSnap.docs.map((d) => deleteDoc(doc(db, 'chats', chatDocId, 'messages', d.id))));
+        
+        // Add new pending card
+        const newMsgRef = await addDoc(collection(db, 'chats', chatDocId, 'messages'), {
           type: 'pendingPayment',
           senderUid: user.uid,
           senderName: user.name,
@@ -484,7 +523,21 @@ function App() {
           text: `${user.name} sent ₹${Number(amount).toFixed(2)} — awaiting confirmation`,
           createdAt: serverTimestamp(),
         });
-        await sendPushNotification({ toUid: friendUid, title: user.name || 'Spilt', body: `${user.name} sent you ₹${Number(amount).toFixed(2)} — did you receive it?`, data: { friendUid: user.uid, notifType: 'pendingPayment', amount: String(amount) }});
+
+        // Send push notification with full data payload
+        await sendPushNotification({ 
+          toUid: friendUid, 
+          title: user.name || 'Spilt', 
+          body: `${user.name} sent you ₹${Number(amount).toFixed(2)} — did you receive it?`, 
+          data: { 
+            friendUid: user.uid, 
+            notifType: 'pendingPayment', 
+            amount: String(amount),
+            msgId: newMsgRef.id,
+            chatId: chatDocId,
+            senderUid: user.uid
+          }
+        });
       }
       localStorage.removeItem('pendingPayConfirm');
       setPendingConfirm(null);

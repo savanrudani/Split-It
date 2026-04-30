@@ -13,6 +13,18 @@ export const useMySplits = (uid, month, year) => {
     setAllSplits([]);
     setLoading(true);
 
+    // ── Cache-first: render instantly from localStorage ───────────────────────
+    try {
+      const cachedStr = localStorage.getItem(`splits_${uid}`);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        if (cached.length > 0) {
+          setAllSplits(cached);
+          setLoading(false);
+        }
+      }
+    } catch (_) {}
+
     // Simple single-field query — no composite index required
     const q = query(
       collection(db, 'splits'),
@@ -25,6 +37,7 @@ export const useMySplits = (uid, month, year) => {
         .filter((s) => !(s.hiddenFor || []).includes(uid))
         .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
       setAllSplits(docs);
+      try { localStorage.setItem(`splits_${uid}`, JSON.stringify(docs)); } catch (_) {}
       setLoading(false);
     }, (err) => {
       console.error('useMySplits error:', err);
@@ -56,6 +69,18 @@ export const useMyExpenses = (uid, month, year) => {
     setAllExpenses([]);
     setLoading(true);
 
+    // ── Cache-first: render instantly from localStorage ───────────────────────
+    try {
+      const cachedStr = localStorage.getItem(`expenses_${uid}`);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        if (cached.length > 0) {
+          setAllExpenses(cached);
+          setLoading(false);
+        }
+      }
+    } catch (_) {}
+
     let splitDocs  = [];
     let customDocs = [];
     let splitLoaded  = false;
@@ -66,6 +91,7 @@ export const useMyExpenses = (uid, month, year) => {
       const all = [...splitDocs, ...customDocs]
         .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
       setAllExpenses(all);
+      try { localStorage.setItem(`expenses_${uid}`, JSON.stringify(all)); } catch (_) {}
       setLoading(false);
     };
 
@@ -163,6 +189,18 @@ export const useTransactions = (uid, friends) => {
   useEffect(() => {
     if (!uid || !friends || friends.length === 0) return;
 
+    // ── Cache-first: render instantly from localStorage ───────────────────────
+    try {
+      const cachedStr = localStorage.getItem(`txns_${uid}`);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        if (cached.length > 0) {
+          setTxns(cached);
+          setLoading(false);
+        }
+      }
+    } catch (_) {}
+
     const unsubs = [];
     const allTxns = {};
 
@@ -179,6 +217,7 @@ export const useTransactions = (uid, friends) => {
         const flat = Object.values(allTxns).flat()
           .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
         setTxns(flat);
+        try { localStorage.setItem(`txns_${uid}`, JSON.stringify(flat)); } catch (_) {}
         setLoading(false);
       });
       unsubs.push(unsub);

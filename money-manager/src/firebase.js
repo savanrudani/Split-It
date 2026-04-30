@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence } from 'firebase/auth';
-import { initializeFirestore, CACHE_SIZE_UNLIMITED, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCIg0UommOt7Lp_gkqN9gJdyDpPXvshi-0",
@@ -21,12 +21,9 @@ export const auth = initializeAuth(app, {
   persistence: indexedDBLocalPersistence,
 });
 
-// Single-tab persistent cache — works fully offline in WebView (no tab coordination needed)
+// Memory cache eliminates the 5-second IndexedDB tab manager lock delay in WebViews
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({
-    cacheSizeBytes: CACHE_SIZE_UNLIMITED,
-    tabManager: persistentSingleTabManager({ forceOwnership: true }),
-  }),
+  localCache: memoryLocalCache(),
 });
 
 export default app;
