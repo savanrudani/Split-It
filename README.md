@@ -24,33 +24,6 @@ The project is divided into three main components:
 
 ---
 
-## 🚀 Getting Started
-
-### 1. Web Application (`money-manager`)
-```bash
-cd money-manager
-npm install
-npm start
-```
-The app will be available at `http://localhost:3000`.
-
-### 2. Mobile Application (`spilt_flutter`)
-Ensure you have the [Flutter SDK](https://docs.flutter.dev/get-started/install) installed.
-```bash
-cd spilt_flutter
-flutter pub get
-flutter run
-```
-
-### 3. Firebase Functions
-```bash
-cd functions
-npm install
-```
-To deploy: `firebase deploy --only functions`
-
----
-
 ## 🛠️ Technology Stack
 
 - **Frontend**: React.js, CSS3
