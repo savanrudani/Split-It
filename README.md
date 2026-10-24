@@ -14,7 +14,7 @@ SplitPay solves a daily pain point for college students, hostel roommates, and t
   - [The SplitPay Solution](#3-the-splitpay-solution)
 - [How It Works](#-how-it-works)
   - [1. Authentication & Onboarding](#1-authentication--onboarding)
-  - [2. Why We Ask for Your UPI ID](#2-why-we-ask-for-your-upi-id)
+  - [2. Why We Ask for Your UPI ID & How Payments Work](#2-why-we-ask-for-your-upi-id--how-payments-work)
   - [3. How to Connect & Add Friends](#3-how-to-connect--add-friends)
 - [Core Splitting Engine](#-core-splitting-engine)
   - [Three Flexible Split Modes](#three-flexible-split-modes)
@@ -22,7 +22,7 @@ SplitPay solves a daily pain point for college students, hostel roommates, and t
   - [Built-in Calculator](#built-in-calculator)
 - [Cumulative Ledger & Settlement](#-cumulative-ledger--settlement)
   - [Running Balance System](#running-balance-system)
-  - [One-Tap UPI Settle Up](#one-tap-upi-settle-up)
+  - [Dynamic UPI QR Generation & Force-Sharing](#dynamic-upi-qr-generation--force-sharing)
   - [Cash Settlement & Overpayment Support](#cash-settlement--overpayment-support)
 - [System Architecture](#-system-architecture)
   - [Architecture Diagram](#architecture-diagram)
@@ -49,7 +49,7 @@ Living in a college hostel or sharing an apartment means splitting bills 5 to 10
 
 ### 3. The SplitPay Solution
 - **Cumulative Running Ledger**: Balances add up and subtract over time between friend pairs automatically.
-- **Direct UPI Deep-Linking**: Settle up instantly using any installed UPI app (GPay, PhonePe, Paytm, FamPay, BHIM) without paying any payment gateway fees or commissions.
+- **Dynamic UPI QR Code Generation & Force-Sharing**: Settle up instantly using any installed UPI app (Google Pay, PhonePe, Paytm, FamPay, BHIM) via native QR image sharing without paying any payment gateway fees or commissions.
 - **Student-First Split Logic**: Equal, Custom, and Extra+Equal split modes designed for real-world scenarios.
 
 ---
@@ -62,13 +62,14 @@ Users can authenticate quickly using:
 - **Email & Password**: Standard credential authentication with instant profile registration.
 - **Fast Profile Setup**: On first sign-in, users provide their display name, phone number, and primary UPI ID. Profile details are cached locally for zero-latency instant startup.
 
-### 2. Why We Ask for Your UPI ID
-Unlike corporate payment apps, **SplitPay does not hold your money in a custodial wallet, nor do we route transactions through costly payment gateway intermediaries like Razorpay (which charge 2–3% fees and require business entities).**
+### 2. Why We Ask for Your UPI ID & How Payments Work
+Unlike corporate payment apps, **SplitPay does not hold your money in a custodial wallet, nor do we route transactions through costly payment gateway intermediaries like Razorpay (which charge 2–3% commissions and require registered business entities).**
 
 Instead:
 - Your **UPI ID (VPA)** is securely stored in your user profile.
-- When a friend owes you money and taps **"Pay"**, SplitPay generates an official NPCI-compliant UPI deep link (`upi://pay?pa=YOUR_UPI_ID&pn=YOUR_NAME&am=AMOUNT`).
-- Tapping **Pay** directly launches the payer's preferred UPI app (Google Pay, PhonePe, Paytm, FamPay, etc.) with your UPI ID and exact amount pre-filled!
+- When a friend owes you money and taps **"Pay"**, SplitPay **dynamically generates a high-resolution, NPCI-standard UPI QR code image** containing your UPI ID and the exact settlement amount.
+- Rather than relying on fragile URL deep links (which modern Android versions often restrict without expensive merchant accounts), SplitPay passes the generated QR code image through the Flutter native bridge and **force-shares it directly to the target payment app** (Google Pay, PhonePe, Paytm, FamPay, etc.) using Android's native image sharing intent.
+- The selected payment app opens immediately with the QR code recognized, pre-filling your UPI ID and the exact amount for instant, zero-commission payment!
 - You can store **multiple UPI IDs** (e.g., one for GPay, one for FamPay) and switch your active default with a single tap.
 
 ### 3. How to Connect & Add Friends
@@ -113,11 +114,12 @@ Split #2 (Chai):  Friend owes you ₹30   → Balance: +₹180
 Friend pays ₹100 via UPI                → Balance: +₹80 (Remaining)
 ```
 
-### One-Tap UPI Settle Up
+### Dynamic UPI QR Generation & Force-Sharing
 1. In the shared friend chat, tap **"Pay ₹X"** (or choose **"Partial Pay"**).
-2. SplitPay detects installed UPI apps on Android (Google Pay, PhonePe, Paytm, FamPay, BHIM) and lets the user choose their app.
-3. Once the payment is sent in the external UPI app, the payer confirms in chat.
-4. The receiver confirms receipt with one tap, instantly settling the ledger balance.
+2. SplitPay queries installed UPI apps (Google Pay, PhonePe, Paytm, FamPay, BHIM) on the device and displays an app picker.
+3. Upon selecting an app, SplitPay dynamically renders an in-memory UPI QR code image and dispatches a native `shareQRToApp` intent, force-sharing the QR image directly into the chosen payment app.
+4. Once the payment is made in the external UPI app, the payer confirms in chat.
+5. The receiver verifies receipt with one tap, instantly settling the ledger balance.
 
 ### Cash Settlement & Overpayment Support
 - **Cash Settlements**: If settled with physical cash, the creditor taps "Cash Settle" to instantly clear the balance.
@@ -134,7 +136,7 @@ Friend pays ₹100 via UPI                → Balance: +₹80 (Remaining)
 │               Flutter Native Shell (Android)           │
 │  - Native Google Sign-In                               │
 │  - Device Contacts Reader                              │
-│  - UPI App Discovery & Deep Linking (`upi://`)         │
+│  - Installed UPI App Discovery & QR Intent Dispatch    │
 │  - FCM Background Isolate & Interactive Notifications  │
 │                                                        │
 │  ┌──────────────────────────────────────────────────┐  │
@@ -143,6 +145,7 @@ Friend pays ₹100 via UPI                → Balance: +₹80 (Remaining)
 │  │            React.js SPA (`/money-manager`)       │  │
 │  │    - Real-time Balance & Friend Ledgers          │  │
 │  │    - Split Engine (Equal, Custom, Extra+Equal)   │  │
+│  │    - Dynamic In-Memory UPI QR Generator          │  │
 │  │    - In-App Chat & Verified Settlement Flow      │  │
 │  │    - Monthly Expense Tracker & Analytics         │  │
 │  │    - LocalStorage Cache-First Optimistic UI      │  │
@@ -188,12 +191,12 @@ SpiltPay/
 ```
 
 ### Technology Stack
-- **Mobile Frontend**: Flutter (Dart), Android WebView
-- **Web Client**: React 18, React Hooks, CSS3, Web Crypto API
+- **Mobile Frontend**: Flutter (Dart), Android WebView, Android Method Channels
+- **Web Client**: React 18, React Hooks, CSS3, `qrcode` library
 - **Backend / Database**: Google Cloud Firestore, Firebase Cloud Functions
 - **Authentication**: Firebase Auth (Google OAuth, Email/Password)
 - **Push Notifications**: Firebase Cloud Messaging (FCM HTTP v1)
-- **Payments**: NPCI UPI Protocol (`upi://pay`), Android Intent system
+- **Payments**: Dynamic UPI QR generation, Android `Intent.ACTION_SEND` to target payment apps
 
 ---
 
@@ -201,7 +204,7 @@ SpiltPay/
 
 SplitPay was conceived, designed, and built by a computer science student to solve the genuine day-to-day friction of splitting expenses among hostel and college peers.
 
-> **Engineering Note**: This project is an end-to-end working prototype that has been validated through daily use among real student groups. Because it is an independent student project, it intentionally leverages direct UPI deep links rather than holding custodial balances or paying payment aggregator commission fees. The core split logic, cumulative ledger algorithms, and user interaction patterns represent a proven feature set ready for native fintech integration.
+> **Engineering Note**: This project is an end-to-end working prototype that has been validated through daily use among real student groups. Because it is an independent student project, it intentionally leverages dynamic UPI QR image generation and force-sharing to payment apps rather than holding custodial balances or paying payment aggregator commission fees. The core split logic, cumulative ledger algorithms, and user interaction patterns represent a proven feature set ready for native fintech integration.
 
 ---
 
