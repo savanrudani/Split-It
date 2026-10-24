@@ -23,6 +23,18 @@ const useChat = (myUid, friendUid) => {
   // All older-page messages accumulated (prepended before the live window)
   const olderMsgs = useRef([]);
 
+  // Synchronously reset state during render when switching chats to prevent 
+  // flashing the previous friend's messages before useEffect runs.
+  const [activeCid, setActiveCid] = useState(cid);
+  if (cid !== activeCid) {
+    setActiveCid(cid);
+    olderMsgs.current = [];
+    oldestDocRef.current = null;
+    setMessages([]);
+    setHasMore(false);
+    setLoading(true);
+  }
+
   // Force reconnect when app wakes up from background or network reconnects
   useEffect(() => {
     const handleWakeUp = () => {
@@ -40,11 +52,6 @@ const useChat = (myUid, friendUid) => {
 
   useEffect(() => {
     if (!cid) return;
-    olderMsgs.current  = [];
-    oldestDocRef.current = null;
-    setMessages([]);
-    setHasMore(false);
-    setLoading(true);
 
     // ── Cache-first: render instantly from localStorage ───────────────────────
     try {
@@ -83,7 +90,7 @@ const useChat = (myUid, friendUid) => {
       const freshRecent = recent.filter(m => !olderIds.has(m.id));
       const nextMessages = [...olderMsgs.current, ...freshRecent];
       setMessages(nextMessages);
-      try { localStorage.setItem(`chat_${cid}`, JSON.stringify(nextMessages)); } catch (_) {}
+      try { localStorage.setItem(`chat_${cid}`, JSON.stringify(nextMessages.slice(-PAGE_SIZE))); } catch (_) {}
       setLoading(false);
     });
 

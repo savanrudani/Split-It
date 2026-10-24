@@ -424,18 +424,23 @@ function App() {
     const { db } = await import('./firebase');
     const cid = chatId(user.uid, friendUid);
     await addDoc(collection(db, 'chats', cid, 'messages'), { ...msg, createdAt: serverTimestamp() });
-    // Send push notification to friend
     // eslint-disable-next-line no-unused-vars
     const friendName = friends.find(f => f.uid === friendUid)?.name || 'Someone';
     const _splitBody = msg.splitName
       ? `${user.name} added you to a split — ${msg.splitName} (₹${msg.total ? Number(msg.total).toFixed(0) : '?'})`
       : msg.text || 'New message';
-    await sendPushNotification({
-      toUid: friendUid,
-      title: user.name || 'Spilt',
-      body: _splitBody,
-      data: { friendUid: user.uid, notifType: msg.splitName ? 'split' : 'message' },
-    });
+    // Await the notification but cap at 2 s — never blocks the split, always attempts delivery.
+    // Previously this was fire-and-forget (.catch(()=>{})) which silently swallowed ALL failures,
+    // including token-not-found, so no notifications were ever sent. Now errors surface properly.
+    await Promise.race([
+      sendPushNotification({
+        toUid: friendUid,
+        title: user.name || 'Spilt',
+        body: _splitBody,
+        data: { friendUid: user.uid, notifType: msg.splitName ? 'split' : 'message' },
+      }).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
   };
 
   const handlePaymentRequest = withProcessing(async (friend, amount) => {

@@ -542,7 +542,7 @@ const Chat = ({ user, friend, onBack, messages, loading, sendMessage, balance,
 
     const getDateLabel = (ts) => {
         if (!ts) return null;
-        const d = ts.toDate ? ts.toDate() : new Date(ts);
+        const d = ts.toDate ? ts.toDate() : (ts.seconds ? new Date(ts.seconds * 1000) : new Date(ts));
         const now = new Date();
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const yesterday = new Date(today - 86400000);
@@ -554,7 +554,7 @@ const Chat = ({ user, friend, onBack, messages, loading, sendMessage, balance,
 
     const formatTime = (ts) => {
         if (!ts) return '';
-        const d = ts.toDate ? ts.toDate() : new Date(ts);
+        const d = ts.toDate ? ts.toDate() : (ts.seconds ? new Date(ts.seconds * 1000) : new Date(ts));
         return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
     };
 
@@ -1048,33 +1048,7 @@ const Chat = ({ user, friend, onBack, messages, loading, sendMessage, balance,
                 />
             )}
 
-            {showCashModal && (
-                <div className="modal-overlay">
-                    <div className="confirm-modal">
-                        <div className="confirm-icon">💵</div>
-                        <div className="confirm-title">Cash Settlement</div>
-                        <div className="confirm-sub">
-                            How much did {friend.name} pay you in cash?
-                            <div className="cash-pending-hint">Pending: ₹{owedAmount.toFixed(2)}</div>
-                        </div>
-                        <input className="cash-input" type="number" placeholder={`Max ₹${owedAmount.toFixed(2)}`}
-                            value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} min="0.01" />
-                        <div className="confirm-actions">
-                            <button className="confirm-yes" onClick={handleCashSettle} disabled={processing}
-                                style={processing ? { opacity: 0.7, cursor: 'not-allowed' } : {}}>
-                                {processing
-                                    ? <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <span style={{ width: 13, height: 13, border: '2px solid rgba(255,255,255,0.4)', borderTopColor: 'white', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.6s linear infinite' }} />
-                                        Settling…
-                                    </span>
-                                    : 'Settle'
-                                }
-                            </button>
-                            <button className="confirm-no" onClick={() => setShowCashModal(false)} disabled={processing}>Cancel</button>
-                        </div>
-                    </div>
-                </div>
-            )}
+
 
             {deleteConfirm && (
                 <div className="modal-overlay">

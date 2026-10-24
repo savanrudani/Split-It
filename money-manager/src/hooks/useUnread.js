@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   doc, setDoc, onSnapshot,
   collection, query, orderBy, limit, serverTimestamp,
@@ -24,6 +24,9 @@ export const useUnread = (myUid, friends) => {
       localStorage.setItem(`lastMsg_${myUid}`, JSON.stringify(lastMsg));
     }
   }, [lastMsg, myUid]);
+
+  // Stable key — only re-subscribe when friend UIDs change, not on every profile update
+  const friendUidKey = useMemo(() => friends.map(f => f.uid).sort().join(','), [friends]);
 
   useEffect(() => {
     if (!myUid || friends.length === 0) return;
@@ -78,7 +81,7 @@ export const useUnread = (myUid, friends) => {
     });
 
     return () => unsubs.forEach((u) => u());
-  }, [myUid, friends]);
+  }, [myUid, friendUidKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { unread, lastMsg, loaded };
 };

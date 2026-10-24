@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   collection, doc, setDoc, getDoc, getDocs,
   onSnapshot, query, where, serverTimestamp, deleteDoc, addDoc,
@@ -276,6 +276,9 @@ export const searchUsersByName = async (name) => {
 export const useLedger = (myUid, friends) => {
   const [ledger, setLedger] = useState({});
 
+  // Stable key — only re-subscribe when friend UIDs change, not on every profile update
+  const friendUidKey = useMemo(() => friends.map(f => f.uid).sort().join(','), [friends]);
+
   useEffect(() => {
     if (!myUid) return;
 
@@ -341,7 +344,7 @@ export const useLedger = (myUid, friends) => {
     });
 
     return () => unsubs.forEach((u) => u());
-  }, [myUid, friends]);
+  }, [myUid, friendUidKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return ledger;
 };
@@ -429,7 +432,7 @@ export const reverseSplit = async (creatorUid, splitDetails) => {
  * Save a split record to Firestore.
  */
 export const saveSplit = async (splitData) => {
-  const { addDoc } = await import('firebase/firestore');
+  // addDoc is already statically imported at the top — no dynamic import needed
   const ref = await addDoc(collection(db, 'splits'), { ...splitData, createdAt: serverTimestamp() });
   return ref.id;
 };

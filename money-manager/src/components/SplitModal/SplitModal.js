@@ -216,9 +216,22 @@ const SplitModal = ({ friends, onSplit, onClose, initialData, isEdit, preSelecte
 
   const handleConfirm = async () => {
     setLoading(true);
-    try { await onSplit(previewData); }
-    catch (e) { setError('Failed to save split. Try again.'); setStep('form'); }
-    setLoading(false);
+    try {
+      // Race against a 13 s timeout — prevents the button being frozen forever
+      // if a Firestore write or FCM call hangs (global spinner clears at 12 s)
+      await Promise.race([
+        onSplit(previewData),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), 13000)
+        ),
+      ]);
+    } catch (e) {
+      setError('Failed to save split. Try again.');
+      setStep('form');
+    } finally {
+      // Always clear the local loading state, even when step changes or timeout fires
+      setLoading(false);
+    }
   };
 
   // ── Step 1: Friend selector ──────────────────────────────────────────────

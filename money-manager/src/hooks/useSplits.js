@@ -186,6 +186,9 @@ export const useTransactions = (uid, friends) => {
   const [txns, setTxns] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Stable key — only re-subscribe when friend UIDs change, not on every profile update
+  const friendUidKey = useMemo(() => (friends || []).map(f => f.uid).sort().join(','), [friends]);
+
   useEffect(() => {
     if (!uid || !friends || friends.length === 0) return;
 
@@ -224,7 +227,7 @@ export const useTransactions = (uid, friends) => {
     });
 
     return () => unsubs.forEach((u) => u());
-  }, [uid, friends]);
+  }, [uid, friendUidKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return [txns, loading];
 };
