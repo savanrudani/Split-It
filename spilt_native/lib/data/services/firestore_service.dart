@@ -1,0 +1,670 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/utils/chat_id.dart';
+import '../models/friend_model.dart';
+import '../models/friend_request_model.dart';
+import '../models/message_model.dart';
+import '../models/split_model.dart';
+import '../models/expense_model.dart';
+import '../models/user_model.dart';
+
+class FirestoreService {
+  static final FirestoreService instance = FirestoreService._();
+  FirestoreService._();
+
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  // ─── Friends ────────────────────────────────────────────────────────────────
+
+  /// Real-time friends list for a user.
+  /// Also enriches profiles from users/{friendUid} so name/photo changes update automatically.
+  Stream<List<FriendModel>> friendsStream(String uid) {
+    return _db
+        .collection('users')
+        .doc(uid)
+        .collection('friends')
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return list;
+    });
+  }
+
+  /// Add a friend to both users' subcollections
+  Future<void> addFriend(
+    String myUid,
+    UserModel myProfile,
+    String friendUid,
+    UserModel friendProfile,
+  ) async {
+    final batch = _db.batch();
+    final myFriendRef =
+        _db.collection('users').doc(myUid).collection('friends').doc(friendUid);
+    final theirFriendRef =
+        _db.collection('users').doc(friendUid).collection('friends').doc(myUid);
+
+    batch.set(myFriendRef, {
+      'uid': friendUid,
+      'name': friendProfile.name,
+      'phone': friendProfile.phone,
+      'photo': friendProfile.photo,
+      'upi': friendProfile.upi,
+      'addedAt': FieldValue.serverTimestamp(),
+    });
+
+    batch.set(theirFriendRef, {
+      'uid': myUid,
+      'name': myProfile.name,
+      'phone': myProfile.phone,
+      'photo': myProfile.photo,
+      'upi': myProfile.upi,
+      'addedAt': FieldValue.serverTimestamp(),
+    });
+
+    await batch.commit();
+  }
+
+  /// Remove friend from both sides and clear chat messages
+  Future<void> removeFriend(String myUid, String friendUid) async {
+    final cid = getChatId(myUid, friendUid);
+
+    // 1. Clear messages
+    try {
+      final msgs = await _db.collection('chats').doc(cid).collection('messages').get();
+      for (final doc in msgs.docs) {
+        await doc.reference.delete();
+      }
+      await _db.collection('chats').doc(cid).delete();
+    } catch (_) {}
+
+    // 2. Remove friend relationship
+    await Future.wait([
+      _db.collection('users').doc(myUid).collection('friends').doc(friendUid).delete(),
+      _db.collection('users').doc(friendUid).collection('friends').doc(myUid).delete(),
+    ]);
+  }
+
+  // ─── Friend Requests ────────────────────────────────────────────────────────
+
+  /// Stream of incoming friend requests
+  Stream<List<FriendRequestModel>> friendRequestsStream(String myUid) {
+    return _db
+        .collection('friendRequests')
+        .where('toUid', isEqualTo: myUid)
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .map((snap) =>
+            snap.docs.map((d) => FriendRequestModel.fromFirestore(d)).toList());
+  }
+
+  /// Send friend request
+  Future<void> sendFriendRequest(
+    String fromUid,
+    UserModel fromProfile,
+    String toUid,
+  ) async {
+    final existing = await _db
+        .collection('friendRequests')
+        .where('fromUid', isEqualTo: fromUid)
+        .where('toUid', isEqualTo: toUid)
+        .where('status', isEqualTo: 'pending')
+        .get();
+
+    if (existing.docs.isNotEmpty) return;
+
+    await _db.collection('friendRequests').add({
+      'fromUid': fromUid,
+      'toUid': toUid,
+      'fromName': fromProfile.name,
+      'fromPhoto': fromProfile.photo,
+      'fromPhone': fromProfile.phone,
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Check if request exists between two users
+  Future<String?> checkPendingRequest(String myUid, String friendUid) async {
+    final sentSnap = await _db
+        .collection('friendRequests')
+        .where('fromUid', isEqualTo: myUid)
+        .where('toUid', isEqualTo: friendUid)
+        .where('status', isEqualTo: 'pending')
+        .get();
+    if (sentSnap.docs.isNotEmpty) return 'sent';
+
+    final recSnap = await _db
+        .collection('friendRequests')
+        .where('fromUid', isEqualTo: friendUid)
+        .where('toUid', isEqualTo: myUid)
+        .where('status', isEqualTo: 'pending')
+        .get();
+    if (recSnap.docs.isNotEmpty) return 'received';
+
+    return null;
+  }
+
+  /// Accept friend request
+  Future<void> acceptFriendRequest(
+    String requestId,
+    String myUid,
+    UserModel myProfile,
+    String fromUid,
+    UserModel fromProfile,
+  ) async {
+    await addFriend(myUid, myProfile, fromUid, fromProfile);
+    await _db.collection('friendRequests').doc(requestId).delete();
+  }
+
+  /// Decline friend request
+  Future<void> declineFriendRequest(String requestId) async {
+    await _db.collection('friendRequests').doc(requestId).delete();
+  }
+
+  // ─── Ledger ─────────────────────────────────────────────────────────────────
+
+  /// Single stream listening to all friends' ledger entries
+  Stream<Map<String, double>> ledgerStream(String myUid, List<String> friendUids) {
+    if (friendUids.isEmpty) {
+      return Stream.value({});
+    }
+
+    // Merge multiple ledger doc listeners into a single map stream
+    final controllers = <StreamSubscription>[];
+    final Map<String, double> currentLedger = {};
+    late StreamController<Map<String, double>> controller;
+
+    controller = StreamController<Map<String, double>>(
+      onListen: () {
+        for (final fid in friendUids) {
+          final cid = getChatId(myUid, fid);
+          final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
+            if (snap.exists) {
+              final data = snap.data() ?? {};
+              final balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
+              currentLedger[fid] = balance;
+            } else {
+              currentLedger.remove(fid);
+            }
+            if (!controller.isClosed) {
+              controller.add(Map<String, double>.from(currentLedger));
+            }
+          });
+          controllers.add(sub);
+        }
+      },
+      onCancel: () {
+        for (final sub in controllers) {
+          sub.cancel();
+        }
+        controllers.clear();
+      },
+    );
+
+    return controller.stream;
+  }
+
+  /// Update ledger after a split
+  Future<void> updateLedgerAfterSplit(
+    String myUid,
+    String friendUid,
+    double friendOwesMe,
+  ) async {
+    final cid = getChatId(myUid, friendUid);
+    final ref = _db.collection('ledger').doc(cid);
+
+    final snap = await ref.get();
+    final data = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
+    final currentMine = (data[myUid] as num?)?.toDouble() ?? 0.0;
+    final currentFriend = (data[friendUid] as num?)?.toDouble() ?? 0.0;
+
+    await ref.set({
+      myUid: currentMine + friendOwesMe,
+      friendUid: currentFriend - friendOwesMe,
+    }, SetOptions(merge: true));
+  }
+
+  /// Settle a payment
+  Future<void> settlePayment(
+    String payerUid,
+    String receiverUid,
+    double amount,
+  ) async {
+    final cid = getChatId(payerUid, receiverUid);
+    final ref = _db.collection('ledger').doc(cid);
+
+    final snap = await ref.get();
+    final data = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
+    final receiverBalance = (data[receiverUid] as num?)?.toDouble() ?? 0.0;
+    final newReceiverBalance = receiverBalance - amount;
+
+    await ref.set({
+      receiverUid: newReceiverBalance,
+      payerUid: -newReceiverBalance,
+    }, SetOptions(merge: true));
+  }
+
+  // ─── Chat Messages ──────────────────────────────────────────────────────────
+
+  /// Stream chat messages
+  Stream<List<MessageModel>> messagesStream(String cid, {int limit = 50}) {
+    return _db
+        .collection('chats')
+        .doc(cid)
+        .collection('messages')
+        .orderBy('createdAt', descending: false)
+        .snapshots()
+        .map((snap) =>
+            snap.docs.map((doc) => MessageModel.fromFirestore(doc)).toList());
+  }
+
+  /// Add message to chat
+  Future<DocumentReference> addMessage(String cid, Map<String, dynamic> data) async {
+    return await _db
+        .collection('chats')
+        .doc(cid)
+        .collection('messages')
+        .add(data);
+  }
+
+  /// Update message in chat
+  Future<void> updateMessage(
+    String cid,
+    String msgId,
+    Map<String, dynamic> data,
+  ) async {
+    await _db
+        .collection('chats')
+        .doc(cid)
+        .collection('messages')
+        .doc(msgId)
+        .update(data);
+  }
+
+  /// Delete message for everyone
+  Future<void> deleteMessage(String cid, String msgId) async {
+    await _db
+        .collection('chats')
+        .doc(cid)
+        .collection('messages')
+        .doc(msgId)
+        .delete();
+  }
+
+  /// Delete message for me
+  Future<void> deleteMessageForMe(String cid, String msgId, String myUid) async {
+    await _db
+        .collection('chats')
+        .doc(cid)
+        .collection('messages')
+        .doc(msgId)
+        .update({
+      'deletedFor': FieldValue.arrayUnion([myUid]),
+    });
+  }
+
+  /// Mark chat as read
+  Future<void> markChatAsRead(String myUid, String friendUid) async {
+    final cid = getChatId(myUid, friendUid);
+    await _db.collection('chatReads').doc('${cid}_$myUid').set({
+      'lastRead': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  // ─── Splits ─────────────────────────────────────────────────────────────────
+
+  /// Save split record
+  Future<String> saveSplit(Map<String, dynamic> splitData) async {
+    final ref = await _db.collection('splits').add({
+      ...splitData,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return ref.id;
+  }
+
+  /// Stream splits for a specific month & year (in-memory filtered to avoid composite index requirements)
+  Stream<List<SplitModel>> mySplitsStream(String myUid, int month, int year) {
+    return _db
+        .collection('splits')
+        .where('participants', arrayContains: myUid)
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map((doc) => SplitModel.fromFirestore(doc))
+          .where((s) => !s.hiddenForExpenses.contains(myUid))
+          .toList();
+
+      list.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+
+      return list.where((s) {
+        if (s.createdAt == null) return false;
+        // month is 0-indexed: 0=Jan, 11=Dec
+        return s.createdAt!.month == (month + 1) && s.createdAt!.year == year;
+      }).toList();
+    });
+  }
+
+  /// Delete split document
+  Future<void> deleteSplitDoc(String splitId) async {
+    await _db.collection('splits').doc(splitId).delete();
+  }
+
+  // ─── Expenses (Splits + Custom) ─────────────────────────────────────────────
+
+  /// Stream combined expenses (both user's split share + manual custom expenses)
+  /// filtered by month & year in-memory without requiring any Firestore composite index.
+  Stream<List<ExpenseModel>> myExpensesStream(String myUid, int month, int year) {
+    final splitsStream = _db
+        .collection('splits')
+        .where('participants', arrayContains: myUid)
+        .snapshots();
+
+    final customStream = _db
+        .collection('customExpenses')
+        .where('uid', isEqualTo: myUid)
+        .snapshots();
+
+    return _combineLatest2(splitsStream, customStream, (splitSnap, customSnap) {
+      final List<ExpenseModel> all = [];
+
+      double parseNum(dynamic v) {
+        if (v == null) return 0.0;
+        if (v is num) return v.toDouble();
+        if (v is String) return double.tryParse(v) ?? 0.0;
+        return 0.0;
+      }
+
+      for (final doc in splitSnap.docs) {
+        try {
+          final data = doc.data();
+          final details = data['splitDetails'];
+          double share = 0.0;
+          if (details is Map) {
+            share = parseNum(details[myUid]);
+          }
+
+          final hiddenList = <String>[];
+          final rawHidden = data['hiddenForExpenses'];
+          if (rawHidden is List) {
+            for (final h in rawHidden) {
+              if (h != null) hiddenList.add(h.toString());
+            }
+          }
+
+          if (share > 0 && !hiddenList.contains(myUid)) {
+            all.add(ExpenseModel.fromSplit(doc, myUid));
+          }
+        } catch (_) {}
+      }
+
+      for (final doc in customSnap.docs) {
+        try {
+          all.add(ExpenseModel.fromCustomExpense(doc));
+        } catch (_) {}
+      }
+
+      all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+
+      return all.where((e) {
+        if (e.createdAt == null) return false;
+        return e.createdAt!.month == (month + 1) && e.createdAt!.year == year;
+      }).toList();
+    });
+  }
+
+  /// Yearly expense total stream
+  Stream<double> yearlyExpenseTotalStream(String myUid, int year) {
+    final splitsStream = _db
+        .collection('splits')
+        .where('participants', arrayContains: myUid)
+        .snapshots();
+
+    final customStream = _db
+        .collection('customExpenses')
+        .where('uid', isEqualTo: myUid)
+        .snapshots();
+
+    return _combineLatest2(splitsStream, customStream, (splitSnap, customSnap) {
+      double total = 0.0;
+
+      double parseNum(dynamic v) {
+        if (v == null) return 0.0;
+        if (v is num) return v.toDouble();
+        if (v is String) return double.tryParse(v) ?? 0.0;
+        return 0.0;
+      }
+
+      DateTime? parseDate(dynamic v) {
+        if (v == null) return null;
+        if (v is Timestamp) return v.toDate();
+        if (v is DateTime) return v;
+        if (v is int) return DateTime.fromMillisecondsSinceEpoch(v);
+        if (v is String) return DateTime.tryParse(v);
+        return null;
+      }
+
+      for (final doc in splitSnap.docs) {
+        try {
+          final data = doc.data();
+          final details = data['splitDetails'];
+          double share = 0.0;
+          if (details is Map) {
+            share = parseNum(details[myUid]);
+          }
+
+          final hiddenList = <String>[];
+          final rawHidden = data['hiddenForExpenses'];
+          if (rawHidden is List) {
+            for (final h in rawHidden) {
+              if (h != null) hiddenList.add(h.toString());
+            }
+          }
+
+          final date = parseDate(data['createdAt']);
+
+          if (share > 0 && !hiddenList.contains(myUid) && date != null && date.year == year) {
+            total += share;
+          }
+        } catch (_) {}
+      }
+
+      for (final doc in customSnap.docs) {
+        try {
+          final data = doc.data();
+          final share = parseNum(data['myShare'] ?? data['amount']);
+          final date = parseDate(data['createdAt']);
+
+          if (date != null && date.year == year) {
+            total += share;
+          }
+        } catch (_) {}
+      }
+
+      return total;
+    });
+  }
+
+  /// Stream verified payment transactions for a user across all friend chats
+  Stream<List<Map<String, dynamic>>> transactionsStream(
+    String myUid,
+    List<FriendModel> friends,
+    int month,
+    int year,
+  ) {
+    if (friends.isEmpty) {
+      return Stream.value([]);
+    }
+
+    // Merge payment message streams for all friends
+    final streams = friends.map((friend) {
+      final cid = getChatId(myUid, friend.uid);
+      return _db
+          .collection('chats')
+          .doc(cid)
+          .collection('messages')
+          .where('type', isEqualTo: 'payment')
+          .snapshots()
+          .map((snap) => snap.docs.map((d) {
+                final data = d.data();
+                return {
+                  'id': d.id,
+                  'chatId': cid,
+                  'friendUid': friend.uid,
+                  'friendName': friend.name,
+                  ...data,
+                };
+              }).toList());
+    }).toList();
+
+    // Stream controller that merges list of lists
+    late StreamController<List<Map<String, dynamic>>> controller;
+    final Map<int, List<Map<String, dynamic>>> latest = {};
+    final List<StreamSubscription> subs = [];
+
+    controller = StreamController<List<Map<String, dynamic>>>(
+      onListen: () {
+        for (int i = 0; i < streams.length; i++) {
+          final index = i;
+          final sub = streams[i].listen((list) {
+            latest[index] = list;
+            final merged = latest.values.expand((x) => x).toList();
+            merged.sort((a, b) {
+              final aTs = a['createdAt'];
+              final bTs = b['createdAt'];
+              final aDate = aTs is Timestamp ? aTs.toDate() : (aTs is DateTime ? aTs : DateTime(0));
+              final bDate = bTs is Timestamp ? bTs.toDate() : (bTs is DateTime ? bTs : DateTime(0));
+              return bDate.compareTo(aDate);
+            });
+            final filtered = merged.where((m) {
+              final ts = m['createdAt'];
+              final d = ts is Timestamp ? ts.toDate() : (ts is DateTime ? ts : null);
+              if (d == null) return false;
+              return d.month == (month + 1) && d.year == year;
+            }).toList();
+            controller.add(filtered);
+          }, onError: controller.addError);
+          subs.add(sub);
+        }
+      },
+      onCancel: () {
+        for (final s in subs) {
+          s.cancel();
+        }
+      },
+    );
+
+    return controller.stream;
+  }
+
+  /// Stream utility to combine 2 streams without external libraries
+  Stream<R> _combineLatest2<A, B, R>(
+    Stream<A> streamA,
+    Stream<B> streamB,
+    R Function(A a, B b) combiner,
+  ) {
+    late StreamController<R> controller;
+    A? latestA;
+    B? latestB;
+    bool hasA = false;
+    bool hasB = false;
+    StreamSubscription<A>? subA;
+    StreamSubscription<B>? subB;
+
+    controller = StreamController<R>(
+      onListen: () {
+        subA = streamA.listen(
+          (a) {
+            latestA = a;
+            hasA = true;
+            if (hasB) controller.add(combiner(latestA as A, latestB as B));
+          },
+          onError: controller.addError,
+        );
+        subB = streamB.listen(
+          (b) {
+            latestB = b;
+            hasB = true;
+            if (hasA) controller.add(combiner(latestA as A, latestB as B));
+          },
+          onError: controller.addError,
+        );
+      },
+      onCancel: () {
+        subA?.cancel();
+        subB?.cancel();
+      },
+    );
+
+    return controller.stream;
+  }
+
+  /// Save custom manual expense
+  Future<void> saveCustomExpense({
+    required String uid,
+    required String name,
+    required double amount,
+    String note = '',
+    DateTime? date,
+  }) async {
+    final ts = date != null
+        ? Timestamp.fromDate(date)
+        : FieldValue.serverTimestamp();
+
+    await _db.collection('customExpenses').add({
+      'uid': uid,
+      'splitName': name,
+      'myShare': amount,
+      'note': note,
+      'createdAt': ts,
+      'isCustom': true,
+    });
+  }
+
+  /// Delete custom expense
+  Future<void> deleteCustomExpense(String expenseId) async {
+    await _db.collection('customExpenses').doc(expenseId).delete();
+  }
+
+  /// Hide split expense from user's expense view
+  Future<void> hideSplitExpense(String splitId, String myUid) async {
+    await _db.collection('splits').doc(splitId).update({
+      'hiddenForExpenses': FieldValue.arrayUnion([myUid]),
+    });
+  }
+
+  // ─── Search ─────────────────────────────────────────────────────────────────
+
+  /// Search users by phone number
+  Future<List<UserModel>> searchUsersByPhone(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    final normPhone = digits.length >= 10 ? digits.substring(digits.length - 10) : digits;
+
+    final snap = await _db
+        .collection('users')
+        .where('phone', isEqualTo: normPhone)
+        .get();
+
+    return snap.docs.map((doc) => UserModel.fromFirestore(doc)).toList();
+  }
+
+  /// Search users by name (prefix query)
+  Future<List<UserModel>> searchUsersByName(String name) async {
+    if (name.isEmpty) return [];
+    final snap = await _db.collection('users').get();
+    final lower = name.toLowerCase();
+
+    return snap.docs
+        .map((doc) => UserModel.fromFirestore(doc))
+        .filter((u) => u.name.toLowerCase().contains(lower))
+        .toList();
+  }
+}
+
+extension _IterableExt<T> on Iterable<T> {
+  Iterable<T> filter(bool Function(T) test) sync* {
+    for (final element in this) {
+      if (test(element)) yield element;
+    }
+  }
+}

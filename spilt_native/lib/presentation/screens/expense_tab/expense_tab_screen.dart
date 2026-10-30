@@ -1,0 +1,838 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/month_year_nav.dart';
+import '../../../data/models/expense_model.dart';
+import '../../../data/models/friend_model.dart';
+import '../../../data/models/user_model.dart';
+import '../../../data/services/firestore_service.dart';
+
+class ExpenseTabScreen extends StatefulWidget {
+  final UserModel user;
+  final List<FriendModel> friends;
+
+  const ExpenseTabScreen({
+    super.key,
+    required this.user,
+    this.friends = const [],
+  });
+
+  @override
+  State<ExpenseTabScreen> createState() => _ExpenseTabScreenState();
+}
+
+class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
+  late int _selMonth;
+  late int _selYear;
+  String _activeTab = 'expense'; // 'expense' | 'transactions'
+
+  // Add Expense inputs
+  final _nameController = TextEditingController();
+  final _amountController = TextEditingController();
+  final _noteController = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
+  bool _showAddModal = false;
+  bool _savingExpense = false;
+
+  final Set<String> _expandedExpenseIds = {};
+  ExpenseModel? _deleteTarget;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _selMonth = now.month - 1;
+    _selYear = now.year;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSaveExpense() async {
+    final name = _nameController.text.trim();
+    final amt = double.tryParse(_amountController.text.trim()) ?? 0.0;
+    if (name.isEmpty || amt <= 0 || _savingExpense) return;
+
+    setState(() => _savingExpense = true);
+    final note = _noteController.text.trim();
+
+    try {
+      await FirestoreService.instance.saveCustomExpense(
+        uid: widget.user.uid,
+        name: name,
+        amount: amt,
+        note: note,
+        date: _selectedDate,
+      );
+
+      _nameController.clear();
+      _amountController.clear();
+      _noteController.clear();
+      _selectedDate = DateTime.now();
+      setState(() {
+        _showAddModal = false;
+        _savingExpense = false;
+      });
+    } catch (_) {
+      setState(() => _savingExpense = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F8FC),
+        body: SafeArea(
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                // ── Sticky Header ──────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Expense',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? AppColors.textDark : const Color(0xFF1A1A2E),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Month + Year Navigator
+                      MonthYearNav(
+                        month: _selMonth,
+                        year: _selYear,
+                        onMonthChanged: (m) => setState(() => _selMonth = m),
+                        onYearChanged: (y) => setState(() => _selYear = y),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Two-Way Toggle: My Expense | Transactions
+                      Container(
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF252540) : const Color(0xFFE8EAFF),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        padding: const EdgeInsets.all(4),
+                        child: Row(
+                          children: [
+                            _buildToggleBtn('My Expense', 'expense', isDark),
+                            const SizedBox(width: 4),
+                            _buildToggleBtn('Transactions', 'transactions', isDark),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ── Tab Content ───────────────────────────────────────────
+                Expanded(
+                  child: _activeTab == 'expense'
+                      ? _buildExpenseContent(isDark)
+                      : _buildTransactionsContent(isDark),
+                ),
+              ],
+            ),
+
+            // Fixed Bottom "+ Add Expense" Button (when on My Expense tab)
+            if (_activeTab == 'expense')
+              Positioned(
+                bottom: 86,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    width: 240,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF667EEA), Color(0xFF764BA2), Color(0xFFD83180)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF667EEA).withValues(alpha: 0.45),
+                          blurRadius: 20,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () => setState(() => _showAddModal = true),
+                        child: const Center(
+                          child: Text(
+                            '+ Add Expense',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Add Expense Modal
+            if (_showAddModal) _buildAddExpenseModal(isDark),
+          ],
+        ),
+      ),
+
+      // Delete Expense Confirmation
+      bottomSheet: _deleteTarget != null
+          ? ConfirmDialog(
+              iconEmoji: '🗑️',
+              title: 'Remove Expense?',
+              subtitle: _deleteTarget!.isCustom
+                  ? 'This will delete "${_deleteTarget!.splitName}" permanently.'
+                  : 'This split expense will be hidden from your expense tracker.',
+              cancelText: 'Cancel',
+              confirmText: 'Delete',
+              isDanger: true,
+              onCancel: () => setState(() => _deleteTarget = null),
+              onConfirm: () async {
+                final target = _deleteTarget!;
+                if (target.isCustom) {
+                  await FirestoreService.instance.deleteCustomExpense(target.id);
+                } else {
+                  await FirestoreService.instance.hideSplitExpense(target.id, widget.user.uid);
+                }
+                setState(() => _deleteTarget = null);
+              },
+            )
+          : null,
+      ),
+    );
+  }
+
+  Widget _buildToggleBtn(String label, String tabKey, bool isDark) {
+    final isActive = _activeTab == tabKey;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _activeTab = tabKey),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: isActive
+                ? (isDark ? const Color(0xFF1A1A2E) : Colors.white)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.08),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    )
+                  ]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isActive
+                  ? (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA))
+                  : (isDark ? const Color(0xFF7777AA) : const Color(0xFF888888)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── My Expense Content ──────────────────────────────────────────────────────
+  Widget _buildExpenseContent(bool isDark) {
+    return Column(
+      children: [
+        // Summary Card: Month Total | Divider | Year Total
+        StreamBuilder<double>(
+          stream: FirestoreService.instance.yearlyExpenseTotalStream(widget.user.uid, _selYear),
+          builder: (context, yearSnap) {
+            final yearTotal = yearSnap.data ?? 0.0;
+
+            return StreamBuilder<List<ExpenseModel>>(
+              stream: FirestoreService.instance.myExpensesStream(widget.user.uid, _selMonth, _selYear),
+              builder: (context, snap) {
+                final expenses = snap.data ?? [];
+                final monthTotal = expenses.fold(0.0, (acc, e) => acc + e.myShare);
+
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: const Border(
+                      left: BorderSide(color: Color(0xFF667EEA), width: 4),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF667EEA).withValues(alpha: isDark ? 0.2 : 0.1),
+                        blurRadius: 12,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      // Month Total
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Month Total',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF888888),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '₹${monthTotal.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${kMonthsShort[_selMonth]} $_selYear',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF667EEA),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Divider
+                      Container(
+                        width: 1,
+                        height: 40,
+                        color: isDark ? const Color(0xFF2A2A40) : const Color(0xFFE0E4FF),
+                      ),
+                      // Year Total
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Year Total',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF888888),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '₹${yearTotal.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$_selYear',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF667EEA),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        ),
+
+        const SizedBox(height: 6),
+
+        // Expense List
+        Expanded(
+          child: StreamBuilder<List<ExpenseModel>>(
+            stream: FirestoreService.instance.myExpensesStream(widget.user.uid, _selMonth, _selYear),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              final expenses = snapshot.data ?? [];
+              if (expenses.isEmpty) {
+                return Center(
+                  child: Text(
+                    'No expenses in ${kMonthsShort[_selMonth]}.',
+                    style: const TextStyle(fontSize: 14, color: Color(0xFFBBBBBB)),
+                  ),
+                );
+              }
+
+              return ListView.builder(
+                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 150),
+                itemCount: expenses.length,
+                itemBuilder: (context, index) {
+                  final e = expenses[index];
+                  final isExpanded = _expandedExpenseIds.contains(e.id);
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        setState(() {
+                          if (isExpanded) {
+                            _expandedExpenseIds.remove(e.id);
+                          } else {
+                            _expandedExpenseIds.add(e.id);
+                          }
+                        });
+                      },
+                      onLongPress: () => setState(() => _deleteTarget = e),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  e.isCustom ? '📝' : '🧾',
+                                  style: const TextStyle(fontSize: 20),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        e.splitName.isNotEmpty ? e.splitName : 'Expense',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        e.isCustom
+                                            ? 'Manual${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}'
+                                            : '${e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : ''}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF888888),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '₹${e.myShare.toStringAsFixed(2)}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF667EEA),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  isExpanded ? Icons.expand_less : Icons.chevron_right,
+                                  size: 18,
+                                  color: const Color(0xFF888888),
+                                ),
+                              ],
+                            ),
+
+                            // Expanded Details
+                            if (isExpanded) ...[
+                              const SizedBox(height: 12),
+                              const Divider(height: 1),
+                              const SizedBox(height: 10),
+                              if (e.note.isNotEmpty) ...[
+                                _buildDetailRow('📌 Note', e.note, isDark),
+                                const SizedBox(height: 6),
+                              ],
+                              if (e.allParticipants.isNotEmpty) ...[
+                                _buildDetailRow('👥 Participants', e.allParticipants.join(', '), isDark),
+                                const SizedBox(height: 6),
+                              ],
+                              if (!e.isCustom && e.total > 0) ...[
+                                _buildDetailRow('💰 Total bill', '₹${e.total.toStringAsFixed(2)}', isDark),
+                                const SizedBox(height: 6),
+                              ],
+                              _buildDetailRow('My share', '₹${e.myShare.toStringAsFixed(2)}', isDark, isHighlight: true),
+                              if (e.splitType.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                _buildDetailRow('Split type', e.splitType, isDark),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value, bool isDark, {bool isHighlight = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: isHighlight ? FontWeight.bold : FontWeight.w500,
+            color: isDark ? const Color(0xFFAAAAAA) : const Color(0xFF777777),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: isHighlight
+                ? const Color(0xFF667EEA)
+                : (isDark ? Colors.white : const Color(0xFF222222)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Transactions Content ────────────────────────────────────────────────────
+  Widget _buildTransactionsContent(bool isDark) {
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: FirestoreService.instance.transactionsStream(
+        widget.user.uid,
+        widget.friends,
+        _selMonth,
+        _selYear,
+      ),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final txns = snapshot.data ?? [];
+        if (txns.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('💳', style: TextStyle(fontSize: 48)),
+                const SizedBox(height: 10),
+                Text(
+                  'No transactions in ${kMonthsShort[_selMonth]} $_selYear.',
+                  style: const TextStyle(fontSize: 14, color: Color(0xFFBBBBBB)),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 90),
+          itemCount: txns.length,
+          itemBuilder: (context, index) {
+            final txn = txns[index];
+            final isSent = txn['senderUid'] == widget.user.uid;
+            final friendName = txn['friendName'] ?? 'Friend';
+            final amt = (txn['amount'] as num?)?.toDouble() ?? 0.0;
+            final text = txn['text'] as String? ?? '';
+            final ts = txn['createdAt'];
+            final date = ts != null ? Formatters.formatDate(ts) : '';
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: isSent ? const Color(0xFFFEE2E2) : const Color(0xFFD4F7E7),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      isSent ? '📤' : '📥',
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isSent ? 'Paid to $friendName' : 'Received from $friendName',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                          ),
+                        ),
+                        if (text.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            text,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF888888)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        if (date.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            date,
+                            style: const TextStyle(fontSize: 11, color: Color(0xFFBBBBBB)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '${isSent ? '-' : '+'}₹${amt.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: isSent ? const Color(0xFFE74C3C) : const Color(0xFF27AE60),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ── Add Expense Modal ───────────────────────────────────────────────────────
+  Widget _buildAddExpenseModal(bool isDark) {
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => _showAddModal = false),
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.6),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: GestureDetector(
+            onTap: () {}, // prevent tap from dismissing
+            child: Material(
+              color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              elevation: 12,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '📝 Add Expense',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _nameController,
+                      decoration: InputDecoration(
+                        hintText: 'Expense name *',
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _amountController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        hintText: 'Amount ₹ *',
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _noteController,
+                      decoration: InputDecoration(
+                        hintText: 'Note (optional)',
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Date picker button
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() => _selectedDate = picked);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Text('📅', style: TextStyle(fontSize: 16)),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Date: ',
+                              style: TextStyle(fontSize: 13, color: Color(0xFF888888)),
+                            ),
+                            Text(
+                              Formatters.formatDate(_selectedDate),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                              ),
+                            ),
+                            const Spacer(),
+                            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF888888)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Actions
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => setState(() => _showAddModal = false),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: _savingExpense ? null : _handleSaveExpense,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.gradientStart,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: Text(
+                              _savingExpense ? 'Saving…' : 'Save',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

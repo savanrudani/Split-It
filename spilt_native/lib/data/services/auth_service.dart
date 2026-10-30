@@ -1,0 +1,119 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import '../models/user_model.dart';
+
+class AuthService {
+  static final AuthService instance = AuthService._();
+  AuthService._();
+
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: ['email', 'profile'],
+    serverClientId: '1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com',
+  );
+
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  User? get currentUser => _auth.currentUser;
+
+  /// Stream of current user's profile document
+  Stream<UserModel?> userStream(String uid) {
+    return _db.collection('users').doc(uid).snapshots().map((doc) {
+      if (!doc.exists) return null;
+      return UserModel.fromFirestore(doc);
+    });
+  }
+
+  /// One-time fetch of user profile
+  Future<UserModel?> getUser(String uid) async {
+    try {
+      final doc = await _db.collection('users').doc(uid).get();
+      if (!doc.exists) return null;
+      return UserModel.fromFirestore(doc);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Perform Google Sign-In:
+  /// Tries native Google Play Services sign-in with serverClientId first.
+  /// If native fails (e.g. package name mismatch or missing client), seamlessly falls back
+  /// to Firebase Auth Web Provider (Chrome Custom Tabs) which uses the authorized web domain.
+  Future<UserCredential?> signInWithGoogle() async {
+    try {
+      // 1. Try native Google Play Services
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      if (googleUser != null) {
+        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+        if (googleAuth.idToken != null && googleAuth.idToken!.isNotEmpty) {
+          final OAuthCredential credential = GoogleAuthProvider.credential(
+            accessToken: googleAuth.accessToken,
+            idToken: googleAuth.idToken,
+          );
+          return await _auth.signInWithCredential(credential);
+        } else {
+          debugPrint('GoogleSignIn: idToken is null or empty, falling back to provider...');
+        }
+      } else {
+        // User explicitly cancelled account picker
+        return null;
+      }
+    } catch (nativeError) {
+      debugPrint('Native GoogleSignIn failed: $nativeError. Falling back to web/provider flow.');
+    }
+
+    // 2. Fallback to Firebase Auth Web OAuth Provider (Chrome Custom Tabs)
+    try {
+      final googleProvider = GoogleAuthProvider();
+      googleProvider.addScope('email');
+      googleProvider.addScope('profile');
+      return await _auth.signInWithProvider(googleProvider);
+    } catch (e) {
+      debugPrint('signInWithProvider error: $e');
+      rethrow;
+    }
+  }
+
+  /// Save profile for first-time Google sign in
+  Future<void> saveProfile({
+    required String uid,
+    required String name,
+    required String email,
+    required String photo,
+    required String phone,
+    required String upi,
+  }) async {
+    final docRef = _db.collection('users').doc(uid);
+    final profile = {
+      'name': name,
+      'email': email,
+      'photo': photo,
+      'phone': phone,
+      'upi': upi,
+      'upiIds': [
+        {'id': upi, 'label': 'Primary', 'active': true}
+      ],
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+    await docRef.set(profile, SetOptions(merge: true));
+  }
+
+  /// Update user profile (name, phone, upi, etc.)
+  Future<void> updateProfile(String uid, Map<String, dynamic> updates) async {
+    await _db.collection('users').doc(uid).update(updates);
+  }
+
+  /// Sign out
+  Future<void> signOut() async {
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
+    await _auth.signOut();
+  }
+}

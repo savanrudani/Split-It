@@ -1,0 +1,121 @@
+{
+  "project_info": {
+    "project_number": "1067266274012",
+    "project_id": "spiltapp-b3f9c",
+    "storage_bucket": "spiltapp-b3f9c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067266274012:android:2026e164e0ce1b8edc7a19",
+        "android_client_info": {
+          "package_name": "com.spiltapp.spilt_flutter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1067266274012-b8p9vcbfptvhbkkl5s8hjh43p4f13657.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.spiltapp.spilt_flutter",
+            "certificate_hash": "9df07d502de4750e6704062daeb9fbd4d6ff55fd"
+          }
+        },
+        {
+          "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5kzdja3SlpTnXXAvBzf8Vd_W0AWr_w5w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067266274012:android:68dacdf08f658446dc7a19",
+        "android_client_info": {
+          "package_name": "com.spiltapp.splitit"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1067266274012-930hv4jjbdl3fpt97ahgj68sbmmmu657.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.spiltapp.splitit",
+            "certificate_hash": "9df07d502de4750e6704062daeb9fbd4d6ff55fd"
+          }
+        },
+        {
+          "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5kzdja3SlpTnXXAvBzf8Vd_W0AWr_w5w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067266274012:android:606d1f07fd191f14dc7a19",
+        "android_client_info": {
+          "package_name": "com.splitapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1067266274012-8e21ulsi48km6m5gu5uk9e1fmmt1c1uh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.splitapp",
+            "certificate_hash": "9df07d502de4750e6704062daeb9fbd4d6ff55fd"
+          }
+        },
+        {
+          "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5kzdja3SlpTnXXAvBzf8Vd_W0AWr_w5w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1067266274012-ovg3jsidf452u2jn35gupq5g0043tfc6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

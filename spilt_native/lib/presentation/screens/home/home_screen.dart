@@ -1,0 +1,533 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/toast.dart';
+import '../../../data/models/friend_model.dart';
+import '../../../data/models/friend_request_model.dart';
+import '../../../data/models/user_model.dart';
+import '../../../data/services/firestore_service.dart';
+import '../../../data/services/unread_service.dart';
+import 'widgets/home_header.dart';
+import 'widgets/summary_bar.dart';
+import 'widgets/friend_card.dart';
+import 'widgets/friend_requests_section.dart';
+import 'widgets/selection_bottom_bar.dart';
+import 'widgets/settings_modal.dart';
+
+class HomeScreen extends StatefulWidget {
+  final UserModel user;
+  final Function(FriendModel) onFriendClick;
+  final VoidCallback onAddFriendClick;
+  final Function(List<FriendModel> preSelected) onSplitClick;
+  final VoidCallback onEditProfileClick;
+  final VoidCallback onLogout;
+
+  const HomeScreen({
+    super.key,
+    required this.user,
+    required this.onFriendClick,
+    required this.onAddFriendClick,
+    required this.onSplitClick,
+    required this.onEditProfileClick,
+    required this.onLogout,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final List<FriendModel> _selectedFriends = [];
+  String _searchQuery = '';
+  bool _showSearch = false;
+  bool _refreshToast = false;
+  bool _isRefreshing = false;
+  bool _refreshDone = false;
+
+  // Modals / Dialogs state
+  List<FriendModel>? _deleteConfirmFriends;
+  bool _showLogoutConfirm = false;
+
+  void _toggleSelect(FriendModel friend) {
+    setState(() {
+      final exists = _selectedFriends.any((f) => f.uid == friend.uid);
+      if (exists) {
+        _selectedFriends.removeWhere((f) => f.uid == friend.uid);
+      } else {
+        _selectedFriends.add(friend);
+      }
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _selectedFriends.clear();
+    });
+  }
+
+  Future<void> _handleRefresh() async {
+    if (_isRefreshing) return;
+    setState(() {
+      _isRefreshing = true;
+      _refreshDone = false;
+    });
+
+    try {
+      await _flushCache();
+    } catch (_) {}
+
+    setState(() {
+      _isRefreshing = false;
+      _refreshDone = true;
+      _refreshToast = true;
+    });
+
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _refreshToast = false);
+    });
+  }
+
+  Future<void> _flushCache() async {
+    // In Flutter, Firestore keeps offline cache and synchronizes in background.
+  }
+
+  void _openSettings() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SettingsModal(
+        user: widget.user,
+        onRefresh: _handleRefresh,
+        isRefreshing: _isRefreshing,
+        refreshDone: _refreshDone,
+        onEditProfile: widget.onEditProfileClick,
+        onLogout: () {
+          setState(() => _showLogoutConfirm = true);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selectionMode = _selectedFriends.isNotEmpty;
+
+    return StreamBuilder<List<FriendModel>>(
+      stream: FirestoreService.instance.friendsStream(widget.user.uid),
+      builder: (context, friendsSnap) {
+        final friends = friendsSnap.data ?? [];
+        final friendUids = friends.map((f) => f.uid).toList();
+
+        return StreamBuilder<Map<String, double>>(
+          stream: FirestoreService.instance.ledgerStream(widget.user.uid, friendUids),
+          builder: (context, ledgerSnap) {
+            final ledger = ledgerSnap.data ?? {};
+
+            // Calculate totals
+            double totalToReceive = 0.0;
+            double totalToPay = 0.0;
+            for (final val in ledger.values) {
+              if (val > 0.009) totalToReceive += val;
+              if (val < -0.009) totalToPay += val;
+            }
+
+            return StreamBuilder<UnreadState>(
+              stream: UnreadService.instance.watchUnread(widget.user.uid, friends),
+              builder: (context, unreadSnap) {
+                final unreadState = unreadSnap.data ?? const UnreadState();
+
+                // Sort friends: unread first -> latest message timestamp descending -> alphabetical
+                final sortedFriends = List<FriendModel>.from(friends)..sort((a, b) {
+                  final aUnread = (unreadState.unread[a.uid] ?? false) ? 1 : 0;
+                  final bUnread = (unreadState.unread[b.uid] ?? false) ? 1 : 0;
+                  if (bUnread != aUnread) return bUnread - aUnread;
+                  final aLast = unreadState.lastMsgSeconds[a.uid] ?? 0;
+                  final bLast = unreadState.lastMsgSeconds[b.uid] ?? 0;
+                  if (bLast != aLast) return bLast - aLast;
+                  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+                });
+
+                // Filter friends by search
+                final filteredFriends = sortedFriends.where((f) {
+                  if (_searchQuery.isEmpty) return true;
+                  return f.name.toLowerCase().contains(_searchQuery.toLowerCase());
+                }).toList();
+
+                return StreamBuilder<List<FriendRequestModel>>(
+                  stream: FirestoreService.instance.friendRequestsStream(widget.user.uid),
+                  builder: (context, requestsSnap) {
+                    final friendRequests = requestsSnap.data ?? [];
+
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: const SystemUiOverlayStyle(
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness: Brightness.light,
+                    statusBarBrightness: Brightness.dark,
+                  ),
+                  child: Scaffold(
+                    backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
+                  body: Stack(
+                    children: [
+                      Column(
+                        children: [
+                          // 1. Sticky Top: Header
+                          HomeHeader(
+                            user: widget.user,
+                            onSettingsTap: _openSettings,
+                            onProfileTap: widget.onEditProfileClick,
+                          ),
+
+                          // 2. Summary Bar
+                          SummaryBar(
+                            totalToReceive: totalToReceive,
+                            totalToPay: totalToPay,
+                          ),
+
+                          // 3. Friends Section Header
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Friends',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? AppColors.textDark : AppColors.textLight,
+                                      ),
+                                    ),
+                                    if (selectionMode) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '· ${_selectedFriends.length} selected',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.gradientStart,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+
+                                if (selectionMode)
+                                  Row(
+                                    children: [
+                                      ElevatedButton(
+                                        onPressed: () {
+                                          setState(() {
+                                            _deleteConfirmFriends = List.from(_selectedFriends);
+                                          });
+                                        },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.negativeRed,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                          minimumSize: Size.zero,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                        ),
+                                        child: const Text('🗑 Delete', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      InkWell(
+                                        onTap: _clearSelection,
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: Container(
+                                          width: 32,
+                                          height: 32,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: isDark ? AppColors.mutedDark : const Color(0xFFF0F0F0),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Text('✕', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF555555))),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  Row(
+                                    children: [
+                                      InkWell(
+                                        onTap: () {
+                                          setState(() {
+                                            _showSearch = !_showSearch;
+                                            if (!_showSearch) _searchQuery = '';
+                                          });
+                                        },
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: AppColors.gradientStart.withValues(alpha: 0.1),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Text('🔍', style: TextStyle(fontSize: 14)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      InkWell(
+                                        onTap: widget.onAddFriendClick,
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: AppColors.twoColorGradient,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppColors.gradientStart.withValues(alpha: 0.4),
+                                                blurRadius: 12,
+                                                offset: const Offset(0, 4),
+                                              ),
+                                            ],
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Icon(Icons.add, color: Colors.white, size: 20),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+
+                          // Optional search field
+                          if (_showSearch && !selectionMode)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                              child: TextField(
+                                autofocus: true,
+                                decoration: InputDecoration(
+                                  hintText: 'Search friends…',
+                                  hintStyle: TextStyle(color: isDark ? AppColors.textSubDark : const Color(0xFF999999), fontSize: 14),
+                                  prefixIcon: const Icon(Icons.search, size: 20, color: Color(0xFF888888)),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(Icons.clear, size: 18),
+                                          onPressed: () => setState(() => _searchQuery = ''),
+                                        )
+                                      : null,
+                                  filled: true,
+                                  fillColor: isDark ? AppColors.cardDark : Colors.white,
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.gradientStart, width: 2)),
+                                ),
+                                onChanged: (val) => setState(() => _searchQuery = val),
+                              ),
+                            ),
+
+                          // 4. Scrollable List of Friends + Requests
+                          Expanded(
+                            child: RefreshIndicator(
+                              onRefresh: _handleRefresh,
+                              color: AppColors.gradientStart,
+                              child: ListView(
+                                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 130),
+                                children: [
+                                  // Friend Requests Section
+                                  if (friendRequests.isNotEmpty)
+                                    FriendRequestsSection(
+                                      requests: friendRequests,
+                                      onAccept: (req) async {
+                                        await FirestoreService.instance.acceptFriendRequest(
+                                          req.id,
+                                          widget.user.uid,
+                                          widget.user,
+                                          req.fromUid,
+                                          UserModel(
+                                            uid: req.fromUid,
+                                            name: req.fromName,
+                                            email: '',
+                                            photo: req.fromPhoto,
+                                            phone: req.fromPhone,
+                                          ),
+                                        );
+                                      },
+                                      onDecline: (req) async {
+                                        await FirestoreService.instance.declineFriendRequest(req.id);
+                                      },
+                                    ),
+
+                                  // Friends List
+                                  if (friendsSnap.connectionState == ConnectionState.waiting)
+                                    _buildLoadingSkeletons()
+                                  else if (friends.isEmpty)
+                                    _buildEmptyState()
+                                  else
+                                    ...filteredFriends.map((f) {
+                                      final balance = ledger[f.uid] ?? 0.0;
+                                      final isSelected = _selectedFriends.any((sel) => sel.uid == f.uid);
+
+                                      return FriendCard(
+                                        key: ValueKey(f.uid),
+                                        friend: f,
+                                        balance: balance,
+                                        hasUnread: unreadState.unread[f.uid] ?? false,
+                                        selectionMode: selectionMode,
+                                        isSelected: isSelected,
+                                        onTap: () {
+                                          if (selectionMode) {
+                                            _toggleSelect(f);
+                                          } else {
+                                            widget.onFriendClick(f);
+                                          }
+                                        },
+                                        onLongPress: () {
+                                          _toggleSelect(f);
+                                        },
+                                      );
+                                    }),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      // Floating Selection / Split Bar
+                      Positioned(
+                        bottom: 90,
+                        left: 0,
+                        right: 0,
+                        child: SelectionBottomBar(
+                          selectedFriends: _selectedFriends,
+                          onCreateSplit: () {
+                            widget.onSplitClick(List.from(_selectedFriends));
+                            _clearSelection();
+                          },
+                        ),
+                      ),
+
+                      // Refresh Toast
+                      if (_refreshToast)
+                        const FloatingToast(text: 'Updated'),
+
+                      // Delete Friend Confirmation Dialog
+                      if (_deleteConfirmFriends != null) ...[
+                        _buildDeleteDialog(ledger),
+                      ],
+
+                      // Logout Confirmation Dialog
+                      if (_showLogoutConfirm)
+                        ConfirmDialog(
+                          iconEmoji: '👋',
+                          title: 'Log out?',
+                          subtitle: "You'll need to sign in again to access your account.",
+                          cancelText: 'Cancel',
+                          confirmText: 'Log Out',
+                          onCancel: () => setState(() => _showLogoutConfirm = false),
+                          onConfirm: () {
+                            setState(() => _showLogoutConfirm = false);
+                            widget.onLogout();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+},
+);
+  }
+
+  Widget _buildDeleteDialog(Map<String, double> ledger) {
+    final list = _deleteConfirmFriends!;
+    final unsettled = list.where((f) => (ledger[f.uid] ?? 0.0).abs() > 0.009).toList();
+    final hasDebt = unsettled.isNotEmpty;
+
+    if (hasDebt) {
+      final amt = ledger[unsettled.first.uid] ?? 0.0;
+      final String reason = unsettled.length > 1
+          ? '${unsettled.length} friends have unsettled balances. Please settle all amounts before removing.'
+          : amt > 0
+              ? '${unsettled.first.name} owes you ₹${amt.abs().toStringAsFixed(2)}. Ask them to pay you before removing.'
+              : 'You owe ${unsettled.first.name} ₹${amt.abs().toStringAsFixed(2)}. Pay them before removing.';
+
+      return ConfirmDialog(
+        iconEmoji: '⚠️',
+        title: 'Settle Up First',
+        subtitle: reason,
+        cancelText: 'OK',
+        confirmText: 'OK',
+        isDanger: true,
+        onCancel: () => setState(() => _deleteConfirmFriends = null),
+        onConfirm: () => setState(() => _deleteConfirmFriends = null),
+      );
+    }
+
+    final names = list.map((f) => f.name).join(', ');
+    final title = list.length > 1 ? 'Remove ${list.length} friends?' : 'Remove $names?';
+    final subtitle = list.length > 1
+        ? 'This will remove $names from your friends list.'
+        : 'This will remove them from your friends list. Their splits will remain recorded.';
+
+    return ConfirmDialog(
+      iconEmoji: '👤',
+      title: title,
+      subtitle: subtitle,
+      cancelText: 'Cancel',
+      confirmText: 'Remove',
+      isDanger: true,
+      onCancel: () => setState(() => _deleteConfirmFriends = null),
+      onConfirm: () async {
+        for (final f in list) {
+          await FirestoreService.instance.removeFriend(widget.user.uid, f.uid);
+        }
+        setState(() {
+          _deleteConfirmFriends = null;
+          _clearSelection();
+        });
+      },
+    );
+  }
+
+  Widget _buildLoadingSkeletons() {
+    return Column(
+      children: List.generate(
+        4,
+        (i) => Container(
+          height: 72,
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0F0F0),
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+      child: Column(
+        children: const [
+          Text('👥', style: TextStyle(fontSize: 48)),
+          SizedBox(height: 12),
+          Text(
+            'No friends yet. Add someone to split expenses.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: Color(0xFFAAAAAA)),
+          ),
+        ],
+      ),
+    );
+  }
+}
