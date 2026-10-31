@@ -12,6 +12,7 @@ import 'presentation/navigation/main_shell.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await ThemeController.instance.init();
 
   // Edge-to-edge layout so gradients flow behind camera cutout notch smoothly
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -95,7 +96,7 @@ class AuthGate extends StatelessWidget {
             return MainShell(
               user: user,
               onLogout: () async {
-                await FCMService.instance.deleteToken(user.uid);
+                FCMService.instance.deleteToken(user.uid).catchError((_) {});
                 await AuthService.instance.signOut();
               },
             );

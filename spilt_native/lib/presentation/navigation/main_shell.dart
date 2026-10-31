@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/chat_id.dart';
 import '../../data/models/friend_model.dart';
 import '../../data/models/user_model.dart';
 import '../screens/home/home_screen.dart';
@@ -10,11 +13,12 @@ import '../screens/chat/chat_screen.dart';
 import '../screens/add_friend/add_friend_screen.dart';
 import '../screens/edit_profile/edit_profile_screen.dart';
 import '../screens/split/split_modal.dart';
+import '../../data/services/contacts_service.dart';
 import '../../data/services/firestore_service.dart';
 
 class MainShell extends StatefulWidget {
   final UserModel user;
-  final VoidCallback onLogout;
+  final Future<void> Function() onLogout;
 
   const MainShell({
     super.key,
@@ -26,7 +30,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _activeTab = 0; // 0: Home, 1: Splits, 2: Expense
 
   // Sub-screens stack
@@ -35,6 +39,70 @@ class _MainShellState extends State<MainShell> {
   bool _showEditProfile = false;
   bool _showSplitModal = false;
   List<FriendModel> _preSelectedFriends = [];
+
+  // Global "Did you pay?" state
+  Map<String, dynamic>? _pendingConfirm;
+  bool _confirmLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkPendingConfirm();
+    ContactsService.instance.fetchContactUsers(widget.user.uid, widget.user.phone);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkPendingConfirm();
+    }
+  }
+
+  Future<void> _checkPendingConfirm() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('pendingPayConfirm');
+    if (raw != null) {
+      try {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        if (mounted) setState(() => _pendingConfirm = data);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _handleConfirmAnswer(bool didPay) async {
+    if (_confirmLoading) return;
+    setState(() => _confirmLoading = true);
+    try {
+      if (didPay && _pendingConfirm != null) {
+        final amount = (_pendingConfirm!['amount'] as num?)?.toDouble() ?? 0.0;
+        final friendUid = _pendingConfirm!['friendUid'] as String? ?? '';
+        if (amount > 0 && friendUid.isNotEmpty) {
+          final cid = getChatId(widget.user.uid, friendUid);
+          await FirestoreService.instance.clearPendingPayments(cid);
+          await FirestoreService.instance.addMessage(cid, {
+            'type': 'pendingPayment',
+            'senderUid': widget.user.uid,
+            'senderName': widget.user.name,
+            'amount': amount,
+            'text': '${widget.user.name} sent ₹${amount.toStringAsFixed(2)} — awaiting confirmation',
+            'createdAt': DateTime.now(),
+          });
+        }
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('pendingPayConfirm');
+      if (mounted) setState(() => _pendingConfirm = null);
+    } finally {
+      if (mounted) setState(() => _confirmLoading = false);
+    }
+  }
 
   void _openChat(FriendModel friend) {
     setState(() {
@@ -148,6 +216,103 @@ class _MainShellState extends State<MainShell> {
                     left: 0,
                     right: 0,
                     child: _buildGlassBottomNav(isDark),
+                  ),
+
+                // 7. Global "Did you pay?" confirm dialog
+                if (_pendingConfirm != null)
+                  Positioned.fill(
+                    child: Container(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Container(
+                          width: 320,
+                          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.25),
+                                blurRadius: 32,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('💸', style: TextStyle(fontSize: 40)),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Did you send the payment?',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '₹${(_pendingConfirm!['amount'] as num?)?.toStringAsFixed(2) ?? '0.00'} to ${_pendingConfirm!['friendName'] ?? 'your friend'}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark ? AppColors.textSubDark : const Color(0xFF666666),
+                                ),
+                              ),
+                              const SizedBox(height: 22),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _confirmLoading ? null : () => _handleConfirmAnswer(false),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        side: BorderSide(
+                                          color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFE0E0E0),
+                                        ),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                      child: Text(
+                                        "No, I didn't",
+                                        style: TextStyle(
+                                          color: isDark ? AppColors.textSubDark : const Color(0xFF555555),
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: _confirmLoading ? null : () => _handleConfirmAnswer(true),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF667EEA),
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                      child: _confirmLoading
+                                          ? const SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                            )
+                                          : const Text(
+                                              'Yes, I Paid',
+                                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),

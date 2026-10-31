@@ -14,7 +14,13 @@ class ContactsService {
   static final ContactsService instance = ContactsService._();
   ContactsService._();
 
+  List<DeviceContactUser>? _cache;
+
   Future<List<DeviceContactUser>> fetchContactUsers(String myUid, String myPhone) async {
+    if (_cache != null && _cache!.isNotEmpty) {
+      return _cache!;
+    }
+
     final hasPermission = await FlutterContacts.requestPermission(readonly: true);
     if (!hasPermission) return [];
 
@@ -32,14 +38,15 @@ class ContactsService {
         }
       }
 
+      final List<String> allPhones = phoneToName.keys.toList();
+      final users = await FirestoreService.instance.searchUsersByPhonesBatch(allPhones);
+
       final List<DeviceContactUser> matchedUsers = [];
-      // Look up contacts in Firestore
-      for (final entry in phoneToName.entries) {
-        final users = await FirestoreService.instance.searchUsersByPhone(entry.key);
-        for (final u in users) {
-          if (u.uid != myUid) {
-            matchedUsers.add(DeviceContactUser(user: u, contactName: entry.value));
-          }
+      for (final u in users) {
+        if (u.uid != myUid) {
+          final norm = Formatters.normalizePhone(u.phone);
+          final cName = phoneToName[norm] ?? u.name;
+          matchedUsers.add(DeviceContactUser(user: u, contactName: cName));
         }
       }
 
@@ -48,7 +55,9 @@ class ContactsService {
       for (final match in matchedUsers) {
         byUid[match.user.uid] = match;
       }
-      return byUid.values.toList();
+      final result = byUid.values.toList();
+      _cache = result;
+      return result;
     } catch (_) {
       return [];
     }

@@ -76,6 +76,20 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         found = await FirestoreService.instance.searchUsersByName(query);
       }
 
+      // Also merge any contact suggestions whose contactName or phone matches query
+      final lower = query.toLowerCase();
+      final contactMatches = _contactSuggestions.where((c) {
+        return c.contactName.toLowerCase().contains(lower) ||
+            c.user.name.toLowerCase().contains(lower) ||
+            c.user.phone.contains(lower);
+      }).map((c) => c.user);
+
+      for (final u in contactMatches) {
+        if (!found.any((x) => x.uid == u.uid)) {
+          found.add(u);
+        }
+      }
+
       setState(() {
         _searchResults = found.where((u) => u.uid != widget.user.uid).toList();
         if (_searchResults.isEmpty) {
@@ -181,7 +195,11 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              ..._searchResults.map((u) => _buildUserRow(u)),
+              ..._searchResults.map((u) {
+                final match = _contactSuggestions.where((c) => c.user.uid == u.uid).toList();
+                final label = match.isNotEmpty ? match.first.contactName : null;
+                return _buildUserRow(u, label: label);
+              }),
               const Divider(height: 32),
             ],
 

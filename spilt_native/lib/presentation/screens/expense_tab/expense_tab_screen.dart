@@ -38,6 +38,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
 
   final Set<String> _expandedExpenseIds = {};
   ExpenseModel? _deleteTarget;
+  String? _activeMenuExpenseId;
+  bool _isDeleting = false;
 
   @override
   void initState() {
@@ -203,33 +205,39 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
 
             // Add Expense Modal
             if (_showAddModal) _buildAddExpenseModal(isDark),
+
+            // Delete Expense Confirmation Modal in Stack (Centered, NOT bottomSheet!)
+            if (_deleteTarget != null)
+              ConfirmDialog(
+                iconEmoji: '🗑️',
+                title: 'Remove Expense?',
+                subtitle: _deleteTarget!.isCustom
+                    ? 'This will delete "${_deleteTarget!.splitName}" permanently.'
+                    : 'This split expense will be hidden from your expense tracker.',
+                cancelText: 'Cancel',
+                confirmText: 'Delete',
+                isDanger: true,
+                isLoading: _isDeleting,
+                onCancel: () => setState(() => _deleteTarget = null),
+                onConfirm: () async {
+                  if (_isDeleting) return;
+                  setState(() => _isDeleting = true);
+                  try {
+                    final target = _deleteTarget!;
+                    if (target.isCustom) {
+                      await FirestoreService.instance.deleteCustomExpense(target.id);
+                    } else {
+                      await FirestoreService.instance.hideSplitExpense(target.id, widget.user.uid);
+                    }
+                    if (mounted) setState(() => _deleteTarget = null);
+                  } finally {
+                    if (mounted) setState(() => _isDeleting = false);
+                  }
+                },
+              ),
           ],
         ),
       ),
-
-      // Delete Expense Confirmation
-      bottomSheet: _deleteTarget != null
-          ? ConfirmDialog(
-              iconEmoji: '🗑️',
-              title: 'Remove Expense?',
-              subtitle: _deleteTarget!.isCustom
-                  ? 'This will delete "${_deleteTarget!.splitName}" permanently.'
-                  : 'This split expense will be hidden from your expense tracker.',
-              cancelText: 'Cancel',
-              confirmText: 'Delete',
-              isDanger: true,
-              onCancel: () => setState(() => _deleteTarget = null),
-              onConfirm: () async {
-                final target = _deleteTarget!;
-                if (target.isCustom) {
-                  await FirestoreService.instance.deleteCustomExpense(target.id);
-                } else {
-                  await FirestoreService.instance.hideSplitExpense(target.id, widget.user.uid);
-                }
-                setState(() => _deleteTarget = null);
-              },
-            )
-          : null,
       ),
     );
   }
@@ -415,112 +423,161 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                   final e = expenses[index];
                   final isExpanded = _expandedExpenseIds.contains(e.id);
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
+                  return Stack(
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        setState(() {
-                          if (isExpanded) {
-                            _expandedExpenseIds.remove(e.id);
-                          } else {
-                            _expandedExpenseIds.add(e.id);
-                          }
-                        });
-                      },
-                      onLongPress: () => setState(() => _deleteTarget = e),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () {
+                            if (_activeMenuExpenseId != null) {
+                              setState(() => _activeMenuExpenseId = null);
+                              return;
+                            }
+                            setState(() {
+                              if (isExpanded) {
+                                _expandedExpenseIds.remove(e.id);
+                              } else {
+                                _expandedExpenseIds.add(e.id);
+                              }
+                            });
+                          },
+                          onLongPress: () => setState(() => _activeMenuExpenseId = e.id),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  e.isCustom ? '📝' : '🧾',
-                                  style: const TextStyle(fontSize: 20),
+                                Row(
+                                  children: [
+                                    Text(
+                                      e.isCustom ? '📝' : '🧾',
+                                      style: const TextStyle(fontSize: 20),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            e.splitName.isNotEmpty ? e.splitName : 'Expense',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            e.isCustom
+                                                ? 'Manual${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}'
+                                                : '${e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : ''}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: Color(0xFF888888),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '₹${e.myShare.toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF667EEA),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      isExpanded ? Icons.expand_less : Icons.chevron_right,
+                                      size: 18,
+                                      color: const Color(0xFF888888),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        e.splitName.isNotEmpty ? e.splitName : 'Expense',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        e.isCustom
-                                            ? 'Manual${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}'
-                                            : '${e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : ''}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF888888),
-                                        ),
-                                      ),
-                                    ],
+
+                                // Expanded Details
+                                if (isExpanded) ...[
+                                  const SizedBox(height: 12),
+                                  const Divider(height: 1),
+                                  const SizedBox(height: 10),
+                                  if (e.note.isNotEmpty) ...[
+                                    _buildDetailRow('📌 Note', e.note, isDark),
+                                    const SizedBox(height: 6),
+                                  ],
+                                  if (e.allParticipants.isNotEmpty) ...[
+                                    _buildDetailRow('👥 Participants', e.allParticipants.join(', '), isDark),
+                                    const SizedBox(height: 6),
+                                  ],
+                                  if (!e.isCustom && e.total > 0) ...[
+                                    _buildDetailRow('💰 Total bill', '₹${e.total.toStringAsFixed(2)}', isDark),
+                                    const SizedBox(height: 6),
+                                  ],
+                                  _buildDetailRow('My share', '₹${e.myShare.toStringAsFixed(2)}', isDark, isHighlight: true),
+                                  if (e.splitType.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    _buildDetailRow('Split type', e.splitType, isDark),
+                                  ],
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // In-card Action Menu on long press
+                      if (_activeMenuExpenseId == e.id)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF2E2E50) : const Color(0xFF1A1A2E),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 2))],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () {
+                                    setState(() {
+                                      _deleteTarget = e;
+                                      _activeMenuExpenseId = null;
+                                    });
+                                  },
+                                  icon: const Text('🗑️', style: TextStyle(fontSize: 13)),
+                                  label: const Text('Delete', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                   ),
                                 ),
-                                Text(
-                                  '₹${e.myShare.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF667EEA),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(
-                                  isExpanded ? Icons.expand_less : Icons.chevron_right,
-                                  size: 18,
-                                  color: const Color(0xFF888888),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 14, color: Colors.white70),
+                                  padding: const EdgeInsets.all(4),
+                                  constraints: const BoxConstraints(),
+                                  onPressed: () => setState(() => _activeMenuExpenseId = null),
                                 ),
                               ],
                             ),
-
-                            // Expanded Details
-                            if (isExpanded) ...[
-                              const SizedBox(height: 12),
-                              const Divider(height: 1),
-                              const SizedBox(height: 10),
-                              if (e.note.isNotEmpty) ...[
-                                _buildDetailRow('📌 Note', e.note, isDark),
-                                const SizedBox(height: 6),
-                              ],
-                              if (e.allParticipants.isNotEmpty) ...[
-                                _buildDetailRow('👥 Participants', e.allParticipants.join(', '), isDark),
-                                const SizedBox(height: 6),
-                              ],
-                              if (!e.isCustom && e.total > 0) ...[
-                                _buildDetailRow('💰 Total bill', '₹${e.total.toStringAsFixed(2)}', isDark),
-                                const SizedBox(height: 6),
-                              ],
-                              _buildDetailRow('My share', '₹${e.myShare.toStringAsFixed(2)}', isDark, isHighlight: true),
-                              if (e.splitType.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                _buildDetailRow('Split type', e.splitType, isDark),
-                              ],
-                            ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                    ],
                   );
                 },
               );
@@ -563,15 +620,19 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
       stream: FirestoreService.instance.transactionsStream(
         widget.user.uid,
         widget.friends,
-        _selMonth,
-        _selYear,
       ),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final txns = snapshot.data ?? [];
+        final allTxns = snapshot.data ?? [];
+        final txns = allTxns.where((m) {
+          final d = Formatters.parseDate(m['createdAt']);
+          if (d == null) return false;
+          return d.month == (_selMonth + 1) && d.year == _selYear;
+        }).toList();
+
         if (txns.isEmpty) {
           return Center(
             child: Column(
@@ -597,8 +658,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
             final friendName = txn['friendName'] ?? 'Friend';
             final amt = (txn['amount'] as num?)?.toDouble() ?? 0.0;
             final text = txn['text'] as String? ?? '';
-            final ts = txn['createdAt'];
-            final date = ts != null ? Formatters.formatDate(ts) : '';
+            final date = Formatters.formatDate(txn['createdAt']);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 10),

@@ -28,6 +28,8 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
   late int _selMonth;
   late int _selYear;
   SplitModel? _deleteTarget;
+  String? _activeMenuSplitId;
+  bool _isDeleting = false;
 
   @override
   void initState() {
@@ -50,9 +52,11 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
       child: Scaffold(
         backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F8FC),
         body: SafeArea(
-        child: Column(
-          children: [
-            // Header + Month/Year Nav
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  // Header + Month/Year Nav
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
               child: Column(
@@ -133,10 +137,12 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                             ),
                           ],
                         ),
-                        child: InkWell(
-                          onLongPress: isCreator
-                              ? () => setState(() => _deleteTarget = split)
-                              : null,
+                        child: Stack(
+                          children: [
+                            InkWell(
+                              onLongPress: isCreator
+                                  ? () => setState(() => _activeMenuSplitId = split.id)
+                                  : null,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -258,44 +264,93 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                             ],
                           ),
                         ),
+                        if (isCreator && _activeMenuSplitId == split.id)
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF2E2E50) : const Color(0xFF1A1A2E),
+                                    borderRadius: BorderRadius.circular(12),
+                                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 2))],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: () {
+                                          setState(() {
+                                            _deleteTarget = split;
+                                            _activeMenuSplitId = null;
+                                          });
+                                        },
+                                        icon: const Text('🗑️', style: TextStyle(fontSize: 13)),
+                                        label: const Text('Delete', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.close, size: 14, color: Colors.white70),
+                                        padding: const EdgeInsets.all(4),
+                                        constraints: const BoxConstraints(),
+                                        onPressed: () => setState(() => _activeMenuSplitId = null),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       );
                     },
                   );
                 },
               ),
             ),
-          ],
-        ),
-      ),
+                ],
+              ),
 
-      // Delete Split Confirmation Dialog
-      bottomSheet: _deleteTarget != null
-          ? ConfirmDialog(
-              iconEmoji: '🗑️',
-              title: 'Delete "${_deleteTarget!.splitName}"?',
-              subtitle: 'This will reverse the ledger amounts for all participants.',
-              cancelText: 'Cancel',
-              confirmText: 'Delete',
-              isDanger: true,
-              onCancel: () => setState(() => _deleteTarget = null),
-              onConfirm: () async {
-                final target = _deleteTarget!;
-                // Reverse ledger for each friend
-                for (final entry in target.splitDetails.entries) {
-                  if (entry.key != widget.user.uid && entry.key != 'me') {
-                    await FirestoreService.instance.updateLedgerAfterSplit(
-                      widget.user.uid,
-                      entry.key,
-                      -entry.value,
-                    );
-                  }
-                }
-                // Delete document
-                await FirestoreService.instance.deleteSplitDoc(target.id);
-                setState(() => _deleteTarget = null);
-              },
-            )
-          : null,
+              // Delete Split Confirmation Dialog (Centered in Stack, NEVER full-screen bottomSheet)
+              if (_deleteTarget != null)
+                ConfirmDialog(
+                  iconEmoji: '🗑️',
+                  title: 'Delete "${_deleteTarget!.splitName}"?',
+                  subtitle: 'This will reverse the ledger amounts for all participants.',
+                  cancelText: 'Cancel',
+                  confirmText: 'Delete',
+                  isDanger: true,
+                  isLoading: _isDeleting,
+                  onCancel: () => setState(() => _deleteTarget = null),
+                  onConfirm: () async {
+                    if (_isDeleting) return;
+                    setState(() => _isDeleting = true);
+                    try {
+                      final target = _deleteTarget!;
+                      // Reverse ledger for each friend
+                      for (final entry in target.splitDetails.entries) {
+                        if (entry.key != widget.user.uid && entry.key != 'me') {
+                          await FirestoreService.instance.updateLedgerAfterSplit(
+                            widget.user.uid,
+                            entry.key,
+                            -entry.value,
+                          );
+                        }
+                      }
+                      // Delete document
+                      await FirestoreService.instance.deleteSplitDoc(target.id);
+                      if (mounted) setState(() => _deleteTarget = null);
+                    } finally {
+                      if (mounted) setState(() => _isDeleting = false);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

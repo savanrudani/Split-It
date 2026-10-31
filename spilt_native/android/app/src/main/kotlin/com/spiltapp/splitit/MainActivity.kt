@@ -93,6 +93,7 @@ class MainActivity : FlutterActivity() {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, text)
+                clipData = android.content.ClipData.newRawUri("QR Code", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
@@ -100,6 +101,7 @@ class MainActivity : FlutterActivity() {
             val appAvailable = try { pm.getPackageInfo(targetPackage, 0); true } catch (_: Exception) { false }
 
             if (appAvailable) {
+                grantUriPermission(targetPackage, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 shareIntent.setPackage(targetPackage)
                 startActivity(shareIntent)
                 result.success(true)

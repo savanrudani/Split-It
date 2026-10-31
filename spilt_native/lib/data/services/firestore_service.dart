@@ -14,20 +14,54 @@ class FirestoreService {
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
+  /// Fetch single user profile
+  Future<UserModel?> getUser(String uid) async {
+    try {
+      final doc = await _db.collection('users').doc(uid).get();
+      if (!doc.exists) return null;
+      return UserModel.fromFirestore(doc);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ─── Friends ────────────────────────────────────────────────────────────────
 
   /// Real-time friends list for a user.
-  /// Also enriches profiles from users/{friendUid} so name/photo changes update automatically.
+  /// Enriches profiles from users/{friendUid} so name/photo/upi changes update automatically.
   Stream<List<FriendModel>> friendsStream(String uid) {
     return _db
         .collection('users')
         .doc(uid)
         .collection('friends')
         .snapshots()
-        .map((snap) {
+        .asyncMap((snap) async {
       final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
-      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      return list;
+      if (list.isEmpty) return [];
+
+      final enriched = await Future.wait(list.map((f) async {
+        try {
+          final uDoc = await _db.collection('users').doc(f.uid).get();
+          if (uDoc.exists && uDoc.data() != null) {
+            final data = uDoc.data()!;
+            final rawUpiIds = data['upiIds'] as List<dynamic>? ?? [];
+            final upiList = rawUpiIds
+                .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
+                .toList();
+            return f.copyWith(
+              name: data['name'] as String? ?? f.name,
+              phone: data['phone'] as String? ?? f.phone,
+              photo: data['photo'] as String? ?? f.photo,
+              upi: data['upi'] as String? ?? f.upi,
+              upiIds: upiList.isNotEmpty ? upiList : f.upiIds,
+            );
+          }
+        } catch (_) {}
+        return f;
+      }));
+
+      enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return enriched;
     });
   }
 
@@ -257,6 +291,21 @@ class FirestoreService {
         .snapshots()
         .map((snap) =>
             snap.docs.map((doc) => MessageModel.fromFirestore(doc)).toList());
+  }
+
+  /// Clear existing pending payments for a chat
+  Future<void> clearPendingPayments(String cid) async {
+    try {
+      final snap = await _db
+          .collection('chats')
+          .doc(cid)
+          .collection('messages')
+          .where('type', isEqualTo: 'pendingPayment')
+          .get();
+      for (final doc in snap.docs) {
+        await doc.reference.delete();
+      }
+    } catch (_) {}
   }
 
   /// Add message to chat
@@ -489,8 +538,6 @@ class FirestoreService {
   Stream<List<Map<String, dynamic>>> transactionsStream(
     String myUid,
     List<FriendModel> friends,
-    int month,
-    int year,
   ) {
     if (friends.isEmpty) {
       return Stream.value([]);
@@ -517,13 +564,25 @@ class FirestoreService {
               }).toList());
     }).toList();
 
-    // Stream controller that merges list of lists
     late StreamController<List<Map<String, dynamic>>> controller;
     final Map<int, List<Map<String, dynamic>>> latest = {};
     final List<StreamSubscription> subs = [];
 
-    controller = StreamController<List<Map<String, dynamic>>>(
+    controller = StreamController<List<Map<String, dynamic>>>.broadcast(
       onListen: () {
+        // Emit current cached if any
+        if (latest.isNotEmpty) {
+          final merged = latest.values.expand((x) => x).toList();
+          merged.sort((a, b) {
+            final aTs = a['createdAt'];
+            final bTs = b['createdAt'];
+            final aDate = aTs is Timestamp ? aTs.toDate() : (aTs is DateTime ? aTs : DateTime(0));
+            final bDate = bTs is Timestamp ? bTs.toDate() : (bTs is DateTime ? bTs : DateTime(0));
+            return bDate.compareTo(aDate);
+          });
+          controller.add(merged);
+        }
+
         for (int i = 0; i < streams.length; i++) {
           final index = i;
           final sub = streams[i].listen((list) {
@@ -536,14 +595,12 @@ class FirestoreService {
               final bDate = bTs is Timestamp ? bTs.toDate() : (bTs is DateTime ? bTs : DateTime(0));
               return bDate.compareTo(aDate);
             });
-            final filtered = merged.where((m) {
-              final ts = m['createdAt'];
-              final d = ts is Timestamp ? ts.toDate() : (ts is DateTime ? ts : null);
-              if (d == null) return false;
-              return d.month == (month + 1) && d.year == year;
-            }).toList();
-            controller.add(filtered);
-          }, onError: controller.addError);
+            if (!controller.isClosed) {
+              controller.add(merged);
+            }
+          }, onError: (e) {
+            if (!controller.isClosed) controller.add([]);
+          });
           subs.add(sub);
         }
       },
@@ -646,6 +703,39 @@ class FirestoreService {
         .get();
 
     return snap.docs.map((doc) => UserModel.fromFirestore(doc)).toList();
+  }
+
+  /// High-performance parallel batch lookup of contacts by phone numbers
+  Future<List<UserModel>> searchUsersByPhonesBatch(List<String> phones) async {
+    if (phones.isEmpty) return [];
+    final cleanPhones = phones
+        .map((p) => p.replaceAll(RegExp(r'\D'), ''))
+        .map((d) => d.length >= 10 ? d.substring(d.length - 10) : d)
+        .where((d) => d.length == 10)
+        .toSet()
+        .toList();
+
+    final List<UserModel> results = [];
+    const chunkSize = 30; // Firestore limit for whereIn
+    final List<Future<void>> futures = [];
+
+    for (int i = 0; i < cleanPhones.length; i += chunkSize) {
+      final chunk = cleanPhones.sublist(
+        i,
+        (i + chunkSize > cleanPhones.length) ? cleanPhones.length : i + chunkSize,
+      );
+      futures.add(() async {
+        try {
+          final snap = await _db.collection('users').where('phone', whereIn: chunk).get();
+          for (final doc in snap.docs) {
+            results.add(UserModel.fromFirestore(doc));
+          }
+        } catch (_) {}
+      }());
+    }
+
+    await Future.wait(futures);
+    return results;
   }
 
   /// Search users by name (prefix query)

@@ -21,7 +21,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback onAddFriendClick;
   final Function(List<FriendModel> preSelected) onSplitClick;
   final VoidCallback onEditProfileClick;
-  final VoidCallback onLogout;
+  final Future<void> Function() onLogout;
 
   const HomeScreen({
     super.key,
@@ -39,15 +39,29 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final List<FriendModel> _selectedFriends = [];
+  final ScrollController _scrollController = ScrollController();
   String _searchQuery = '';
   bool _showSearch = false;
   bool _refreshToast = false;
   bool _isRefreshing = false;
   bool _refreshDone = false;
+  bool _isActionProcessing = false;
+
+  // Stream memoization to prevent recreation on selection
+  String _cachedFriendUidKey = '';
+  Stream<UnreadState>? _unreadStream;
+  Stream<Map<String, double>>? _ledgerStream;
 
   // Modals / Dialogs state
   List<FriendModel>? _deleteConfirmFriends;
   bool _showLogoutConfirm = false;
+  bool _loggingOut = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void _toggleSelect(FriendModel friend) {
     setState(() {
@@ -116,13 +130,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final selectionMode = _selectedFriends.isNotEmpty;
 
     return StreamBuilder<List<FriendModel>>(
+      initialData: const [],
       stream: FirestoreService.instance.friendsStream(widget.user.uid),
       builder: (context, friendsSnap) {
         final friends = friendsSnap.data ?? [];
-        final friendUids = friends.map((f) => f.uid).toList();
+        final friendUids = friends.map((f) => f.uid).toList()..sort();
+        final currentKey = friendUids.join(',');
+
+        if (_cachedFriendUidKey != currentKey || _ledgerStream == null || _unreadStream == null) {
+          _cachedFriendUidKey = currentKey;
+          _ledgerStream = FirestoreService.instance.ledgerStream(widget.user.uid, friendUids);
+          _unreadStream = UnreadService.instance.watchUnread(widget.user.uid, friends);
+        }
 
         return StreamBuilder<Map<String, double>>(
-          stream: FirestoreService.instance.ledgerStream(widget.user.uid, friendUids),
+          initialData: const {},
+          stream: _ledgerStream,
           builder: (context, ledgerSnap) {
             final ledger = ledgerSnap.data ?? {};
 
@@ -135,7 +158,8 @@ class _HomeScreenState extends State<HomeScreen> {
             }
 
             return StreamBuilder<UnreadState>(
-              stream: UnreadService.instance.watchUnread(widget.user.uid, friends),
+              initialData: const UnreadState(),
+              stream: _unreadStream,
               builder: (context, unreadSnap) {
                 final unreadState = unreadSnap.data ?? const UnreadState();
 
@@ -157,6 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 }).toList();
 
                 return StreamBuilder<List<FriendRequestModel>>(
+                  initialData: const [],
                   stream: FirestoreService.instance.friendRequestsStream(widget.user.uid),
                   builder: (context, requestsSnap) {
                     final friendRequests = requestsSnap.data ?? [];
@@ -169,8 +194,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   child: Scaffold(
                     backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
-                  body: Stack(
-                    children: [
+                    body: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () {
+                        FocusScope.of(context).unfocus();
+                        if (_showSearch && _searchQuery.isEmpty) {
+                          setState(() => _showSearch = false);
+                        }
+                      },
+                      child: Stack(
+                        children: [
                       Column(
                         children: [
                           // 1. Sticky Top: Header
@@ -334,6 +367,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               onRefresh: _handleRefresh,
                               color: AppColors.gradientStart,
                               child: ListView(
+                                controller: _scrollController,
+                                physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.only(left: 16, right: 16, bottom: 130),
                                 children: [
                                   // Friend Requests Section
@@ -427,24 +462,30 @@ class _HomeScreenState extends State<HomeScreen> {
                           subtitle: "You'll need to sign in again to access your account.",
                           cancelText: 'Cancel',
                           confirmText: 'Log Out',
-                          onCancel: () => setState(() => _showLogoutConfirm = false),
-                          onConfirm: () {
-                            setState(() => _showLogoutConfirm = false);
-                            widget.onLogout();
+                          isLoading: _loggingOut,
+                          onCancel: _loggingOut ? () {} : () => setState(() => _showLogoutConfirm = false),
+                          onConfirm: () async {
+                            setState(() => _loggingOut = true);
+                            try {
+                              await widget.onLogout();
+                            } finally {
+                              if (mounted) setState(() => _loggingOut = false);
+                            }
                           },
                         ),
                     ],
                   ),
                 ),
-              );
-            },
-          );
-        },
-      );
-    },
-  );
-},
-);
+              ),
+            );
+          },
+        );
+      },
+    );
+          },
+        );
+      },
+    );
   }
 
   Widget _buildDeleteDialog(Map<String, double> ledger) {
@@ -485,15 +526,24 @@ class _HomeScreenState extends State<HomeScreen> {
       cancelText: 'Cancel',
       confirmText: 'Remove',
       isDanger: true,
+      isLoading: _isActionProcessing,
       onCancel: () => setState(() => _deleteConfirmFriends = null),
       onConfirm: () async {
-        for (final f in list) {
-          await FirestoreService.instance.removeFriend(widget.user.uid, f.uid);
+        if (_isActionProcessing) return;
+        setState(() => _isActionProcessing = true);
+        try {
+          for (final f in list) {
+            await FirestoreService.instance.removeFriend(widget.user.uid, f.uid);
+          }
+          if (mounted) {
+            setState(() {
+              _deleteConfirmFriends = null;
+              _clearSelection();
+            });
+          }
+        } finally {
+          if (mounted) setState(() => _isActionProcessing = false);
         }
-        setState(() {
-          _deleteConfirmFriends = null;
-          _clearSelection();
-        });
       },
     );
   }

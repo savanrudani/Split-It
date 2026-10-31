@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'app_colors.dart';
 
 class AppTheme {
@@ -24,7 +25,6 @@ class AppTheme {
         statusBarIconBrightness: Brightness.light,
       ),
     ),
-    fontFamily: 'Roboto',
   );
 
   static ThemeData darkTheme = ThemeData(
@@ -46,7 +46,6 @@ class AppTheme {
         statusBarIconBrightness: Brightness.light,
       ),
     ),
-    fontFamily: 'Roboto',
   );
 }
 
@@ -57,15 +56,21 @@ class ThemeController extends ChangeNotifier {
   bool _isDark = false;
   bool get isDark => _isDark;
 
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _isDark = prefs.getBool('darkMode') ?? false;
+    notifyListeners();
+  }
+
   void setDark(bool value) {
     if (_isDark != value) {
       _isDark = value;
       notifyListeners();
+      SharedPreferences.getInstance().then((prefs) => prefs.setBool('darkMode', value));
     }
   }
 
   void toggle() {
-    _isDark = !_isDark;
-    notifyListeners();
+    setDark(!_isDark);
   }
 }

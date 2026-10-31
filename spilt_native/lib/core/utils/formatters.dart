@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 
 class Formatters {
@@ -23,16 +24,31 @@ class Formatters {
     return absolute || amount >= 0 ? '₹$formatted' : '-₹$formatted';
   }
 
+  /// Robust date parser accepting DateTime, Timestamp, int, String, or Map
+  static DateTime? parseDate(dynamic v) {
+    if (v == null) return null;
+    if (v is DateTime) return v;
+    if (v is Timestamp) return v.toDate();
+    if (v is int) return DateTime.fromMillisecondsSinceEpoch(v);
+    if (v is String) return DateTime.tryParse(v);
+    if (v is Map && v['_seconds'] != null) {
+      return DateTime.fromMillisecondsSinceEpoch((v['_seconds'] as num).toInt() * 1000);
+    }
+    return null;
+  }
+
   /// Format date to readable string
-  static String formatDate(DateTime? date) {
-    if (date == null) return '';
-    return DateFormat('d MMM yyyy').format(date);
+  static String formatDate(dynamic date) {
+    final d = parseDate(date);
+    if (d == null) return '';
+    return DateFormat('d MMM yyyy').format(d);
   }
 
   /// Format time to 12-hour string (e.g. 10:45 AM)
-  static String formatTime(DateTime? date) {
-    if (date == null) return '';
-    return DateFormat('h:mm a').format(date);
+  static String formatTime(dynamic date) {
+    final d = parseDate(date);
+    if (d == null) return '';
+    return DateFormat('h:mm a').format(d);
   }
 
   /// Title case converter

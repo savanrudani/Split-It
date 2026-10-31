@@ -38,6 +38,7 @@ class UPIChannel {
       final List<dynamic> list = jsonDecode(jsonStr);
       return list
           .map((item) => UPIAppInfo.fromJson(item as Map<String, dynamic>))
+          .where((app) => app.package == 'com.google.android.apps.nbu.paisa.user')
           .toList();
     } catch (_) {
       return [];

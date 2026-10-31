@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/message_model.dart';
 
 class PaymentCard extends StatelessWidget {
   final MessageModel message;
   final bool isMe;
+  final String timeStr;
+  final String status;
   final VoidCallback onLongPress;
 
   const PaymentCard({
     super.key,
     required this.message,
     required this.isMe,
+    this.timeStr = '',
+    this.status = 'sent',
     required this.onLongPress,
   });
 
@@ -20,55 +23,92 @@ class PaymentCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final amount = message.amount ?? 0.0;
     final isCash = message.method == 'cash';
+    final isPayer = isMe;
+    final confirmedName = message.confirmedByName;
+    final otherName = (confirmedName != null && confirmedName.isNotEmpty)
+        ? confirmedName
+        : (message.senderName.isNotEmpty ? message.senderName : 'Friend');
+
+    final Color bgColor;
+    final Color borderColor;
+    final Color textColor;
+
+    if (isCash) {
+      borderColor = const Color(0xFFF0A500);
+      bgColor = isDark ? const Color(0xFF2E2A10) : const Color(0xFFFFFBE6);
+      textColor = isDark ? const Color(0xFFF0C040) : const Color(0xFF946200);
+    } else {
+      borderColor = const Color(0xFF27AE60);
+      bgColor = isDark ? const Color(0xFF0A2A1A) : const Color(0xFFF0FFF4);
+      textColor = isDark ? const Color(0xFF43E97B) : const Color(0xFF15803D);
+    }
+
+    final String text;
+    if (isCash) {
+      text = isPayer
+          ? 'You paid $otherName ${Formatters.currency(amount)} in cash'
+          : '$otherName paid you ${Formatters.currency(amount)} in cash';
+    } else {
+      text = isPayer
+          ? 'You paid to $otherName ${Formatters.currency(amount)}'
+          : '$otherName paid to you ${Formatters.currency(amount)}';
+    }
 
     return Align(
-      alignment: Alignment.center,
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onLongPress: onLongPress,
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF162A1F) : const Color(0xFFEAF8F0),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppColors.positiveGreen.withValues(alpha: 0.35),
-              width: 1,
-            ),
+            color: bgColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border(left: BorderSide(color: borderColor, width: 4)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(isCash ? '💵' : '✅', style: const TextStyle(fontSize: 16)),
+              Text(isCash ? '💵' : '✅', style: const TextStyle(fontSize: 18)),
               const SizedBox(width: 8),
               Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${Formatters.currency(amount)} settled ${isCash ? '(Cash)' : ''}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.positiveGreen,
-                      ),
-                    ),
-                    Text(
-                      message.text ?? '${message.confirmedByName ?? 'Payment'} confirmed',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isDark ? AppColors.textSubDark : const Color(0xFF555555),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                Formatters.formatTime(message.createdAt),
-                style: const TextStyle(fontSize: 10, color: Color(0xFF999999)),
+                timeStr.isNotEmpty ? timeStr : Formatters.formatTime(message.createdAt),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: isDark ? const Color(0xFF777799) : const Color(0xFF999999),
+                ),
               ),
+              if (isMe) ...[
+                const SizedBox(width: 4),
+                Text(
+                  status == 'seen' ? '✓✓' : '✓',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: status == 'seen' ? const Color(0xFF22C55E) : const Color(0xFF999999),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

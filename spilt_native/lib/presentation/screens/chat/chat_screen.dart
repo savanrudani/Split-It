@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/chat_id.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/upi_apps.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../data/models/friend_model.dart';
@@ -14,8 +19,16 @@ import 'widgets/message_bubble.dart';
 import 'widgets/money_request_card.dart';
 import 'widgets/payment_app_sheet.dart';
 import 'widgets/payment_card.dart';
+import 'widgets/payment_request_card.dart';
 import 'widgets/pending_payment_card.dart';
 import 'widgets/split_card.dart';
+
+class _ChatItem {
+  final String? dateLabel;
+  final MessageModel? message;
+  _ChatItem.date(this.dateLabel) : message = null;
+  _ChatItem.message(this.message) : dateLabel = null;
+}
 
 class ChatScreen extends StatefulWidget {
   final UserModel user;
@@ -38,7 +51,22 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scrollController = ScrollController();
   List<UPIAppInfo> _installedApps = [];
 
-  // Dialogs & Modals
+  // Read receipts tracking
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _chatReadsSub;
+  int _friendLastRead = 0;
+
+  // Initial scroll anchor
+  bool _initialScrollDone = false;
+
+  // Reminder cooldown
+  bool _isRemindCooldown = false;
+  String _remindCooldownText = 'Remind';
+  Timer? _cooldownTimer;
+
+  // Action busy lock to prevent double clicks
+  bool _isBusy = false;
+
+  // Modals state
   MessageModel? _deleteTarget;
   bool _showDeleteConfirm = false;
   String _deleteScope = 'all'; // 'all' or 'me'
@@ -61,15 +89,22 @@ class _ChatScreenState extends State<ChatScreen> {
   final _deleteReasonController = TextEditingController();
   bool _showSplitDeleteReasonModal = false;
 
+  String get _chatId => getChatId(widget.user.uid, widget.friend.uid);
+
   @override
   void initState() {
     super.initState();
     _loadUPIApps();
-    FirestoreService.instance.markChatAsRead(widget.user.uid, widget.friend.uid);
+    _markRead();
+    _listenFriendReadReceipts();
+    _checkReminderCooldown();
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkReminderCooldown());
   }
 
   @override
   void dispose() {
+    _chatReadsSub?.cancel();
+    _cooldownTimer?.cancel();
     _textController.dispose();
     _scrollController.dispose();
     _requestAmountController.dispose();
@@ -85,32 +120,141 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) setState(() => _installedApps = apps);
   }
 
-  void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent + 80,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
+  Future<void> _markRead() async {
+    await FirestoreService.instance.markChatAsRead(widget.user.uid, widget.friend.uid);
+  }
+
+  void _listenFriendReadReceipts() {
+    _chatReadsSub = FirebaseFirestore.instance
+        .collection('chatReads')
+        .doc('${_chatId}_${widget.friend.uid}')
+        .snapshots()
+        .listen((snap) {
+      if (snap.exists) {
+        final lr = snap.data()?['lastRead'];
+        int sec = 0;
+        if (lr is Timestamp) {
+          sec = lr.seconds;
+        } else if (lr is DateTime) {
+          sec = lr.millisecondsSinceEpoch ~/ 1000;
+        }
+        if (mounted) setState(() => _friendLastRead = sec);
+      }
+    });
+  }
+
+  Future<void> _checkReminderCooldown() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'remind_${widget.user.uid}_${widget.friend.uid}';
+    final raw = prefs.getString(key);
+    List<int> times = [];
+    if (raw != null) {
+      try {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        times = List<int>.from(map['times'] ?? []);
+      } catch (_) {}
+    }
+
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final todayTimes = times.where((t) => t >= todayStart).toList();
+
+    if (todayTimes.length >= 2) {
+      if (mounted) {
+        setState(() {
+          _isRemindCooldown = true;
+          _remindCooldownText = 'Max 2 reached';
+        });
+      }
+      return;
+    }
+
+    if (todayTimes.isNotEmpty) {
+      final lastTime = todayTimes.reduce((a, b) => a > b ? a : b);
+      final minsGap = (now.millisecondsSinceEpoch - lastTime) / (1000 * 60);
+      if (minsGap < 30) {
+        final nextIn = (30 - minsGap).ceil();
+        if (mounted) {
+          setState(() {
+            _isRemindCooldown = true;
+            _remindCooldownText = '${nextIn}m cooldown';
+          });
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _isRemindCooldown = false;
+        _remindCooldownText = 'Remind';
+      });
     }
   }
 
-  String get _chatId => getChatId(widget.user.uid, widget.friend.uid);
+  Future<void> _recordReminder() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'remind_${widget.user.uid}_${widget.friend.uid}';
+    final raw = prefs.getString(key);
+    List<int> times = [];
+    if (raw != null) {
+      try {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        times = List<int>.from(map['times'] ?? []);
+      } catch (_) {}
+    }
+
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final todayTimes = times.where((t) => t >= todayStart).toList();
+    todayTimes.add(now.millisecondsSinceEpoch);
+
+    await prefs.setString(key, jsonEncode({'times': todayTimes}));
+    _checkReminderCooldown();
+  }
+
+  void _scrollToBottom([bool animated = false]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        if (animated) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent + 40,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        } else {
+          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+        }
+      }
+    });
+  }
+
+  String _getMsgStatus(MessageModel msg) {
+    if (msg.senderUid != widget.user.uid) return 'received';
+    final sec = (msg.createdAt?.millisecondsSinceEpoch ?? 0) ~/ 1000;
+    if (sec <= 0) return 'sending';
+    return sec <= _friendLastRead ? 'seen' : 'sent';
+  }
 
   // Send normal text message
   Future<void> _handleSendMessage() async {
     final text = _textController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isBusy) return;
 
+    setState(() => _isBusy = true);
     _textController.clear();
-    await FirestoreService.instance.addMessage(_chatId, {
-      'type': 'text',
-      'senderUid': widget.user.uid,
-      'senderName': widget.user.name,
-      'text': text,
-      'createdAt': DateTime.now(),
-    });
-    _scrollToBottom();
+    try {
+      await FirestoreService.instance.addMessage(_chatId, {
+        'type': 'text',
+        'senderUid': widget.user.uid,
+        'senderName': widget.user.name,
+        'text': text,
+        'createdAt': DateTime.now(),
+      });
+      _scrollToBottom(true);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   // Open Payment App Sheet
@@ -123,17 +267,20 @@ class _ChatScreenState extends State<ChatScreen> {
         friend: widget.friend,
         amount: amount,
         installedApps: _installedApps,
-        onPaymentDispatched: ({required double amount, required String friendUid, required String friendName}) async {
-          // Send pendingPayment message card
-          await FirestoreService.instance.addMessage(_chatId, {
-            'type': 'pendingPayment',
-            'senderUid': widget.user.uid,
-            'senderName': widget.user.name,
+        onPaymentDispatched: ({
+          required double amount,
+          required String friendUid,
+          required String friendName,
+          bool isManual = false,
+        }) async {
+          // Save pendingPayConfirm flag in SharedPreferences so confirm dialog shows if app closes/reopens
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('pendingPayConfirm', jsonEncode({
             'amount': amount,
-            'text': '${widget.user.name} sent ₹${amount.toStringAsFixed(2)} — awaiting confirmation',
-            'createdAt': DateTime.now(),
-          });
-          _scrollToBottom();
+            'friendUid': friendUid,
+            'friendName': friendName,
+            'isManual': isManual,
+          }));
         },
       ),
     );
@@ -142,71 +289,131 @@ class _ChatScreenState extends State<ChatScreen> {
   // Handle Money Request
   Future<void> _handleSendMoneyRequest() async {
     final amt = double.tryParse(_requestAmountController.text.trim()) ?? 0.0;
-    if (amt <= 0) return;
+    if (amt <= 0 || _isBusy) return;
     final note = _requestNoteController.text.trim();
 
-    setState(() => _showRequestModal = false);
+    setState(() {
+      _showRequestModal = false;
+      _isBusy = true;
+    });
     _requestAmountController.clear();
     _requestNoteController.clear();
 
-    // Immediately adds to ledger: friend owes me
-    await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, amt);
+    try {
+      // Immediately updates ledger: friend owes me
+      await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, amt);
 
-    await FirestoreService.instance.addMessage(_chatId, {
-      'type': 'moneyRequest',
-      'senderUid': widget.user.uid,
-      'senderName': widget.user.name,
-      'receiverUid': widget.friend.uid,
-      'receiverName': widget.friend.name,
-      'amount': amt,
-      'note': note,
-      'status': 'pending',
-      'createdAt': DateTime.now(),
-    });
-    _scrollToBottom();
+      await FirestoreService.instance.addMessage(_chatId, {
+        'type': 'moneyRequest',
+        'senderUid': widget.user.uid,
+        'senderName': widget.user.name,
+        'receiverUid': widget.friend.uid,
+        'receiverName': widget.friend.name,
+        'amount': amt,
+        'note': note,
+        'status': 'pending',
+        'createdAt': DateTime.now(),
+      });
+      _scrollToBottom(true);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   // Handle reminder
   Future<void> _handleRemind(double balance) async {
-    await FirestoreService.instance.addMessage(_chatId, {
-      'type': 'paymentRequest',
-      'senderUid': widget.user.uid,
-      'senderName': widget.user.name,
-      'amount': balance,
-      'upi': widget.user.upi,
-      'createdAt': DateTime.now(),
-    });
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Reminder sent to ${widget.friend.name} 🔔')),
-      );
+    if (_isBusy) return;
+
+    if (_isRemindCooldown) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.only(bottom: 90, left: 24, right: 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            backgroundColor: const Color(0xFF1A1A2E),
+            content: Text(
+              'Reminder already sent. Cooldown: $_remindCooldownText remaining.',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
     }
-    _scrollToBottom();
+
+    setState(() => _isBusy = true);
+
+    try {
+      await FirestoreService.instance.addMessage(_chatId, {
+        'type': 'paymentRequest',
+        'senderUid': widget.user.uid,
+        'senderName': widget.user.name,
+        'amount': balance.abs(),
+        'upi': widget.user.upi,
+        'createdAt': DateTime.now(),
+      });
+      await _recordReminder();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.only(bottom: 90, left: 24, right: 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            backgroundColor: const Color(0xFF1A1A2E),
+            content: Text(
+              'Reminder sent to ${widget.friend.name} 🔔',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      _scrollToBottom(true);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   // Confirm payment received
   Future<void> _handlePaymentConfirmed(MessageModel msg) async {
-    final amt = msg.amount ?? 0.0;
-    await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
 
-    await FirestoreService.instance.updateMessage(_chatId, msg.id, {
-      'type': 'payment',
-      'senderUid': widget.friend.uid,
-      'senderName': widget.friend.name,
-      'confirmedByUid': widget.user.uid,
-      'confirmedByName': widget.user.name,
-      'amount': amt,
-      'text': '${widget.user.name} confirmed receipt of ₹${amt.toStringAsFixed(2)}',
-    });
+    try {
+      final amt = msg.amount ?? 0.0;
+      await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
+
+      await FirestoreService.instance.updateMessage(_chatId, msg.id, {
+        'type': 'payment',
+        'senderUid': widget.friend.uid,
+        'senderName': widget.friend.name,
+        'confirmedByUid': widget.user.uid,
+        'confirmedByName': widget.user.name,
+        'amount': amt,
+        'text': '${widget.user.name} confirmed receipt of ₹${amt.toStringAsFixed(2)}',
+      });
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   // Dispute payment
   Future<void> _handlePaymentDisputed(MessageModel msg) async {
-    final amt = msg.amount ?? 0.0;
-    await FirestoreService.instance.updateMessage(_chatId, msg.id, {
-      'disputed': true,
-      'disputeText': '${widget.user.name} did not receive ₹${amt.toStringAsFixed(2)} — please check your payment app.',
-    });
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+
+    try {
+      final amt = msg.amount ?? 0.0;
+      await FirestoreService.instance.updateMessage(_chatId, msg.id, {
+        'disputed': true,
+        'disputeText': '${widget.user.name} did not receive ₹${amt.toStringAsFixed(2)} — please check your payment app.',
+      });
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   @override
@@ -234,7 +441,6 @@ class _ChatScreenState extends State<ChatScreen> {
                       stream: FirestoreService.instance.messagesStream(_chatId),
                       builder: (context, msgSnap) {
                         final rawMessages = msgSnap.data ?? [];
-                        // Filter out deletedForMe
                         final messages = rawMessages.where((m) => !m.deletedFor.contains(widget.user.uid)).toList();
 
                         if (msgSnap.connectionState == ConnectionState.waiting && messages.isEmpty) {
@@ -253,42 +459,127 @@ class _ChatScreenState extends State<ChatScreen> {
                           );
                         }
 
+                        // Auto-scroll on initial load to latest message
+                        if (!_initialScrollDone && messages.isNotEmpty) {
+                          _initialScrollDone = true;
+                          _scrollToBottom(false);
+                        }
+
+                        // Build grouped chat items with Date Separators
+                        final chatItems = _buildGroupedChatItems(messages);
+
                         return ListView.builder(
                           controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          itemCount: messages.length,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          itemCount: chatItems.length,
                           itemBuilder: (context, index) {
-                            final msg = messages[index];
+                            final item = chatItems[index];
+
+                            // Date Separator Chip
+                            if (item.dateLabel != null) {
+                              return Center(
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(vertical: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF252540)
+                                        : const Color(0xFF667EEA).withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    item.dateLabel!,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+
+                            final msg = item.message!;
                             final isMe = msg.senderUid == widget.user.uid;
+                            final timeStr = Formatters.formatTime(msg.createdAt);
+                            final status = _getMsgStatus(msg);
 
                             switch (msg.type) {
                               case 'split':
                                 return SplitCard(
                                   message: msg,
                                   isMe: isMe,
+                                  settled: balance.abs() < 0.01,
+                                  timeStr: timeStr,
+                                  status: status,
+                                  user: widget.user,
+                                  partner: widget.friend,
+                                  onRequestDelete: !isMe
+                                      ? () {
+                                          setState(() {
+                                            _splitDeleteTarget = msg;
+                                            _showSplitDeleteReasonModal = true;
+                                          });
+                                        }
+                                      : null,
                                   onLongPress: () => _showSplitOptions(msg, isMe),
                                 );
+
+                              case 'paymentRequest':
+                                return PaymentRequestCard(
+                                  message: msg,
+                                  isMe: isMe,
+                                  timeStr: timeStr,
+                                  status: status,
+                                  onLongPress: () => _showMessageDeleteSheet(msg),
+                                );
+
                               case 'pendingPayment':
+                                final latestPending = messages.reversed.cast<MessageModel?>().firstWhere(
+                                  (m) => m?.type == 'pendingPayment' && !(m?.disputed ?? false),
+                                  orElse: () => null,
+                                );
+                                final isLatest = latestPending?.id == msg.id;
+
                                 return PendingPaymentCard(
                                   message: msg,
                                   isMe: isMe,
+                                  timeStr: timeStr,
+                                  status: status,
+                                  isLatestPending: isLatest,
+                                  isProcessing: _isBusy,
                                   onReceived: () => _handlePaymentConfirmed(msg),
                                   onNotReceived: () => _handlePaymentDisputed(msg),
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
+
                               case 'payment':
                                 return PaymentCard(
                                   message: msg,
                                   isMe: isMe,
+                                  timeStr: timeStr,
+                                  status: status,
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
+
                               case 'moneyRequest':
                                 return MoneyRequestCard(
                                   message: msg,
                                   isMe: isMe,
-                                  onPay: (amt) => _openPaymentSheet(amt),
+                                  timeStr: timeStr,
+                                  status: status,
+                                  onRequestDelete: !isMe
+                                      ? () {
+                                          setState(() {
+                                            _splitDeleteTarget = msg;
+                                            _showSplitDeleteReasonModal = true;
+                                          });
+                                        }
+                                      : null,
                                   onLongPress: () => _showMoneyRequestOptions(msg, isMe),
                                 );
+
                               case 'deleteRequest':
                                 return DeleteRequestCard(
                                   message: msg,
@@ -297,6 +588,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   onDecline: () => _declineDeleteRequest(msg),
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
+
                               default:
                                 return MessageBubble(
                                   message: msg,
@@ -310,15 +602,30 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
 
-                  // Bottom Action Bar
-                  ChatBottomBar(
-                    textController: _textController,
-                    balance: balance,
-                    onPayTap: () => _openPaymentSheet(balance.abs()),
-                    onRemindTap: () => _handleRemind(balance),
-                    onRequestTap: () => setState(() => _showRequestModal = true),
-                    onPartialPayTap: () => setState(() => _showPartialModal = true),
-                    onSend: _handleSendMessage,
+                  // Bottom Action Bar with 3 Equal Action Buttons + WhatsApp Input
+                  StreamBuilder<List<MessageModel>>(
+                    stream: FirestoreService.instance.messagesStream(_chatId),
+                    builder: (context, msgSnap) {
+                      final msgs = msgSnap.data ?? [];
+                      final hasPending = msgs.any(
+                        (m) => m.type == 'pendingPayment' && m.senderUid == widget.user.uid && !m.disputed,
+                      );
+
+                      return ChatBottomBar(
+                        textController: _textController,
+                        balance: balance,
+                        hasPendingPayment: hasPending,
+                        payDisabled: hasPending,
+                        isRemindCooldown: _isRemindCooldown,
+                        remindCooldownText: _remindCooldownText,
+                        isBusy: _isBusy,
+                        onPayTap: () => _openPaymentSheet(balance.abs()),
+                        onRemindTap: () => _handleRemind(balance),
+                        onRequestTap: () => setState(() => _showRequestModal = true),
+                        onPartialPayTap: () => setState(() => _showPartialModal = true),
+                        onSend: _handleSendMessage,
+                      );
+                    },
                   ),
                 ],
               ),
@@ -330,7 +637,7 @@ class _ChatScreenState extends State<ChatScreen> {
               if (_showCashModal) _buildCashModal(balance.abs()),
 
               // Partial Pay Modal
-              if (_showPartialModal) _buildPartialPayModal(),
+              if (_showPartialModal) _buildPartialPayModal(balance.abs()),
 
               // Reason modal for split delete request
               if (_showSplitDeleteReasonModal) _buildSplitDeleteReasonModal(),
@@ -344,17 +651,33 @@ class _ChatScreenState extends State<ChatScreen> {
                   cancelText: 'Cancel',
                   confirmText: 'Delete',
                   isDanger: true,
+                  isLoading: _isBusy,
                   onCancel: () => setState(() => _showDeleteConfirm = false),
                   onConfirm: () async {
-                    if (_deleteScope == 'all') {
-                      await FirestoreService.instance.deleteMessage(_chatId, _deleteTarget!.id);
-                    } else {
-                      await FirestoreService.instance.deleteMessageForMe(_chatId, _deleteTarget!.id, widget.user.uid);
+                    if (_isBusy) return;
+                    setState(() => _isBusy = true);
+                    try {
+                      if (_deleteScope == 'all') {
+                        if (_deleteTarget!.type == 'moneyRequest' && _deleteTarget!.senderUid == widget.user.uid) {
+                          await FirestoreService.instance.updateLedgerAfterSplit(
+                            widget.user.uid,
+                            widget.friend.uid,
+                            -(_deleteTarget!.amount ?? 0.0),
+                          );
+                        }
+                        await FirestoreService.instance.deleteMessage(_chatId, _deleteTarget!.id);
+                      } else {
+                        await FirestoreService.instance.deleteMessageForMe(_chatId, _deleteTarget!.id, widget.user.uid);
+                      }
+                      if (mounted) {
+                        setState(() {
+                          _showDeleteConfirm = false;
+                          _deleteTarget = null;
+                        });
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isBusy = false);
                     }
-                    setState(() {
-                      _showDeleteConfirm = false;
-                      _deleteTarget = null;
-                    });
                   },
                 ),
             ],
@@ -362,6 +685,39 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       },
     );
+  }
+
+  List<_ChatItem> _buildGroupedChatItems(List<MessageModel> messages) {
+    final List<_ChatItem> items = [];
+    String? lastLabel;
+
+    for (final msg in messages) {
+      if (msg.createdAt != null) {
+        final label = _getDateLabel(msg.createdAt!);
+        if (label.isNotEmpty && label != lastLabel) {
+          items.add(_ChatItem.date(label));
+          lastLabel = label;
+        }
+      }
+      items.add(_ChatItem.message(msg));
+    }
+
+    return items;
+  }
+
+  String _getDateLabel(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final msgDay = DateTime(d.year, d.month, d.day);
+
+    if (msgDay == today) return 'Today';
+    if (msgDay == yesterday) return 'Yesterday';
+    const months = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context, double balance) {
@@ -609,7 +965,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 'text': 'Cash settled: ₹${amt.toStringAsFixed(2)}',
                                 'createdAt': DateTime.now(),
                               });
-                              _scrollToBottom();
+                              _scrollToBottom(true);
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.gradientStart,
@@ -775,7 +1131,6 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _approveDeleteRequest(MessageModel msg) async {
-    // Creator approves friend's delete request
     await FirestoreService.instance.deleteMessage(_chatId, msg.targetMsgId ?? '');
     await FirestoreService.instance.updateMessage(_chatId, msg.id, {
       'status': 'approved',
@@ -855,7 +1210,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildPartialPayModal() {
+  Widget _buildPartialPayModal(double maxAmount) {
     return Container(
       color: Colors.black54,
       alignment: Alignment.center,
@@ -873,6 +1228,11 @@ class _ChatScreenState extends State<ChatScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text('Partial Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(
+                'Max ₹${maxAmount.toStringAsFixed(2)}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF888888)),
+              ),
               const SizedBox(height: 14),
               TextField(
                 controller: _partialPayController,
@@ -880,7 +1240,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 autofocus: true,
                 decoration: InputDecoration(
                   prefixText: '₹ ',
-                  hintText: 'Amount',
+                  hintText: 'Enter amount',
                   filled: true,
                   fillColor: const Color(0xFFF7F8FC),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -900,7 +1260,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: ElevatedButton(
                       onPressed: () {
                         final amt = double.tryParse(_partialPayController.text.trim()) ?? 0.0;
-                        if (amt > 0) {
+                        if (amt > 0 && amt <= maxAmount + 0.01) {
                           setState(() => _showPartialModal = false);
                           _partialPayController.clear();
                           _openPaymentSheet(amt);
