@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261102-03`
 * **Date**: 2026-11-02
-* **Commit**: `[PENDING]` (`fix(chat): resolve line item split loading, balance flashing, and scroll jump`)
+* **Commit**: `448b531` (`fix(chat): resolve line item split loading, balance flashing, and scroll jump`)
 * **User Requirement**:
   1. Fix the chat screen bug where "By Items" / line-item splits do not show their items in chat messages.
   2. Fix the initial chat loading bug where upon opening a chat, a delayed refresh / flicker occurred, flashing top transactions/messages and jumping down.
