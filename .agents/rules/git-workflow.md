@@ -9,14 +9,24 @@ These rules are permanent and mandatory for all AI coding agents.
 
 ---
 
-## 1. Independent Commits
-Whenever multiple bugs or feature requests are provided, handle each independently:
-* **Bug 1 → Commit 1**
-* **Bug 2 → Commit 2**
-* **Bug 3 → Commit 3**
-* **Never combine unrelated bug fixes or features into a single commit.**
-* Multiple files can belong to one commit if they are required for that specific task.
-* Complete, test, review, and document each task before committing.
+## 1. Bug-by-Bug Workflow & User Review Gate (Never Auto-Commit)
+When multiple bugs or tasks are provided:
+* **Work on One Bug at a Time**:
+  1. Diagnose and fix Bug 1 only.
+  2. Run static analysis (`flutter analyze`) to guarantee 0 errors.
+  3. **STOP and present the fix to the user**: Detail what changed, which screen to inspect, and how to verify it.
+  4. **Wait for explicit user confirmation**:
+     - The AI must ask: *"Please test this on your device. Is this bug completely solved?"*
+     - If the user reports issues: iterate and fix the code directly in the working tree.
+     - **Only after the user confirms it is solved**: Create the local commit for Bug 1.
+  5. Move to Bug 2 and repeat.
+* **Never Auto-Commit Unverified Fixes**: Never create a commit immediately after modifying code without user review and confirmation.
+* **Independent Commits**:
+  * **Bug 1 → Review & Approval → Commit 1**
+  * **Bug 2 → Review & Approval → Commit 2**
+  * **Bug 3 → Review & Approval → Commit 3**
+  * Never combine unrelated bug fixes into a single commit.
+  * Never commit speculative or half-tested fixes that would require rewriting or deleting commits later.
 
 ---
 

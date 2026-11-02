@@ -39,6 +39,7 @@ Whenever starting a conversation or assigned a task:
 * **Always Cascade Group Split Deletions**: Deleting a split from **My Splits** tab or **Chat** must reverse the ledger for all participants, delete matching split cards from all chats, and delete the split document.
 * **Never Show Pay on "You Requested" Cards**: Money request cards sent by the user must never show a Pay button to the sender.
 * **Never Force-Push or Auto-Push**: Local commits only! The user will explicitly authorize pushing to GitHub.
+* **Never Auto-Commit Unreviewed Bug Fixes**: Always work on one bug at a time, present the fix, ask the user to verify on their device, and only commit after the user explicitly confirms it is solved.
 * **Independent Commits**: One commit per distinct bug fix or feature. Never combine unrelated changes.
 * **Conventional Commits**: Format commit titles as `fix(...)`, `feat(...)`, `docs(...)`, etc. Include root causes, implementations, and test results in descriptions. **Do not list file names in commit messages.**
 
