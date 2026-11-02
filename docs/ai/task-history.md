@@ -1,0 +1,65 @@
+# Verified Task & Bug Fix History
+
+This document maintains a chronological audit trail of completed tasks, bug fixes, root causes, and commit references.
+
+---
+
+## Task Audit Log
+
+### Task ID: `TASK-20261101-01`
+* **Date**: 2026-11-01
+* **Commit**: `08ba1be` (`Fix split cascade deletion and ledger sync, add split edit, remove settings refresh, and polish UI`)
+* **User Requirement**:
+  1. Remove the refresh button in settings (redundant with real-time Firestore sync).
+  2. Remove participants row from expense card (expenses are personal items, not group views).
+  3. Major bug: Fix split deletion and double ledger reversals. In the old app, deleting a split from My Splits reversed the ledger, but didn't delete the split from the chat, so deleting it in chat reversed the ledger a second time. Also, allow editing splits from My Splits tab (creator only) and update ledgers/chats/expenses with deltas.
+  4. Ensure expense deletion remains purely personal (`hideSplitExpense`) without altering group splits.
+  5. Polish dark mode styling and text contrast across modals.
+* **Root Causes Identified**:
+  1. In `splits_tab_screen.dart`, deleting a split reversed the ledger and deleted the `splits` document, but failed to delete the corresponding `type: 'split'` messages from `chats/{chatId}/messages`. Opening the chat showed an orphaned split card; clicking delete in chat subtracted the friend's share a second time.
+  2. In `expense_tab_screen.dart`, expense cards rendered `👥 Participants: ...`, cluttering a personal expenditure view with group participant lists.
+  3. In `settings_modal.dart`, an explicit "Refresh" button row was displayed despite all collections updating automatically via real-time Firestore snapshot streams.
+* **Implementation Details**:
+  * Added `FirestoreService.instance.deleteSplitCascade`: reverses ledger for each friend, deletes matching chat cards by `splitDocId` and `splitName`, and deletes the split document.
+  * Updated `ChatScreen`: Deleting a split from chat now looks up the parent split doc and runs `deleteSplitCascade`, preventing duplicate reversals.
+  * Added `_editTarget` and in-card action menu in `splits_tab_screen.dart` showing `✏️ Edit` and `🗑️ Delete` side by side for creators.
+  * Updated `SplitModal` with `isEdit: true`, `initialSplit`, pre-populating fields and executing `updateSplitCascade` (calculating deltas and updating ledgers/chats/split doc).
+  * Removed `👥 Participants` block from `expense_tab_screen.dart`.
+  * Removed "Refresh" action row from `settings_modal.dart` and cleaned up `home_screen.dart`.
+  * Fixed dark mode contrast in `split_modal.dart`, `expense_tab_screen.dart`, and `splits_tab_screen.dart`.
+* **Behavior Before**:
+  * Deleting a split in My Splits tab left an orphaned card in chat. Deleting it in chat reversed money twice.
+  * Long-pressing a split only gave Delete, not Edit.
+  * Expense cards displayed all group participants.
+  * Settings modal contained an unnecessary Refresh row.
+* **Behavior After**:
+  * Deleting a split cleanly cascades across chats, ledger, and splits collection with zero double-reversal risk.
+  * Long-pressing a split provides both Edit and Delete. Editing adjusts ledgers by delta and updates all chats and expense views.
+  * Expense cards focus strictly on personal details.
+  * Settings modal has a clean profile, mode toggle, and logout flow.
+* **Tests Executed**:
+  * Static analysis: `flutter analyze` passed with 0 errors.
+  * Release APK compiled (`app-release.apk`, 25.1MB).
+  * Installed to physical phone `a12e2aa9` via ADB. Verified foreground launch.
+* **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261031-01`
+* **Date**: 2026-10-31
+* **Commit**: `613e706` (`fix try to make as current in flutter native`)
+* **User Requirement**:
+  * Restore `SplitModal` bottom sheet sticking to bottom edge without side/bottom gaps.
+  * Fix friend selection in `HomeScreen` resetting scroll position to top and flickering.
+  * Transform floating corner pills in `splits_tab_screen.dart` and `expense_tab_screen.dart` into in-card bottom extensions on long press.
+  * Gray out / fade Remind button during active 30-min cooldown while maintaining toast feedback on tap.
+* **Root Causes Identified**:
+  * `HomeScreen` re-instantiated `friendsStream` and `friendRequestsStream` on every `setState` call during friend selection, causing stream tear-down, reconstruction, and list scroll reset.
+  * `SplitModal` had container margins and border radius that caused detached floating appearance.
+* **Implementation Details**:
+  * Memoized `_friendsStream` and `_friendRequestsStream` in `initState()` of `_HomeScreenState`.
+  * Updated `SplitModal` container layout: `alignment: Alignment.bottomCenter`, `width: double.infinity`, zero side/bottom margin.
+  * Converted floating action badges in splits and expense tabs into in-card bottom expanded rows.
+  * Updated `ChatBottomBar` with visual opacity fading when `_isRemindCooldown` is true.
+* **Tests Executed**:
+  * Physical device validation over ADB. Confirmed friend selection scroll position remains stable.

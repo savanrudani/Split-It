@@ -1,0 +1,71 @@
+# Feature Specification: Personal Payments & Settlements
+
+## 1. Feature Purpose
+Personal Payments and Settlements provide the mechanisms for two friends to settle their accumulated running balance—either via digital UPI transfers or physical cash.
+
+---
+
+## 2. Settlement Triggers
+
+1. **Full Digital Settle**: Tapping the **`Pay ₹X`** button in the chat bottom bar or on an incoming `moneyRequest` card.
+2. **Partial Digital Settle**: Tapping the **`Partial Pay`** button, allowing the user to pay a specific portion of the debt (e.g. paying ₹100 towards a ₹250 balance).
+3. **Cash Settle**: Tapping the top-right **`💵 Cash`** button on the chat bar to record a physical cash payment.
+
+---
+
+## 3. Digital UPI Settlement Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Payer as Payer (User A)
+    participant Chat as Chat Screen
+    participant Sheet as Payment App Sheet
+    actor Receiver as Receiver (User B)
+    participant UPI as External UPI App (GPay/PhonePe)
+    participant FS as Cloud Firestore
+
+    Payer->>Chat: Taps "Pay ₹X"
+    Chat->>Sheet: Opens installed UPI apps list
+    Payer->>Sheet: Selects target app (e.g. Google Pay)
+    Sheet->>UPI: Generates NPCI QR image & force-shares intent
+    UPI->>Payer: Opens payment confirmation screen with VPA & amount pre-filled
+    Payer->>UPI: Authenticates & transfers funds
+    Payer->>Chat: Returns to SpiltPay & taps "Yes, I Paid"
+    Chat->>FS: Writes type='pendingPayment' card
+    Receiver->>Chat: Receives push & views pendingPayment card
+    Receiver->>Chat: Taps "✓ Confirm Received"
+    Chat->>FS: 1. Updates ledger by -amount
+    Chat->>FS: 2. Flips message status to confirmed type='payment'
+```
+
+### 3.1 Payer & Receiver Card States
+* **During Pending State (`pendingPayment`)**:
+  * Payer sees: `💳 You paid [Friend] ₹X — Awaiting confirmation`.
+  * Receiver sees: `[Friend] sent ₹X` with action buttons:
+    * **`✓ Confirm Received`**: Updates ledger, marks settled.
+    * **`⚠️ Did Not Receive`**: Marks `disputed: true`, prompting both users to verify payment details.
+* **Confirmed State (`payment`)**:
+  * Card turns green with a checkmark badge: `✓ ₹X settled`.
+  * Reflects in both users' transaction history under the **Expense** tab.
+
+---
+
+## 4. Cash Settlement Flow
+For situations where friends settle in person with physical cash:
+1. User taps the **`💵 Cash`** button on the chat app bar.
+2. A confirmation modal displays the current balance and allows confirming full or custom cash settlement.
+3. Upon confirmation:
+   * Ledger is updated immediately: `updateLedgerAfterSplit(payerUid, receiverUid, -cashAmount)`.
+   * A confirmed payment message is added to chat:
+     `type: 'payment'`, `method: 'cash'`, `amount: cashAmount`.
+   * No pending confirmation step is required because the creditor initiates or confirms the physical exchange directly.
+
+---
+
+## 5. Overpayment Auto-Inversion
+If User A owes User B ₹50, but transfers ₹100:
+* The transaction is accepted and processed without error.
+* The balance shifts from $-50$ to $+50$.
+* User A's banner updates from **"TO PAY ₹50"** to **"TO TAKE ₹50"**.
+* User B's banner updates from **"TO TAKE ₹50"** to **"TO PAY ₹50"**.
