@@ -34,12 +34,14 @@ class _ChatItem {
 class ChatScreen extends StatefulWidget {
   final UserModel user;
   final FriendModel friend;
+  final double? initialBalance;
   final VoidCallback onBack;
 
   const ChatScreen({
     super.key,
     required this.user,
     required this.friend,
+    this.initialBalance,
     required this.onBack,
   });
 
@@ -55,9 +57,6 @@ class _ChatScreenState extends State<ChatScreen> {
   // Read receipts tracking
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _chatReadsSub;
   int _friendLastRead = 0;
-
-  // Initial scroll anchor
-  bool _initialScrollDone = false;
 
   // Reminder cooldown
   bool _isRemindCooldown = false;
@@ -92,9 +91,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   String get _chatId => getChatId(widget.user.uid, widget.friend.uid);
 
+  late final Stream<Map<String, double>> _ledgerStream;
+  late final Stream<List<MessageModel>> _messagesStream;
+
   @override
   void initState() {
     super.initState();
+    _ledgerStream = FirestoreService.instance.ledgerStream(widget.user.uid, [widget.friend.uid]);
+    _messagesStream = FirestoreService.instance.messagesStream(_chatId);
     _loadUPIApps();
     _markRead();
     _listenFriendReadReceipts();
@@ -219,12 +223,12 @@ class _ChatScreenState extends State<ChatScreen> {
       if (_scrollController.hasClients) {
         if (animated) {
           _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent + 40,
+            0.0,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOut,
           );
         } else {
-          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+          _scrollController.jumpTo(0.0);
         }
       }
     });
@@ -422,9 +426,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return StreamBuilder<Map<String, double>>(
-      stream: FirestoreService.instance.ledgerStream(widget.user.uid, [widget.friend.uid]),
+      stream: _ledgerStream,
       builder: (context, ledgerSnap) {
-        final balance = ledgerSnap.data?[widget.friend.uid] ?? 0.0;
+        final balance = ledgerSnap.data?[widget.friend.uid] ?? widget.initialBalance ?? 0.0;
 
         return Scaffold(
           backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
@@ -439,7 +443,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   // Messages Stream
                   Expanded(
                     child: StreamBuilder<List<MessageModel>>(
-                      stream: FirestoreService.instance.messagesStream(_chatId),
+                      stream: _messagesStream,
                       builder: (context, msgSnap) {
                         final rawMessages = msgSnap.data ?? [];
                         final messages = rawMessages.where((m) => !m.deletedFor.contains(widget.user.uid)).toList();
@@ -460,17 +464,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           );
                         }
 
-                        // Auto-scroll on initial load to latest message
-                        if (!_initialScrollDone && messages.isNotEmpty) {
-                          _initialScrollDone = true;
-                          _scrollToBottom(false);
-                        }
-
-                        // Build grouped chat items with Date Separators
-                        final chatItems = _buildGroupedChatItems(messages);
+                        // Build grouped chat items with Date Separators in reversed order (newest at bottom)
+                        final chatItems = _buildGroupedChatItems(messages).reversed.toList();
 
                         return ListView.builder(
                           controller: _scrollController,
+                          reverse: true,
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           itemCount: chatItems.length,
                           itemBuilder: (context, index) {
@@ -605,7 +604,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
                   // Bottom Action Bar with 3 Equal Action Buttons + WhatsApp Input
                   StreamBuilder<List<MessageModel>>(
-                    stream: FirestoreService.instance.messagesStream(_chatId),
+                    stream: _messagesStream,
                     builder: (context, msgSnap) {
                       final msgs = msgSnap.data ?? [];
                       final hasPending = msgs.any(

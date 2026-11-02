@@ -6,6 +6,37 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261102-03`
+* **Date**: 2026-11-02
+* **Commit**: `[PENDING]` (`fix(chat): resolve line item split loading, balance flashing, and scroll jump`)
+* **User Requirement**:
+  1. Fix the chat screen bug where "By Items" / line-item splits do not show their items in chat messages.
+  2. Fix the initial chat loading bug where upon opening a chat, a delayed refresh / flicker occurred, flashing top transactions/messages and jumping down.
+* **Root Causes Identified**:
+  1. `SplitItem.fromMap` rigidly cast prices with `(map['price'] as num?)?.toDouble()`. Web or older splits stored prices as `String` (e.g. `'250'`), causing Dart to throw an unhandled `TypeError: type 'String' is not a subtype of type 'num?'`. The enclosing `catch` block turned the split message into an error text message (`[Error loading message]`), hiding the split card entirely.
+  2. `MessageModel.toMap` omitted `'splitDocId'`, losing the parent split reference upon serialization.
+  3. `ChatScreen` balance bar defaulted `balance` to `0.0` while `ledgerStream` was loading, causing the top bar to flash green with `SETTLED ₹0.00` before jumping to the actual balance.
+  4. `ListView.builder` used `reverse: false`. Offset `0.0` was the top (oldest messages), which rendered first before a `PostFrameCallback` called `jumpTo(maxScrollExtent)`, causing a visible top-to-bottom scroll jump on cold start.
+* **Implementation Details**:
+  * Made `SplitItem.fromMap` in `message_model.dart` and `split_model.dart` resilient: safely parses `num`, `String` via `double.tryParse`, handles alternate keys (`item`, `title`, `price`, `amount`, `cost`), and supports both List and Map raw item payloads.
+  * Added `splitDocId` to `MessageModel.toMap()` and added lazy-load fallback to `SplitCard` to fetch items from `/splits/{splitDocId}` if missing on the message.
+  * Passed `initialBalance` from `HomeScreen` through `MainShell` directly into `ChatScreen`, eliminating the `SETTLED ₹0.00` balance flash on initial render.
+  * Switched `ListView.builder` in `ChatScreen` to `reverse: true` with `.reversed` grouped items, anchoring the viewport to the newest messages at offset `0.0` instantly with zero layout shifts or jump callbacks.
+  * Memoized `_ledgerStream` and `_messagesStream` in `initState()`, eliminating stream recreation and removing the duplicate second `StreamBuilder` in `ChatBottomBar`.
+* **Behavior Before**:
+  * Itemized splits failed to render or displayed error messages in chat when prices were strings.
+  * Opening a chat flashed `SETTLED ₹0.00`, flashed older messages at the top, and jumped down ~500ms later.
+* **Behavior After**:
+  * "By Items" splits display all item names and prices cleanly.
+  * Chats open instantly anchored to the bottom with the correct pending balance on frame 0.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 25.1s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Successful APK build.
+  * Physical device testing on Android 16 (CPH2585) over ADB: verified itemized split visibility and instant chat rendering confirmed by user.
+* **Remaining Limitations**: Very large historical chat histories will benefit from cursor-based pagination in future iterations.
+
+---
+
 ### Task ID: `TASK-20261102-02`
 * **Date**: 2026-11-02
 * **Commit**: `bab4558` (`feat(skills): install ui-ux-pro-max, claude-mem, graphify, and flutter-performance agent skills`)

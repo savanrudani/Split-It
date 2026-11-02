@@ -6,10 +6,24 @@ class SplitItem {
 
   SplitItem({required this.name, required this.price});
 
-  factory SplitItem.fromMap(Map<String, dynamic> map) {
+  factory SplitItem.fromMap(dynamic raw) {
+    if (raw == null) return SplitItem(name: '', price: 0.0);
+    if (raw is! Map) {
+      return SplitItem(name: raw.toString(), price: 0.0);
+    }
+    final map = raw;
+    final name = (map['name'] ?? map['item'] ?? map['title'] ?? map['label'] ?? map['desc'])?.toString() ?? '';
+
+    double price = 0.0;
+    final rawPrice = map['price'] ?? map['amount'] ?? map['cost'] ?? map['value'];
+    if (rawPrice is num) {
+      price = rawPrice.toDouble();
+    } else if (rawPrice is String) {
+      price = double.tryParse(rawPrice) ?? 0.0;
+    }
     return SplitItem(
-      name: map['name'] as String? ?? '',
-      price: (map['price'] as num?)?.toDouble() ?? 0.0,
+      name: name,
+      price: price,
     );
   }
 
@@ -98,10 +112,21 @@ class MessageModel {
       final rawItems = data['items'];
       if (rawItems is List) {
         for (final i in rawItems) {
-          if (i is Map) {
-            itemsList.add(SplitItem.fromMap(Map<String, dynamic>.from(i)));
-          }
+          try {
+            itemsList.add(SplitItem.fromMap(i));
+          } catch (_) {}
         }
+      } else if (rawItems is Map) {
+        rawItems.forEach((k, v) {
+          try {
+            if (v is Map) {
+              itemsList.add(SplitItem.fromMap(v));
+            } else {
+              final p = v is num ? v.toDouble() : (double.tryParse(v.toString()) ?? 0.0);
+              itemsList.add(SplitItem(name: k.toString(), price: p));
+            }
+          } catch (_) {}
+        });
       }
 
       final List<String> participantsList = [];
@@ -138,36 +163,36 @@ class MessageModel {
 
       return MessageModel(
         id: doc.id,
-        type: data['type'] as String? ?? 'text',
-        senderUid: data['senderUid'] as String? ?? '',
-        senderName: data['senderName'] as String? ?? '',
-        receiverUid: data['receiverUid'] as String?,
-        receiverName: data['receiverName'] as String?,
-        text: data['text'] as String?,
+        type: data['type']?.toString() ?? 'text',
+        senderUid: data['senderUid']?.toString() ?? '',
+        senderName: data['senderName']?.toString() ?? '',
+        receiverUid: data['receiverUid']?.toString(),
+        receiverName: data['receiverName']?.toString(),
+        text: data['text']?.toString(),
         amount: parseDouble(data['amount']),
-        upi: data['upi'] as String?,
-        note: data['note'] as String?,
-        status: data['status'] as String?,
-        disputed: data['disputed'] == true,
-        disputeText: data['disputeText'] as String?,
-        confirmedByUid: data['confirmedByUid'] as String?,
-        confirmedByName: data['confirmedByName'] as String?,
-        method: data['method'] as String?,
-        splitName: data['splitName'] as String?,
-        splitDocId: data['splitDocId'] as String?,
+        upi: data['upi']?.toString(),
+        note: data['note']?.toString(),
+        status: data['status']?.toString(),
+        disputed: data['disputed'] == true || data['disputed'] == 'true',
+        disputeText: data['disputeText']?.toString(),
+        confirmedByUid: data['confirmedByUid']?.toString(),
+        confirmedByName: data['confirmedByName']?.toString(),
+        method: data['method']?.toString(),
+        splitName: data['splitName']?.toString(),
+        splitDocId: data['splitDocId']?.toString(),
         items: itemsList,
         total: parseDouble(data['total']),
-        splitType: data['splitType'] as String?,
+        splitType: data['splitType']?.toString(),
         allParticipants: participantsList,
         myShare: parseDouble(data['myShare']),
         friendShare: parseDouble(data['friendShare']),
         creatorShare: parseDouble(data['creatorShare']),
         newPending: parseDouble(data['newPending']),
         deletedFor: deletedForList,
-        targetMsgId: data['targetMsgId'] as String?,
-        targetType: data['targetType'] as String?,
-        targetLabel: data['targetLabel'] as String?,
-        reason: data['reason'] as String?,
+        targetMsgId: data['targetMsgId']?.toString(),
+        targetType: data['targetType']?.toString(),
+        targetLabel: data['targetLabel']?.toString(),
+        reason: data['reason']?.toString(),
         createdAt: parseDate(data['createdAt']),
       );
     } catch (e) {
@@ -199,6 +224,7 @@ class MessageModel {
       if (confirmedByName != null) 'confirmedByName': confirmedByName,
       if (method != null) 'method': method,
       if (splitName != null) 'splitName': splitName,
+      if (splitDocId != null) 'splitDocId': splitDocId,
       if (items.isNotEmpty) 'items': items.map((i) => i.toMap()).toList(),
       if (total != null) 'total': total,
       if (splitType != null) 'splitType': splitType,

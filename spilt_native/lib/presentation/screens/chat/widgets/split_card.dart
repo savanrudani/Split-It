@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/utils/avatar_utils.dart';
 import '../../../../core/utils/formatters.dart';
@@ -39,6 +40,51 @@ class SplitCard extends StatefulWidget {
 
 class _SplitCardState extends State<SplitCard> {
   bool _showActions = false;
+  List<SplitItem> _items = [];
+  bool _itemsFetched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = List.from(widget.message.items);
+    if (_items.isEmpty && widget.message.splitDocId != null && widget.message.splitDocId!.isNotEmpty) {
+      _fetchItemsFromSplitDoc();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SplitCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.message.items.isNotEmpty) {
+      _items = List.from(widget.message.items);
+    } else if (!_itemsFetched && widget.message.splitDocId != null && widget.message.splitDocId!.isNotEmpty) {
+      _fetchItemsFromSplitDoc();
+    }
+  }
+
+  Future<void> _fetchItemsFromSplitDoc() async {
+    _itemsFetched = true;
+    try {
+      final doc = await FirebaseFirestore.instance.collection('splits').doc(widget.message.splitDocId).get();
+      if (doc.exists && mounted) {
+        final data = doc.data();
+        final rawItems = data?['items'];
+        if (rawItems is List && rawItems.isNotEmpty) {
+          final fetched = <SplitItem>[];
+          for (final i in rawItems) {
+            try {
+              fetched.add(SplitItem.fromMap(i));
+            } catch (_) {}
+          }
+          if (fetched.isNotEmpty && mounted) {
+            setState(() {
+              _items = fetched;
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -177,22 +223,27 @@ class _SplitCardState extends State<SplitCard> {
               ],
 
               // Items list if any
-              if (msg.items.isNotEmpty) ...[
+              if (_items.isNotEmpty) ...[
                 Divider(height: 1, color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFF0F0F0)),
                 const SizedBox(height: 6),
-                for (final item in msg.items)
+                for (final item in _items)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          item.name,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? const Color(0xFF9999BB) : const Color(0xFF555555),
+                        Expanded(
+                          child: Text(
+                            item.name,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? const Color(0xFF9999BB) : const Color(0xFF555555),
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           Formatters.currency(item.price),
                           style: TextStyle(

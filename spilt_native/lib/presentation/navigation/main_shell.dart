@@ -35,6 +35,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   // Sub-screens stack
   FriendModel? _activeChatFriend;
+  double? _activeChatBalance;
   bool _showAddFriend = false;
   bool _showEditProfile = false;
   bool _showSplitModal = false;
@@ -107,9 +108,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
-  void _openChat(FriendModel friend) {
+  void _openChat(FriendModel friend, [double? balance]) {
     setState(() {
       _activeChatFriend = friend;
+      _activeChatBalance = balance;
     });
   }
 
@@ -178,7 +180,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     child: ChatScreen(
                       user: widget.user,
                       friend: _activeChatFriend!,
-                      onBack: () => setState(() => _activeChatFriend = null),
+                      initialBalance: _activeChatBalance,
+                      onBack: () => setState(() {
+                        _activeChatFriend = null;
+                        _activeChatBalance = null;
+                      }),
                     ),
                   ),
 

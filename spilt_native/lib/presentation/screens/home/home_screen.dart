@@ -16,7 +16,7 @@ import 'widgets/settings_modal.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
-  final Function(FriendModel) onFriendClick;
+  final Function(FriendModel friend, [double? balance]) onFriendClick;
   final VoidCallback onAddFriendClick;
   final Function(List<FriendModel> preSelected) onSplitClick;
   final VoidCallback onEditProfileClick;
@@ -407,7 +407,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           if (selectionMode) {
                                             _toggleSelect(f);
                                           } else {
-                                            widget.onFriendClick(f);
+                                            widget.onFriendClick(f, balance);
                                           }
                                         },
                                         onLongPress: () {

@@ -70,10 +70,21 @@ class SplitModel {
       final rawItems = data['items'];
       if (rawItems is List) {
         for (final i in rawItems) {
-          if (i is Map) {
-            itemsList.add(SplitItem.fromMap(Map<String, dynamic>.from(i)));
-          }
+          try {
+            itemsList.add(SplitItem.fromMap(i));
+          } catch (_) {}
         }
+      } else if (rawItems is Map) {
+        rawItems.forEach((k, v) {
+          try {
+            if (v is Map) {
+              itemsList.add(SplitItem.fromMap(v));
+            } else {
+              final p = v is num ? v.toDouble() : (double.tryParse(v.toString()) ?? 0.0);
+              itemsList.add(SplitItem(name: k.toString(), price: p));
+            }
+          } catch (_) {}
+        });
       }
 
       final List<String> hiddenList = [];
