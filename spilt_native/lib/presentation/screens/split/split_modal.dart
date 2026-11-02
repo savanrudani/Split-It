@@ -4,6 +4,7 @@ import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/chat_id.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/friend_model.dart';
+import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
 import 'widgets/general_calculator.dart';
@@ -26,6 +27,8 @@ class SplitModal extends StatefulWidget {
   final List<FriendModel> friends;
   final List<FriendModel> preSelectedFriends;
   final VoidCallback onClose;
+  final bool isEdit;
+  final SplitModel? initialSplit;
 
   const SplitModal({
     super.key,
@@ -33,6 +36,8 @@ class SplitModal extends StatefulWidget {
     required this.friends,
     this.preSelectedFriends = const [],
     required this.onClose,
+    this.isEdit = false,
+    this.initialSplit,
   });
 
   @override
@@ -66,8 +71,52 @@ class _SplitModalState extends State<SplitModal> {
   @override
   void initState() {
     super.initState();
-    _selectedFriends = List.from(widget.preSelectedFriends);
-    _step = _selectedFriends.isNotEmpty ? 'form' : 'friends';
+    if (widget.isEdit && widget.initialSplit != null) {
+      final init = widget.initialSplit!;
+      _step = 'form';
+      _splitNameController.text = init.splitName;
+      _noteController.text = init.note;
+      _splitType = init.splitType.isNotEmpty ? init.splitType : 'equal';
+
+      // Load friends
+      _selectedFriends = widget.friends
+          .where((f) => init.participants.contains(f.uid) && f.uid != widget.user.uid)
+          .toList();
+      for (final pUid in init.participants) {
+        if (pUid != widget.user.uid && pUid != 'me' && !_selectedFriends.any((f) => f.uid == pUid)) {
+          _selectedFriends.add(FriendModel(
+            uid: pUid,
+            name: 'Friend',
+          ));
+        }
+      }
+
+      // Load items or manual total
+      if (init.items.isNotEmpty) {
+        _useItems = true;
+        _items.clear();
+        for (final it in init.items) {
+          _items.add(_ItemEntry(
+            nameText: it.name,
+            priceText: it.price > 0 ? it.price.toStringAsFixed(2) : '',
+          ));
+        }
+      } else {
+        _useItems = false;
+        _manualTotalController.text = init.total > 0 ? init.total.toStringAsFixed(2) : '';
+      }
+
+      // Load custom amounts
+      if (init.splitType == 'custom') {
+        for (final entry in init.splitDetails.entries) {
+          final key = (entry.key == widget.user.uid) ? 'me' : entry.key;
+          _customControllers[key] = TextEditingController(text: entry.value > 0 ? entry.value.toStringAsFixed(2) : '');
+        }
+      }
+    } else {
+      _selectedFriends = List.from(widget.preSelectedFriends);
+      _step = _selectedFriends.isNotEmpty ? 'form' : 'friends';
+    }
     _initParticipantControllers();
   }
 
@@ -232,48 +281,65 @@ class _SplitModalState extends State<SplitModal> {
               .toList()
           : <Map<String, dynamic>>[];
 
-      // 1. Update ledger & send message to each friend
-      for (final f in _selectedFriends) {
-        final friendShare = _splitDetails[f.uid] ?? 0.0;
-        await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, f.uid, friendShare);
+      if (widget.isEdit && widget.initialSplit != null) {
+        // Edit mode: execute updateSplitCascade
+        await FirestoreService.instance.updateSplitCascade(
+          originalSplit: widget.initialSplit!,
+          creatorUid: widget.user.uid,
+          splitName: name,
+          note: note,
+          total: _total,
+          splitType: _splitType,
+          friends: _selectedFriends,
+          splitDetails: _splitDetails,
+          items: parsedItems,
+        );
+      } else {
+        // Create mode:
+        // 1. Save split document first to get splitId
+        final remappedDetails = <String, double>{
+          widget.user.uid: _splitDetails['me'] ?? 0.0,
+        };
+        for (final f in _selectedFriends) {
+          remappedDetails[f.uid] = _splitDetails[f.uid] ?? 0.0;
+        }
 
-        final cid = getChatId(widget.user.uid, f.uid);
-        await FirestoreService.instance.addMessage(cid, {
-          'type': 'split',
-          'senderUid': widget.user.uid,
-          'senderName': widget.user.name,
+        final splitId = await FirestoreService.instance.saveSplit({
+          'createdBy': widget.user.uid,
+          'createdByName': widget.user.name,
           'splitName': name,
           'note': note,
+          'participants': [widget.user.uid, ..._selectedFriends.map((f) => f.uid)],
+          'splitDetails': remappedDetails,
           'total': _total,
           'splitType': _splitType,
-          'allParticipants': allNames,
-          'myShare': friendShare,
-          'creatorShare': _splitDetails['me'] ?? 0.0,
-          'friendShare': friendShare,
           'items': parsedItems,
-          'createdAt': DateTime.now(),
         });
-      }
 
-      // 2. Save split document
-      final remappedDetails = <String, double>{
-        widget.user.uid: _splitDetails['me'] ?? 0.0,
-      };
-      for (final f in _selectedFriends) {
-        remappedDetails[f.uid] = _splitDetails[f.uid] ?? 0.0;
-      }
+        // 2. Update ledger & send message to each friend with splitDocId
+        for (final f in _selectedFriends) {
+          final friendShare = _splitDetails[f.uid] ?? 0.0;
+          await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, f.uid, friendShare);
 
-      await FirestoreService.instance.saveSplit({
-        'createdBy': widget.user.uid,
-        'createdByName': widget.user.name,
-        'splitName': name,
-        'note': note,
-        'participants': [widget.user.uid, ..._selectedFriends.map((f) => f.uid)],
-        'splitDetails': remappedDetails,
-        'total': _total,
-        'splitType': _splitType,
-        'items': parsedItems,
-      });
+          final cid = getChatId(widget.user.uid, f.uid);
+          await FirestoreService.instance.addMessage(cid, {
+            'type': 'split',
+            'splitDocId': splitId,
+            'senderUid': widget.user.uid,
+            'senderName': widget.user.name,
+            'splitName': name,
+            'note': note,
+            'total': _total,
+            'splitType': _splitType,
+            'allParticipants': allNames,
+            'myShare': friendShare,
+            'creatorShare': _splitDetails['me'] ?? 0.0,
+            'friendShare': friendShare,
+            'items': parsedItems,
+            'createdAt': DateTime.now(),
+          });
+        }
+      }
 
       widget.onClose();
     } catch (_) {
@@ -289,68 +355,101 @@ class _SplitModalState extends State<SplitModal> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: 0.6),
-      body: Center(
-        child: Container(
-          width: MediaQuery.of(context).size.width * 0.94,
-          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 680),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.cardDark : Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 36,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
+    return GestureDetector(
+      onTap: widget.onClose,
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.6),
+        alignment: Alignment.bottomCenter,
+        child: GestureDetector(
+          onTap: () {}, // prevent tap from bubbling and closing modal
+          child: Container(
+            width: double.infinity,
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.90,
+            ),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.cardDark : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 36,
+                  offset: const Offset(0, -6),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_step == 'form')
-                      IconButton(
-                        icon: const Icon(Icons.arrow_back, size: 20),
-                        onPressed: () => setState(() => _step = 'friends'),
-                      )
-                    else if (_step == 'preview')
-                      IconButton(
-                        icon: const Icon(Icons.arrow_back, size: 20),
-                        onPressed: () => setState(() => _step = 'form'),
-                      ),
-                    Expanded(
-                      child: Text(
-                        _step == 'friends'
-                            ? 'Select Friends'
-                            : (_step == 'form' ? 'Create Split' : 'Split Preview'),
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? AppColors.textDark : AppColors.textLight,
-                        ),
+                    // Little drag handle indicator
+                    Container(
+                      margin: const EdgeInsets.only(top: 10, bottom: 4),
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white24 : Colors.black12,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: widget.onClose,
+
+                    // Header
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Row(
+                        children: [
+                          if (_step == 'form')
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back, size: 20),
+                              onPressed: () {
+                                if (widget.isEdit) {
+                                  widget.onClose();
+                                } else {
+                                  setState(() => _step = 'friends');
+                                }
+                              },
+                            )
+                          else if (_step == 'preview')
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back, size: 20),
+                              onPressed: () => setState(() => _step = 'form'),
+                            ),
+                          Expanded(
+                            child: Text(
+                              _step == 'friends'
+                                  ? 'Select Friends'
+                                  : (_step == 'form'
+                                      ? (widget.isEdit ? 'Edit Split' : 'Create Split')
+                                      : 'Split Preview'),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: isDark ? AppColors.textDark : AppColors.textLight,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: widget.onClose,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: isDark ? AppColors.borderDark : AppColors.borderLight),
+
+                    // Step Content
+                    Expanded(
+                      child: _step == 'friends'
+                          ? _buildStepFriends()
+                          : (_step == 'form' ? _buildStepForm() : _buildStepPreview()),
                     ),
                   ],
                 ),
               ),
-              Divider(height: 1, color: isDark ? AppColors.borderDark : AppColors.borderLight),
-
-              // Step Content
-              Expanded(
-                child: _step == 'friends'
-                    ? _buildStepFriends()
-                    : (_step == 'form' ? _buildStepForm() : _buildStepPreview()),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1198,12 +1297,22 @@ class _SplitModalState extends State<SplitModal> {
                           children: [
                             UserAvatar(name: f.name, photo: f.photo, size: 24, showBorder: false),
                             const SizedBox(width: 8),
-                            Text(f.name, style: const TextStyle(fontSize: 14)),
+                            Text(
+                              f.name,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                              ),
+                            ),
                           ],
                         ),
                         Text(
                           Formatters.currency(_splitDetails[f.uid] ?? 0.0),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                          ),
                         ),
                       ],
                     ),
@@ -1219,7 +1328,14 @@ class _SplitModalState extends State<SplitModal> {
                         children: [
                           UserAvatar(name: widget.user.name, photo: widget.user.photo, size: 24, showBorder: false),
                           const SizedBox(width: 8),
-                          const Text('You', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                          Text(
+                            'You',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                            ),
+                          ),
                         ],
                       ),
                       Text(
@@ -1254,7 +1370,10 @@ class _SplitModalState extends State<SplitModal> {
                       height: 20,
                       child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                     )
-                  : const Text('Confirm Split ✓', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  : Text(
+                      widget.isEdit ? 'Save Changes' : 'Confirm Split ✓',
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
             ),
           ),
         ],

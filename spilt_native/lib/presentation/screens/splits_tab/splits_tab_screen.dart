@@ -9,6 +9,7 @@ import '../../../data/models/friend_model.dart';
 import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
+import '../split/split_modal.dart';
 
 class SplitsTabScreen extends StatefulWidget {
   final UserModel user;
@@ -28,6 +29,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
   late int _selMonth;
   late int _selYear;
   SplitModel? _deleteTarget;
+  SplitModel? _editTarget;
   String? _activeMenuSplitId;
   bool _isDeleting = false;
 
@@ -137,12 +139,17 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                             ),
                           ],
                         ),
-                        child: Stack(
-                          children: [
-                            InkWell(
-                              onLongPress: isCreator
-                                  ? () => setState(() => _activeMenuSplitId = split.id)
-                                  : null,
+                        child: InkWell(
+                          onTap: () {
+                            if (_activeMenuSplitId != null) {
+                              setState(() => _activeMenuSplitId = null);
+                            }
+                          },
+                          onLongPress: () {
+                            setState(() {
+                              _activeMenuSplitId = (_activeMenuSplitId == split.id) ? null : split.id;
+                            });
+                          },
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -261,49 +268,101 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                   ],
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                        if (isCreator && _activeMenuSplitId == split.id)
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF2E2E50) : const Color(0xFF1A1A2E),
-                                    borderRadius: BorderRadius.circular(12),
-                                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 2))],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
+
+                              // Extended in-card action menu on long press (matches old app)
+                              if (_activeMenuSplitId == split.id) ...[
+                                const SizedBox(height: 12),
+                                Divider(height: 1, color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFF0F0F8)),
+                                const SizedBox(height: 10),
+                                if (isCreator)
+                                  Row(
                                     children: [
-                                      TextButton.icon(
-                                        onPressed: () {
-                                          setState(() {
-                                            _deleteTarget = split;
-                                            _activeMenuSplitId = null;
-                                          });
-                                        },
-                                        icon: const Text('🗑️', style: TextStyle(fontSize: 13)),
-                                        label: const Text('Delete', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      Expanded(
+                                        child: InkWell(
+                                          onTap: () {
+                                            setState(() {
+                                              _editTarget = split;
+                                              _activeMenuSplitId = null;
+                                            });
+                                          },
+                                          borderRadius: BorderRadius.circular(10),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(vertical: 9),
+                                            decoration: BoxDecoration(
+                                              color: isDark ? const Color(0xFF1A1A35) : const Color(0xFFEEF0FF),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                const Text('✏️', style: TextStyle(fontSize: 13)),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  'Edit',
+                                                  style: TextStyle(
+                                                    color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                      IconButton(
-                                        icon: const Icon(Icons.close, size: 14, color: Colors.white70),
-                                        padding: const EdgeInsets.all(4),
-                                        constraints: const BoxConstraints(),
-                                        onPressed: () => setState(() => _activeMenuSplitId = null),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: InkWell(
+                                          onTap: () {
+                                            setState(() {
+                                              _deleteTarget = split;
+                                              _activeMenuSplitId = null;
+                                            });
+                                          },
+                                          borderRadius: BorderRadius.circular(10),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(vertical: 9),
+                                            decoration: BoxDecoration(
+                                              color: isDark ? const Color(0xFF2E1A1A) : const Color(0xFFFEE2E2),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                const Text('🗑️', style: TextStyle(fontSize: 13)),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  'Delete',
+                                                  style: TextStyle(
+                                                    color: isDark ? const Color(0xFFF5576C) : const Color(0xFFE53935),
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ],
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    child: Center(
+                                      child: Text(
+                                        'Only the creator can edit or delete',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: isDark ? const Color(0xFF8888AA) : const Color(0xFF999999),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                          ],
+                              ],
+                            ],
+                          ),
                         ),
                       );
                     },
@@ -330,23 +389,25 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                     setState(() => _isDeleting = true);
                     try {
                       final target = _deleteTarget!;
-                      // Reverse ledger for each friend
-                      for (final entry in target.splitDetails.entries) {
-                        if (entry.key != widget.user.uid && entry.key != 'me') {
-                          await FirestoreService.instance.updateLedgerAfterSplit(
-                            widget.user.uid,
-                            entry.key,
-                            -entry.value,
-                          );
-                        }
-                      }
-                      // Delete document
-                      await FirestoreService.instance.deleteSplitDoc(target.id);
+                      await FirestoreService.instance.deleteSplitCascade(
+                        split: target,
+                        creatorUid: widget.user.uid,
+                      );
                       if (mounted) setState(() => _deleteTarget = null);
                     } finally {
                       if (mounted) setState(() => _isDeleting = false);
                     }
                   },
+                ),
+
+              // Edit Split Modal (pre-populated)
+              if (_editTarget != null)
+                SplitModal(
+                  user: widget.user,
+                  friends: widget.friends,
+                  isEdit: true,
+                  initialSplit: _editTarget,
+                  onClose: () => setState(() => _editTarget = null),
                 ),
             ],
           ),

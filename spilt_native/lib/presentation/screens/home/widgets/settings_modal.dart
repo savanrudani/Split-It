@@ -6,18 +6,12 @@ import '../../../../data/models/user_model.dart';
 
 class SettingsModal extends StatelessWidget {
   final UserModel user;
-  final VoidCallback onRefresh;
-  final bool isRefreshing;
-  final bool refreshDone;
   final VoidCallback onEditProfile;
   final VoidCallback onLogout;
 
   const SettingsModal({
     super.key,
     required this.user,
-    required this.onRefresh,
-    this.isRefreshing = false,
-    this.refreshDone = false,
     required this.onEditProfile,
     required this.onLogout,
   });
@@ -115,17 +109,7 @@ class SettingsModal extends StatelessWidget {
           Divider(height: 1, color: isDark ? AppColors.borderDark : AppColors.borderLight),
 
           // Action rows
-          // 1. Refresh
-          _buildRow(
-            context,
-            icon: refreshDone ? '✓' : '🔄',
-            label: refreshDone ? 'Data Refreshed' : (isRefreshing ? 'Refreshing…' : 'Refresh'),
-            labelColor: refreshDone ? AppColors.positiveGreen : null,
-            onTap: onRefresh,
-          ),
-          Divider(height: 1, indent: 20, endIndent: 20, color: isDark ? AppColors.borderDark : AppColors.borderLight),
-
-          // 2. Edit Profile & UPI
+          // 1. Edit Profile & UPI
           _buildRow(
             context,
             icon: '✏️',

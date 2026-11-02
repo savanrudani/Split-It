@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/confirm_dialog.dart';
-import '../../../core/widgets/toast.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/friend_request_model.dart';
 import '../../../data/models/user_model.dart';
@@ -42,9 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _scrollController = ScrollController();
   String _searchQuery = '';
   bool _showSearch = false;
-  bool _refreshToast = false;
-  bool _isRefreshing = false;
-  bool _refreshDone = false;
   bool _isActionProcessing = false;
 
   // Stream memoization to prevent recreation on selection
@@ -56,6 +52,28 @@ class _HomeScreenState extends State<HomeScreen> {
   List<FriendModel>? _deleteConfirmFriends;
   bool _showLogoutConfirm = false;
   bool _loggingOut = false;
+
+  late Stream<List<FriendModel>> _friendsStream;
+  late Stream<List<FriendRequestModel>> _friendRequestsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _friendsStream = FirestoreService.instance.friendsStream(widget.user.uid);
+    _friendRequestsStream = FirestoreService.instance.friendRequestsStream(widget.user.uid);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.uid != widget.user.uid) {
+      _friendsStream = FirestoreService.instance.friendsStream(widget.user.uid);
+      _friendRequestsStream = FirestoreService.instance.friendRequestsStream(widget.user.uid);
+      _cachedFriendUidKey = '';
+      _ledgerStream = null;
+      _unreadStream = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -81,29 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _handleRefresh() async {
-    if (_isRefreshing) return;
-    setState(() {
-      _isRefreshing = true;
-      _refreshDone = false;
-    });
-
-    try {
-      await _flushCache();
-    } catch (_) {}
-
-    setState(() {
-      _isRefreshing = false;
-      _refreshDone = true;
-      _refreshToast = true;
-    });
-
-    Future.delayed(const Duration(milliseconds: 2200), () {
-      if (mounted) setState(() => _refreshToast = false);
-    });
-  }
-
-  Future<void> _flushCache() async {
-    // In Flutter, Firestore keeps offline cache and synchronizes in background.
+    await Future.delayed(const Duration(milliseconds: 300));
   }
 
   void _openSettings() {
@@ -113,9 +109,6 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => SettingsModal(
         user: widget.user,
-        onRefresh: _handleRefresh,
-        isRefreshing: _isRefreshing,
-        refreshDone: _refreshDone,
         onEditProfile: widget.onEditProfileClick,
         onLogout: () {
           setState(() => _showLogoutConfirm = true);
@@ -130,8 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final selectionMode = _selectedFriends.isNotEmpty;
 
     return StreamBuilder<List<FriendModel>>(
-      initialData: const [],
-      stream: FirestoreService.instance.friendsStream(widget.user.uid),
+      stream: _friendsStream,
       builder: (context, friendsSnap) {
         final friends = friendsSnap.data ?? [];
         final friendUids = friends.map((f) => f.uid).toList()..sort();
@@ -181,8 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 }).toList();
 
                 return StreamBuilder<List<FriendRequestModel>>(
-                  initialData: const [],
-                  stream: FirestoreService.instance.friendRequestsStream(widget.user.uid),
+                  stream: _friendRequestsStream,
                   builder: (context, requestsSnap) {
                     final friendRequests = requestsSnap.data ?? [];
 
@@ -396,7 +387,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
 
                                   // Friends List
-                                  if (friendsSnap.connectionState == ConnectionState.waiting)
+                                  if (friendsSnap.connectionState == ConnectionState.waiting && !friendsSnap.hasData)
                                     _buildLoadingSkeletons()
                                   else if (friends.isEmpty)
                                     _buildEmptyState()
@@ -445,9 +436,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
 
-                      // Refresh Toast
-                      if (_refreshToast)
-                        const FloatingToast(text: 'Updated'),
 
                       // Delete Friend Confirmation Dialog
                       if (_deleteConfirmFriends != null) ...[

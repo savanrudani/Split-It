@@ -236,12 +236,18 @@ class ChatBottomBar extends StatelessWidget {
         );
         textColor = Colors.white;
       } else if (isRemind) {
-        gradient = const LinearGradient(
-          colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        );
-        textColor = Colors.white;
+        if (isRemindCooldown) {
+          gradient = null;
+          bgColor = isDark ? const Color(0xFF222238) : const Color(0xFFE2E4EC);
+          textColor = isDark ? const Color(0xFF777799) : const Color(0xFF888899);
+        } else {
+          gradient = const LinearGradient(
+            colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          );
+          textColor = Colors.white;
+        }
       }
     } else {
       bgColor = isDark ? const Color(0xFF1E1E30) : const Color(0xFFEBEBEB);

@@ -423,161 +423,161 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                   final e = expenses[index];
                   final isExpanded = _expandedExpenseIds.contains(e.id);
 
-                  return Stack(
-                    children: [
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () {
-                            if (_activeMenuExpenseId != null) {
-                              setState(() => _activeMenuExpenseId = null);
-                              return;
-                            }
-                            setState(() {
-                              if (isExpanded) {
-                                _expandedExpenseIds.remove(e.id);
-                              } else {
-                                _expandedExpenseIds.add(e.id);
-                              }
-                            });
-                          },
-                          onLongPress: () => setState(() => _activeMenuExpenseId = e.id),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      e.isCustom ? '📝' : '🧾',
-                                      style: const TextStyle(fontSize: 20),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            e.splitName.isNotEmpty ? e.splitName : 'Expense',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            e.isCustom
-                                                ? 'Manual${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}'
-                                                : '${e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : ''}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: Color(0xFF888888),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Text(
-                                      '₹${e.myShare.toStringAsFixed(2)}',
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF667EEA),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Icon(
-                                      isExpanded ? Icons.expand_less : Icons.chevron_right,
-                                      size: 18,
-                                      color: const Color(0xFF888888),
-                                    ),
-                                  ],
-                                ),
-
-                                // Expanded Details
-                                if (isExpanded) ...[
-                                  const SizedBox(height: 12),
-                                  const Divider(height: 1),
-                                  const SizedBox(height: 10),
-                                  if (e.note.isNotEmpty) ...[
-                                    _buildDetailRow('📌 Note', e.note, isDark),
-                                    const SizedBox(height: 6),
-                                  ],
-                                  if (e.allParticipants.isNotEmpty) ...[
-                                    _buildDetailRow('👥 Participants', e.allParticipants.join(', '), isDark),
-                                    const SizedBox(height: 6),
-                                  ],
-                                  if (!e.isCustom && e.total > 0) ...[
-                                    _buildDetailRow('💰 Total bill', '₹${e.total.toStringAsFixed(2)}', isDark),
-                                    const SizedBox(height: 6),
-                                  ],
-                                  _buildDetailRow('My share', '₹${e.myShare.toStringAsFixed(2)}', isDark, isHighlight: true),
-                                  if (e.splitType.isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    _buildDetailRow('Split type', e.splitType, isDark),
-                                  ],
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: _activeMenuExpenseId == e.id
+                            ? AppColors.gradientStart
+                            : Colors.transparent,
+                        width: 1.5,
                       ),
-
-                      // In-card Action Menu on long press
-                      if (_activeMenuExpenseId == e.id)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF2E2E50) : const Color(0xFF1A1A2E),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 2))],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        if (_activeMenuExpenseId != null) {
+                          setState(() => _activeMenuExpenseId = null);
+                          return;
+                        }
+                        setState(() {
+                          if (isExpanded) {
+                            _expandedExpenseIds.remove(e.id);
+                          } else {
+                            _expandedExpenseIds.add(e.id);
+                          }
+                        });
+                      },
+                      onLongPress: () {
+                        setState(() {
+                          _activeMenuExpenseId = (_activeMenuExpenseId == e.id) ? null : e.id;
+                        });
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                TextButton.icon(
-                                  onPressed: () {
-                                    setState(() {
-                                      _deleteTarget = e;
-                                      _activeMenuExpenseId = null;
-                                    });
-                                  },
-                                  icon: const Text('🗑️', style: TextStyle(fontSize: 13)),
-                                  label: const Text('Delete', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                Text(
+                                  e.isCustom ? '📝' : '🧾',
+                                  style: const TextStyle(fontSize: 20),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        e.splitName.isNotEmpty ? e.splitName : 'Expense',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        e.isCustom
+                                            ? 'Manual${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}'
+                                            : '${e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : ''}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF888888),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                IconButton(
-                                  icon: const Icon(Icons.close, size: 14, color: Colors.white70),
-                                  padding: const EdgeInsets.all(4),
-                                  constraints: const BoxConstraints(),
-                                  onPressed: () => setState(() => _activeMenuExpenseId = null),
+                                Text(
+                                  '₹${e.myShare.toStringAsFixed(2)}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF667EEA),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  isExpanded ? Icons.expand_less : Icons.chevron_right,
+                                  size: 18,
+                                  color: const Color(0xFF888888),
                                 ),
                               ],
                             ),
-                          ),
+
+                            // Expanded Details
+                            if (isExpanded) ...[
+                              const SizedBox(height: 12),
+                              const Divider(height: 1),
+                              const SizedBox(height: 10),
+                              if (e.note.isNotEmpty) ...[
+                                _buildDetailRow('📌 Note', e.note, isDark),
+                                const SizedBox(height: 6),
+                              ],
+                              if (!e.isCustom && e.total > 0) ...[
+                                _buildDetailRow('💰 Total bill', '₹${e.total.toStringAsFixed(2)}', isDark),
+                                const SizedBox(height: 6),
+                              ],
+                              _buildDetailRow('My share', '₹${e.myShare.toStringAsFixed(2)}', isDark, isHighlight: true),
+                              if (e.splitType.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                _buildDetailRow('Split type', e.splitType, isDark),
+                              ],
+                            ],
+
+                            // Extended in-card action menu on long press (matches old app)
+                            if (_activeMenuExpenseId == e.id) ...[
+                              const SizedBox(height: 12),
+                              Divider(height: 1, color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFF0F0F8)),
+                              const SizedBox(height: 10),
+                              InkWell(
+                                onTap: () {
+                                  setState(() {
+                                    _deleteTarget = e;
+                                    _activeMenuExpenseId = null;
+                                  });
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(vertical: 9),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF2E1A1A) : const Color(0xFFFEE2E2),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text('🗑️', style: TextStyle(fontSize: 14)),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Delete Expense',
+                                        style: TextStyle(
+                                          color: Color(0xFFE53935),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   );
                 },
               );
@@ -770,8 +770,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                     const SizedBox(height: 16),
                     TextField(
                       controller: _nameController,
+                      style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                      ),
                       decoration: InputDecoration(
                         hintText: 'Expense name *',
+                        hintStyle: TextStyle(
+                          color: isDark ? Colors.white38 : const Color(0xFF888888),
+                        ),
                         filled: true,
                         fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
                         border: OutlineInputBorder(
@@ -785,8 +791,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                     TextField(
                       controller: _amountController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                      ),
                       decoration: InputDecoration(
                         hintText: 'Amount ₹ *',
+                        hintStyle: TextStyle(
+                          color: isDark ? Colors.white38 : const Color(0xFF888888),
+                        ),
                         filled: true,
                         fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
                         border: OutlineInputBorder(
@@ -799,8 +811,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: _noteController,
+                      style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                      ),
                       decoration: InputDecoration(
                         hintText: 'Note (optional)',
+                        hintStyle: TextStyle(
+                          color: isDark ? Colors.white38 : const Color(0xFF888888),
+                        ),
                         filled: true,
                         fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
                         border: OutlineInputBorder(
@@ -864,9 +882,18 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                             onPressed: () => setState(() => _showAddModal = false),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 12),
+                              side: BorderSide(
+                                color: isDark ? const Color(0xFF3A3A55) : const Color(0xFFDDDDDD),
+                              ),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            child: const Text('Cancel'),
+                            child: Text(
+                              'Cancel',
+                              style: TextStyle(
+                                color: isDark ? Colors.white70 : const Color(0xFF555555),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),

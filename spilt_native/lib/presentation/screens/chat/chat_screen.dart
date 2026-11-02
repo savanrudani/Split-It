@@ -11,6 +11,7 @@ import '../../../core/utils/upi_apps.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/message_model.dart';
+import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
 import 'widgets/chat_bottom_bar.dart';
@@ -1050,11 +1051,35 @@ class _ChatScreenState extends State<ChatScreen> {
                 title: const Text('Delete Split', style: TextStyle(color: AppColors.negativeRed)),
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  final friendShare = msg.friendShare ?? msg.myShare ?? 0.0;
-                  if (friendShare > 0) {
-                    await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -friendShare);
+                  // Check if matching split document exists in splits collection
+                  DocumentSnapshot? splitDoc;
+                  if (msg.splitDocId != null && msg.splitDocId!.isNotEmpty) {
+                    final doc = await FirebaseFirestore.instance.collection('splits').doc(msg.splitDocId).get();
+                    if (doc.exists) splitDoc = doc;
                   }
-                  await FirestoreService.instance.deleteMessage(_chatId, msg.id);
+                  if (splitDoc == null && msg.splitName != null && msg.splitName!.isNotEmpty) {
+                    final snap = await FirebaseFirestore.instance
+                        .collection('splits')
+                        .where('createdBy', isEqualTo: widget.user.uid)
+                        .where('splitName', isEqualTo: msg.splitName)
+                        .limit(1)
+                        .get();
+                    if (snap.docs.isNotEmpty) splitDoc = snap.docs.first;
+                  }
+
+                  if (splitDoc != null) {
+                    // Cascade delete so splits tab and all chat messages are cleaned up and ledger reversed once
+                    await FirestoreService.instance.deleteSplitCascade(
+                      split: SplitModel.fromFirestore(splitDoc),
+                      creatorUid: widget.user.uid,
+                    );
+                  } else {
+                    final friendShare = msg.friendShare ?? msg.myShare ?? 0.0;
+                    if (friendShare > 0) {
+                      await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -friendShare);
+                    }
+                    await FirestoreService.instance.deleteMessage(_chatId, msg.id);
+                  }
                 },
               ),
             ] else ...[

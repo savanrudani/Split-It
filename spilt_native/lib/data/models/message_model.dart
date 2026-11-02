@@ -39,6 +39,7 @@ class MessageModel {
   final String? confirmedByName;
   final String? method; // cash or online
   final String? splitName;
+  final String? splitDocId;
   final List<SplitItem> items;
   final double? total;
   final String? splitType; // equal, custom+equal, custom
@@ -72,6 +73,7 @@ class MessageModel {
     this.confirmedByName,
     this.method,
     this.splitName,
+    this.splitDocId,
     this.items = const [],
     this.total,
     this.splitType,
@@ -152,6 +154,7 @@ class MessageModel {
         confirmedByName: data['confirmedByName'] as String?,
         method: data['method'] as String?,
         splitName: data['splitName'] as String?,
+        splitDocId: data['splitDocId'] as String?,
         items: itemsList,
         total: parseDouble(data['total']),
         splitType: data['splitType'] as String?,

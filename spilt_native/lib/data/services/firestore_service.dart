@@ -399,6 +399,128 @@ class FirestoreService {
     await _db.collection('splits').doc(splitId).delete();
   }
 
+  /// Delete split cascade (from My Splits tab or Chat screen):
+  /// 1. Reverse ledger for each friend participant
+  /// 2. Delete matching split messages from each participant's chat
+  /// 3. Delete the splits Firestore document
+  Future<void> deleteSplitCascade({
+    required SplitModel split,
+    required String creatorUid,
+  }) async {
+    final otherUids = split.participants.where((uid) => uid != creatorUid && uid != 'me').toList();
+
+    for (final friendUid in otherUids) {
+      // 1. Reverse ledger
+      final friendShare = split.splitDetails[friendUid] ?? 0.0;
+      if (friendShare > 0) {
+        await updateLedgerAfterSplit(creatorUid, friendUid, -friendShare);
+      }
+
+      // 2. Delete matching split message from this friend's chat
+      final cid = getChatId(creatorUid, friendUid);
+      final chatRef = _db.collection('chats').doc(cid).collection('messages');
+
+      // Query by splitDocId
+      final snapById = await chatRef
+          .where('type', isEqualTo: 'split')
+          .where('splitDocId', isEqualTo: split.id)
+          .get();
+
+      for (final doc in snapById.docs) {
+        await doc.reference.delete();
+      }
+
+      // Also query by senderUid & splitName for legacy splits
+      final snapByName = await chatRef
+          .where('type', isEqualTo: 'split')
+          .where('senderUid', isEqualTo: creatorUid)
+          .where('splitName', isEqualTo: split.splitName)
+          .get();
+
+      for (final doc in snapByName.docs) {
+        await doc.reference.delete();
+      }
+    }
+
+    // 3. Delete the split document itself
+    await _db.collection('splits').doc(split.id).delete();
+  }
+
+  /// Edit split cascade from Splits tab:
+  /// 1. For each participant, adjust ledger by delta = newShare - oldShare
+  /// 2. Update the split message in each friend's chat
+  /// 3. Update the splits Firestore document
+  Future<void> updateSplitCascade({
+    required SplitModel originalSplit,
+    required String creatorUid,
+    required String splitName,
+    required String note,
+    required double total,
+    required String splitType,
+    required List<FriendModel> friends,
+    required Map<String, double> splitDetails,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final allNames = ['You', ...friends.map((f) => f.name)];
+    final newParticipantUids = [creatorUid, ...friends.map((f) => f.uid)];
+
+    for (final f in friends) {
+      final newShare = splitDetails[f.uid] ?? 0.0;
+      final oldShare = originalSplit.splitDetails[f.uid] ?? 0.0;
+      final delta = newShare - oldShare;
+      if (delta != 0) {
+        await updateLedgerAfterSplit(creatorUid, f.uid, delta);
+      }
+
+      final cid = getChatId(creatorUid, f.uid);
+      final chatRef = _db.collection('chats').doc(cid).collection('messages');
+
+      var snap = await chatRef
+          .where('type', isEqualTo: 'split')
+          .where('splitDocId', isEqualTo: originalSplit.id)
+          .get();
+
+      if (snap.docs.isEmpty) {
+        snap = await chatRef
+            .where('type', isEqualTo: 'split')
+            .where('senderUid', isEqualTo: creatorUid)
+            .where('splitName', isEqualTo: originalSplit.splitName)
+            .get();
+      }
+
+      for (final doc in snap.docs) {
+        await doc.reference.update({
+          'splitName': splitName,
+          'note': note,
+          'items': items,
+          'total': total,
+          'splitType': splitType,
+          'allParticipants': allNames,
+          'myShare': newShare,
+          'friendShare': newShare,
+          'creatorShare': splitDetails['me'] ?? 0.0,
+        });
+      }
+    }
+
+    final remappedDetails = <String, double>{
+      creatorUid: splitDetails['me'] ?? 0.0,
+    };
+    for (final f in friends) {
+      remappedDetails[f.uid] = splitDetails[f.uid] ?? 0.0;
+    }
+
+    await _db.collection('splits').doc(originalSplit.id).update({
+      'splitName': splitName,
+      'note': note,
+      'items': items,
+      'total': total,
+      'splitType': splitType,
+      'participants': newParticipantUids,
+      'splitDetails': remappedDetails,
+    });
+  }
+
   // ─── Expenses (Splits + Custom) ─────────────────────────────────────────────
 
   /// Stream combined expenses (both user's split share + manual custom expenses)

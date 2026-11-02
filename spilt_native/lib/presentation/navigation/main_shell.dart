@@ -44,10 +44,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Map<String, dynamic>? _pendingConfirm;
   bool _confirmLoading = false;
 
+  late Stream<List<FriendModel>> _friendsStream;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _friendsStream = FirestoreService.instance.friendsStream(widget.user.uid);
     _checkPendingConfirm();
     ContactsService.instance.fetchContactUsers(widget.user.uid, widget.user.phone);
   }
@@ -122,7 +125,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return StreamBuilder<List<FriendModel>>(
-      stream: FirestoreService.instance.friendsStream(widget.user.uid),
+      stream: _friendsStream,
       builder: (context, friendsSnap) {
         final friends = friendsSnap.data ?? [];
 
