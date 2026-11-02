@@ -51,6 +51,13 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
+# Python
+__pycache__/
+*.pyc
+
+# Graphify cache
+graphify-out/cache/
+
 # Firebase
 .firebase/
 firebase-debug.log
