@@ -35,10 +35,10 @@ class MonthYearNav extends StatelessWidget {
     final isNextYearDisabled = year >= nowYear;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final pillBg = isDark ? const Color(0xFF252540) : const Color(0xFFF0F2FF);
-    final btnBg = isDark ? const Color(0xFF1A1A2E) : Colors.white;
-    final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
-    final primaryColor = isDark ? const Color(0xFFA78BFA) : AppColors.gradientStart;
+    final pillBg = isDark ? AppColors.cardDark : AppColors.mutedLight;
+    final btnBg = isDark ? const Color(0xFF1E1E22) : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final primaryColor = isDark ? Colors.white : Colors.black;
 
     return Row(
       children: [
@@ -50,6 +50,9 @@ class MonthYearNav extends StatelessWidget {
             decoration: BoxDecoration(
               color: pillBg,
               borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -68,10 +71,10 @@ class MonthYearNav extends StatelessWidget {
                   },
                 ),
                 Text(
-                  kMonthsShort[month.clamp(0, 11)],
+                  kMonthsFull[month],
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
                     color: textColor,
                   ),
                 ),
@@ -105,6 +108,9 @@ class MonthYearNav extends StatelessWidget {
             decoration: BoxDecoration(
               color: pillBg,
               borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -118,8 +124,8 @@ class MonthYearNav extends StatelessWidget {
                 Text(
                   '$year',
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
                     color: textColor,
                   ),
                 ),
@@ -162,7 +168,7 @@ class _NavButton extends StatelessWidget {
         color: bgColor,
         shape: const CircleBorder(),
         elevation: disabled ? 0 : 1,
-        shadowColor: AppColors.gradientStart.withValues(alpha: 0.15),
+        shadowColor: Colors.black.withValues(alpha: 0.1),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: disabled ? null : onTap,

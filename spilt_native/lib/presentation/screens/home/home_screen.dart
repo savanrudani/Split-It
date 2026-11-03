@@ -7,12 +7,12 @@ import '../../../data/models/friend_request_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/unread_service.dart';
+import '../../../core/widgets/app_svg_icon.dart';
 import 'widgets/home_header.dart';
 import 'widgets/summary_bar.dart';
 import 'widgets/friend_card.dart';
 import 'widgets/friend_requests_section.dart';
 import 'widgets/selection_bottom_bar.dart';
-import 'widgets/settings_modal.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -109,21 +109,6 @@ class _HomeScreenState extends State<HomeScreen> {
     await Future.delayed(const Duration(milliseconds: 300));
   }
 
-  void _openSettings() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => SettingsModal(
-        user: widget.user,
-        onEditProfile: widget.onEditProfileClick,
-        onLogout: () {
-          setState(() => _showLogoutConfirm = true);
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -186,10 +171,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     final friendRequests = requestsSnap.data ?? [];
 
                 return AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: const SystemUiOverlayStyle(
+                  value: SystemUiOverlayStyle(
                     statusBarColor: Colors.transparent,
-                    statusBarIconBrightness: Brightness.light,
-                    statusBarBrightness: Brightness.dark,
+                    statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                    statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
                   ),
                   child: Scaffold(
                     backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
@@ -205,11 +190,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                       Column(
                         children: [
-                          // 1. Sticky Top: Header
+                          // 1. Sticky Top: Minimal Header with Active UPI ID
                           HomeHeader(
                             user: widget.user,
-                            onSettingsTap: _openSettings,
-                            onProfileTap: widget.onEditProfileClick,
                           ),
 
                           // 2. Summary Bar
@@ -220,7 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                           // 3. Friends Section Header
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
@@ -241,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
-                                          color: AppColors.gradientStart,
+                                          color: AppColors.brandRed,
                                         ),
                                       ),
                                     ],
@@ -251,12 +234,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                 if (selectionMode)
                                   Row(
                                     children: [
-                                      ElevatedButton(
+                                      ElevatedButton.icon(
                                         onPressed: () {
                                           setState(() {
                                             _deleteConfirmFriends = List.from(_selectedFriends);
                                           });
                                         },
+                                        icon: const AppSvgIcon('delete_on_red', size: 14),
+                                        label: const Text('Delete', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: AppColors.negativeRed,
                                           foregroundColor: Colors.white,
@@ -264,15 +249,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                           minimumSize: Size.zero,
                                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                                         ),
-                                        child: const Text('🗑 Delete', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                                       ),
                                       const SizedBox(width: 8),
                                       InkWell(
                                         onTap: _clearSelection,
                                         borderRadius: BorderRadius.circular(20),
                                         child: Container(
-                                          width: 32,
-                                          height: 32,
+                                          width: 36,
+                                          height: 36,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
                                             color: isDark ? AppColors.mutedDark : const Color(0xFFF0F0F0),
@@ -293,38 +277,37 @@ class _HomeScreenState extends State<HomeScreen> {
                                             if (!_showSearch) _searchQuery = '';
                                           });
                                         },
-                                        borderRadius: BorderRadius.circular(20),
+                                        borderRadius: BorderRadius.circular(22),
                                         child: Container(
-                                          width: 34,
-                                          height: 34,
+                                          width: 44,
+                                          height: 44,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
-                                            color: AppColors.gradientStart.withValues(alpha: 0.1),
+                                            color: isDark ? AppColors.cardDark : AppColors.mutedLight,
+                                            border: Border.all(
+                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                            ),
                                           ),
                                           alignment: Alignment.center,
-                                          child: const Text('🔍', style: TextStyle(fontSize: 14)),
+                                          child: const AppSvgIcon('search', size: 22),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: 10),
                                       InkWell(
                                         onTap: widget.onAddFriendClick,
-                                        borderRadius: BorderRadius.circular(20),
+                                        borderRadius: BorderRadius.circular(22),
                                         child: Container(
-                                          width: 34,
-                                          height: 34,
+                                          width: 44,
+                                          height: 44,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
-                                            gradient: AppColors.twoColorGradient,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: AppColors.gradientStart.withValues(alpha: 0.4),
-                                                blurRadius: 12,
-                                                offset: const Offset(0, 4),
-                                              ),
-                                            ],
+                                            color: isDark ? AppColors.cardDark : AppColors.mutedLight,
+                                            border: Border.all(
+                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                            ),
                                           ),
                                           alignment: Alignment.center,
-                                          child: const Icon(Icons.add, color: Colors.white, size: 20),
+                                          child: const AppSvgIcon('add', size: 22),
                                         ),
                                       ),
                                     ],
@@ -375,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: ListView(
                                 controller: _scrollController,
                                 physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 130),
+                                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 180),
                                 children: [
                                   // Friend Requests Section
                                   if (friendRequests.isNotEmpty)
@@ -439,7 +422,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                       // Floating Selection / Split Bar
                       Positioned(
-                        bottom: 90,
+                        bottom: (MediaQuery.of(context).padding.bottom > 0
+                                ? MediaQuery.of(context).padding.bottom + 6
+                                : 10) +
+                            68 +
+                            14,
                         left: 0,
                         right: 0,
                         child: SelectionBottomBar(
@@ -523,7 +510,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : 'This will remove them from your friends list. Their splits will remain recorded.';
 
     return ConfirmDialog(
-      iconEmoji: '👤',
+      iconWidget: const AppSvgIcon('delete_on_red', size: 40),
       title: title,
       subtitle: subtitle,
       cancelText: 'Cancel',

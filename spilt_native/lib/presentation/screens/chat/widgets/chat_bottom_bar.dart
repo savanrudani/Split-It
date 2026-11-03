@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_svg_icon.dart';
 
 class ChatBottomBar extends StatelessWidget {
   final TextEditingController textController;
@@ -46,15 +48,15 @@ class ChatBottomBar extends StatelessWidget {
         MediaQuery.of(context).padding.bottom + 8,
       ),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+        color: isDark ? AppColors.cardDark : Colors.white,
         border: Border(
           top: BorderSide(
-            color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFEEEEEE),
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
             blurRadius: 10,
             offset: const Offset(0, -2),
           ),
@@ -73,7 +75,7 @@ class ChatBottomBar extends StatelessWidget {
                         isDark: isDark,
                         enabled: !hasPendingPayment && !payDisabled && !isBusy,
                         isPay: true,
-                        icon: const Text('💸', style: TextStyle(fontSize: 16)),
+                        icon: const AppSvgIcon('pay', size: 20),
                         label: hasPendingPayment
                             ? 'Waiting…'
                             : 'Pay ${Formatters.currency(owedAmount)}',
@@ -83,8 +85,8 @@ class ChatBottomBar extends StatelessWidget {
                         isDark: isDark,
                         enabled: friendOwes && !isBusy,
                         isRemind: true,
-                        icon: const Text('🔔', style: TextStyle(fontSize: 15)),
-                        label: 'Remind',
+                        icon: const AppSvgIcon('remind', size: 20),
+                        label: isRemindCooldown ? remindCooldownText : 'Remind',
                         onTap: (friendOwes && !isBusy) ? onRemindTap : null,
                       ),
               ),
@@ -95,14 +97,7 @@ class ChatBottomBar extends StatelessWidget {
                 child: _buildActionButton(
                   isDark: isDark,
                   enabled: !isBusy,
-                  icon: Text(
-                    '₹',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
-                    ),
-                  ),
+                  icon: const AppSvgIcon('request', size: 20),
                   label: 'Request',
                   onTap: !isBusy ? onRequestTap : null,
                 ),
@@ -114,7 +109,7 @@ class ChatBottomBar extends StatelessWidget {
                 child: _buildActionButton(
                   isDark: isDark,
                   enabled: iOwe && !hasPendingPayment && !isBusy,
-                  icon: const Text('💵', style: TextStyle(fontSize: 16)),
+                  icon: const AppSvgIcon('partial_pay', size: 20),
                   label: 'Partial Pay',
                   onTap: (iOwe && !hasPendingPayment && !isBusy) ? onPartialPayTap : null,
                 ),
@@ -130,10 +125,10 @@ class ChatBottomBar extends StatelessWidget {
                 child: Container(
                   height: 44,
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                    color: isDark ? AppColors.mutedDark : const Color(0xFFF4F4F6),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFE8E8E8),
+                      color: isDark ? AppColors.borderDark : const Color(0xFFE2E2E6),
                     ),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -143,12 +138,12 @@ class ChatBottomBar extends StatelessWidget {
                     textCapitalization: TextCapitalization.sentences,
                     style: TextStyle(
                       fontSize: 14,
-                      color: isDark ? const Color(0xFFF0F0FF) : const Color(0xFF1A1A2E),
+                      color: isDark ? AppColors.textDark : AppColors.textLight,
                     ),
                     decoration: InputDecoration(
                       hintText: 'Message…',
                       hintStyle: TextStyle(
-                        color: isDark ? const Color(0xFF8888AA) : const Color(0xFF999999),
+                        color: isDark ? AppColors.textSubDark : const Color(0xFF999999),
                         fontSize: 14,
                       ),
                       border: InputBorder.none,
@@ -174,16 +169,18 @@ class ChatBottomBar extends StatelessWidget {
                       height: 44,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: hasText
-                            ? const LinearGradient(
-                                colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              )
-                            : null,
                         color: hasText
-                            ? null
-                            : (isDark ? const Color(0xFF252540) : const Color(0xFFE0E0E0)),
+                            ? AppColors.brandRed
+                            : (isDark ? AppColors.mutedDark : const Color(0xFFE5E5E8)),
+                        boxShadow: hasText
+                            ? [
+                                BoxShadow(
+                                  color: AppColors.brandRed.withValues(alpha: 0.35),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ]
+                            : null,
                       ),
                       alignment: Alignment.center,
                       child: isBusy
@@ -199,7 +196,7 @@ class ChatBottomBar extends StatelessWidget {
                               Icons.send_rounded,
                               color: hasText
                                   ? Colors.white
-                                  : (isDark ? const Color(0xFF666688) : const Color(0xFF999999)),
+                                  : (isDark ? AppColors.textSubDark : const Color(0xFFAAAAAA)),
                               size: 19,
                             ),
                     ),
@@ -222,10 +219,9 @@ class ChatBottomBar extends StatelessWidget {
     required String label,
     VoidCallback? onTap,
   }) {
-    // Style configurations based on React's cab-icon-btn, cab-icon-pay, cab-icon-remind
     Gradient? gradient;
-    Color bgColor = isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC);
-    Color textColor = isDark ? const Color(0xFF9999BB) : const Color(0xFF555555);
+    Color bgColor = isDark ? AppColors.cardElevatedDark : const Color(0xFFF4F4F6);
+    Color textColor = isDark ? AppColors.textDark : AppColors.textLight;
 
     if (enabled) {
       if (isPay) {
@@ -237,36 +233,31 @@ class ChatBottomBar extends StatelessWidget {
         textColor = Colors.white;
       } else if (isRemind) {
         if (isRemindCooldown) {
-          gradient = null;
-          bgColor = isDark ? const Color(0xFF222238) : const Color(0xFFE2E4EC);
-          textColor = isDark ? const Color(0xFF777799) : const Color(0xFF888899);
+          bgColor = isDark ? const Color(0xFF1E1E22) : const Color(0xFFE8E8EC);
+          textColor = isDark ? AppColors.textSubDark : const Color(0xFF888899);
         } else {
-          gradient = const LinearGradient(
-            colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          );
-          textColor = Colors.white;
+          bgColor = isDark ? const Color(0xFF222228) : const Color(0xFFECECF0);
+          textColor = isDark ? Colors.white : Colors.black;
         }
       }
     } else {
-      bgColor = isDark ? const Color(0xFF1E1E30) : const Color(0xFFEBEBEB);
-      textColor = isDark ? const Color(0xFF666688) : const Color(0xFFAAAAAA);
+      bgColor = isDark ? const Color(0xFF1A1A1E) : const Color(0xFFEBEBEB);
+      textColor = isDark ? AppColors.textSubDark : const Color(0xFFAAAAAA);
     }
 
     return InkWell(
       onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        height: 38,
+        height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           gradient: gradient,
           color: gradient == null ? bgColor : null,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: enabled
-                ? (isDark ? const Color(0xFF323255) : const Color(0xFFE2E4EC))
+                ? (isDark ? AppColors.borderDark : const Color(0xFFE0E0E6))
                 : Colors.transparent,
           ),
         ),
@@ -275,12 +266,12 @@ class ChatBottomBar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             icon,
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: textColor,
                 ),

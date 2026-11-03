@@ -6,6 +6,52 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261103-07`
+* **Date**: 2026-11-03
+* **Commit**: Pending
+* **User Requirement**:
+  1. Complete app-wide UI and theme overhaul to high-contrast pure black and white styling, with signature red (`#FF2040`) accents and preserved financial indicators (green/orange/yellow).
+  2. Implement custom Canva SVG icons across all tabs and screens (Home, Splits, Expenses, Profile, Chat actions, Selection bar).
+  3. Replace 3-tab layout with 4-tab bottom navigation shell: Home, My Splits, Expenses, and Profile (with dark mode switch, UPI ID copy, and logout).
+  4. Fix Light Mode status bar icons (black icons on light surfaces) and Chat app bar styling.
+  5. Refine Home screen spacing: compact gap between UPI badge, summary card, and friends list; enlarge top header buttons (Search & Add).
+  6. Fix `CREATE SPLIT` button bottom cutoff above floating pill navbar.
+  7. Enlarge bottom navbar icons (42px) and remove redundant active red dot.
+  8. Enlarge Chat action buttons (Remind, Request, Partial Pay) to 44px with 20px icons and 13px bold text.
+  9. Invert request icon in dark mode (white pouch) and light mode (dark pouch), and deploy `delete_on_red` vector icon for red dialogs and action sheets.
+* **Root Causes & Design**:
+  1. Legacy UI mixed purple and blue shades across navigation and cards; shifting to clean monochromatic black/white with signature red accents establishes strong brand identity while preserving green/orange transactional clarity.
+  2. Emojis and generic Material icons across chat cards and modals lacked design coherence; dedicated dual-theme SVG assets provide sharp, consistent branding.
+  3. `SelectionBottomBar` was positioned too low and clipped by the floating navbar background shield; adding 14px vertical clearance and compacting Home section paddings solved both spacing and visibility.
+* **Implementation Details**:
+  1. Added full suite of dual-mode SVGs (`home`, `splits`, `expense`, `profile`, `pay`, `request`, `remind`, `partial_pay`, `add`, `search`, `delete`, `delete_on_red`, `edit`, `logo`, `upi`) under `assets/icons/`.
+  2. Created `AppSvgIcon` widget supporting dual theme switching, custom sizing, and `forceDark` inversion for dark action sheets or colored buttons.
+  3. Restructured `MainShell` to 4 tabs (`HomeScreen`, `SplitsTabScreen`, `ExpenseTabScreen`, `ProfileTabScreen`) with 68px floating pill navbar, 42px icons, and dynamic bottom masking.
+  4. Built `ProfileTabScreen` featuring user avatar, contact info, authentic UPI ID badge with tap-to-copy, Dark Mode toggle with theme persistence, and Sign Out.
+  5. Compacted Home screen vertical paddings in `home_header.dart` (4px), `summary_bar.dart` (4px/6px), and `home_screen.dart` (4px). Enlarged Search and Add action buttons to 44x44px.
+  6. Positioned `SelectionBottomBar` with 14px margin above floating navbar and expanded friend list bottom padding to 180px.
+  7. Fixed Chat top bar with `PreferredSize` and `SystemUiOverlayStyle` to show dark status icons over light backgrounds while maintaining black header strip.
+  8. Replaced emojis in chat payment bubbles with `pay` SVG, request cards with `request` and `remind` SVGs, and dialog buttons with `delete_on_red` SVGs.
+* **Behavior Before**:
+  - Legacy purple/blue styling; generic emojis in chat and dialogs.
+  - Profile settings modal inside header; only 3 bottom tabs.
+  - Floating navbar overlapped selection bottom bar; status bar icons blended into light chat app bar.
+* **Behavior After**:
+  - Elegant monochromatic black & white interface with signature red accents.
+  - Dedicated 4th Profile tab with full settings, instant UPI copy, and theme toggle.
+  - Custom dual-mode SVG icons throughout the app.
+  - Crisp status bar readability in both light and dark modes.
+  - Zero button cutoff and smooth scrolling on all screens.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 28.9s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Built successfully (27.2MB).
+  * Installed via ADB on physical OnePlus device (`a12e2aa9`) and verified in live execution across light and dark modes.
+* **Remaining Limitations**: None.
+
+---
+
+## Task Audit Log
+
 ### Task ID: `TASK-20261103-06`
 * **Date**: 2026-11-03
 * **Commit**: `9e8afb1` (`feat(splash): refine exponential docking, preload home data, and fix auth navigation`)

@@ -1,14 +1,17 @@
 import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/chat_id.dart';
 import '../../data/models/friend_model.dart';
 import '../../data/models/user_model.dart';
+import '../../core/widgets/app_svg_icon.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/splits_tab/splits_tab_screen.dart';
 import '../screens/expense_tab/expense_tab_screen.dart';
+import '../screens/profile_tab/profile_tab_screen.dart';
 import '../screens/chat/chat_screen.dart';
 import '../screens/add_friend/add_friend_screen.dart';
 import '../screens/edit_profile/edit_profile_screen.dart';
@@ -163,23 +166,29 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       builder: (context, friendsSnap) {
         final friends = friendsSnap.data ?? [];
 
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop) return;
-            if (_showSplitModal) {
-              setState(() => _showSplitModal = false);
-            } else if (_activeChatFriend != null) {
-              setState(() => _activeChatFriend = null);
-            } else if (_showAddFriend) {
-              setState(() => _showAddFriend = false);
-            } else if (_showEditProfile) {
-              setState(() => _showEditProfile = false);
-            } else if (_activeTab != 0) {
-              setState(() => _activeTab = 0);
-            }
-          },
-          child: Scaffold(
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          ),
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              if (_showSplitModal) {
+                setState(() => _showSplitModal = false);
+              } else if (_activeChatFriend != null) {
+                setState(() => _activeChatFriend = null);
+              } else if (_showAddFriend) {
+                setState(() => _showAddFriend = false);
+              } else if (_showEditProfile) {
+                setState(() => _showEditProfile = false);
+              } else if (_activeTab != 0) {
+                setState(() => _activeTab = 0);
+              }
+            },
+            child: Scaffold(
             backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
             body: Stack(
               children: [
@@ -205,6 +214,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       user: widget.user,
                       friends: friends,
                       isActive: _activeTab == 2 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
+                    ),
+                    ProfileTabScreen(
+                      user: widget.user,
+                      isActive: _activeTab == 3 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
+                      onEditProfile: () => setState(() => _showEditProfile = true),
+                      onLogout: widget.onLogout,
                     ),
                   ],
                 ),
@@ -253,13 +268,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     ),
                   ),
 
-                // 6. Glassmorphic Bottom Navigation Bar (hidden in Chat, AddFriend, EditProfile, SplitModal)
+                // 6. Floating Pill Bottom Navigation Bar (hidden in Chat, AddFriend, EditProfile, SplitModal)
                 if (_activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal)
                   Positioned(
-                    bottom: 0,
                     left: 0,
                     right: 0,
-                    child: _buildGlassBottomNav(isDark),
+                    bottom: 0,
+                    child: Container(
+                      color: isDark ? AppColors.bgDark : AppColors.bgLight,
+                      padding: EdgeInsets.only(
+                        left: 16,
+                        right: 16,
+                        top: 0,
+                        bottom: MediaQuery.of(context).padding.bottom > 0
+                            ? MediaQuery.of(context).padding.bottom + 6
+                            : 10,
+                      ),
+                      child: _buildPillBottomNav(isDark),
+                    ),
                   ),
 
                 // 7. Global "Did you pay?" confirm dialog
@@ -334,19 +360,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                     child: ElevatedButton(
                                       onPressed: _confirmLoading ? null : () => _handleConfirmAnswer(true),
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF667EEA),
+                                        backgroundColor: isDark ? Colors.white : Colors.black,
                                         padding: const EdgeInsets.symmetric(vertical: 12),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
                                       child: _confirmLoading
-                                          ? const SizedBox(
+                                          ? SizedBox(
                                               width: 16,
                                               height: 16,
-                                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: isDark ? Colors.black : Colors.white,
+                                              ),
                                             )
-                                          : const Text(
+                                          : Text(
                                               'Yes, I Paid',
-                                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                              style: TextStyle(
+                                                color: isDark ? Colors.black : Colors.white,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13,
+                                              ),
                                             ),
                                     ),
                                   ),
@@ -361,60 +394,55 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               ],
             ),
           ),
-        );
-      },
+        ),
+      );
+    },
     );
   }
 
-  Widget _buildGlassBottomNav(bool isDark) {
-    return ClipRect(
+  Widget _buildPillBottomNav(bool isDark) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(36),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
+          height: 68,
           decoration: BoxDecoration(
             color: isDark
-                ? const Color(0xFF1A1A2E).withValues(alpha: 0.95)
-                : Colors.white.withValues(alpha: 0.92),
-            border: Border(
-              top: BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.06)
-                    : Colors.white.withValues(alpha: 0.6),
-                width: 1,
-              ),
+                ? const Color(0xFF141416).withValues(alpha: 0.96)
+                : Colors.white.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(36),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.08),
+              width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.4)
-                    : AppColors.gradientStart.withValues(alpha: 0.12),
-                blurRadius: 32,
-                offset: const Offset(0, -8),
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                blurRadius: 28,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 60,
-              child: Row(
-                children: [
-                  _buildNavBtn(index: 0, icon: '🏠', label: 'Home', isDark: isDark),
-                  _buildNavBtn(index: 1, icon: '🧾', label: 'Splits', isDark: isDark),
-                  _buildNavBtn(index: 2, icon: '💳', label: 'Expense', isDark: isDark),
-                ],
-              ),
-            ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildPillNavBtn(index: 0, iconName: 'home', isDark: isDark),
+              _buildPillNavBtn(index: 1, iconName: 'splits', isDark: isDark),
+              _buildPillNavBtn(index: 2, iconName: 'expense', isDark: isDark),
+              _buildPillNavBtn(index: 3, iconName: 'profile', isDark: isDark),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildNavBtn({
+  Widget _buildPillNavBtn({
     required int index,
-    required String icon,
-    required String label,
+    required String iconName,
     required bool isDark,
   }) {
     final isActive = _activeTab == index;
@@ -422,49 +450,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return Expanded(
       child: InkWell(
         onTap: () => setState(() => _activeTab = index),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Top active pill indicator
-            if (isActive)
-              Positioned(
-                top: 0,
-                child: Container(
-                  width: 36,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    gradient: isDark
-                        ? const LinearGradient(colors: [Color(0xFFA78BFA), Color(0xFFC084FC)])
-                        : AppColors.twoColorGradient,
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(4)),
-                  ),
-                ),
-              ),
-
-            // Icon + Label
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  icon,
-                  style: TextStyle(
-                    fontSize: isActive ? 22 : 20,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isActive
-                        ? (isDark ? const Color(0xFFA78BFA) : AppColors.gradientStart)
-                        : (isDark ? const Color(0xFF5555AA) : const Color(0xFFB0B0C8)),
-                  ),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(30),
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: isActive
+                  ? (isDark ? const Color(0xFF26262B) : const Color(0xFFECECEF))
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(22),
             ),
-          ],
+            child: Opacity(
+              opacity: isActive ? 1.0 : 0.45,
+              child: AppSvgIcon(
+                iconName,
+                size: 42,
+              ),
+            ),
+          ),
         ),
       ),
     );

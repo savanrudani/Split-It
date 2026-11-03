@@ -28,9 +28,9 @@ class FriendCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Color cardBg = isDark ? AppColors.cardDark : Colors.white;
+    Color cardBg = isDark ? AppColors.cardDark : AppColors.cardLight;
     if (isSelected) {
-      cardBg = isDark ? const Color(0xFF282845) : const Color(0xFFEEF0FF);
+      cardBg = isDark ? const Color(0xFF1E1E22) : const Color(0xFFF2F2F5);
     }
 
     final isPositive = balance > 0.009;
@@ -56,12 +56,12 @@ class FriendCard extends StatelessWidget {
         color: cardBg,
         borderRadius: BorderRadius.circular(18),
         border: isSelected
-            ? Border.all(color: AppColors.gradientStart, width: 2)
-            : null,
+            ? Border.all(color: AppColors.brandRed, width: 1.8)
+            : Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-            blurRadius: 12,
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.04),
+            blurRadius: 10,
             offset: const Offset(0, 2),
           ),
         ],
@@ -83,10 +83,10 @@ class FriendCard extends StatelessWidget {
                     height: 22,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: isSelected ? AppColors.twoColorGradient : null,
+                      color: isSelected ? AppColors.brandRed : Colors.transparent,
                       border: Border.all(
-                        color: isSelected ? AppColors.gradientStart : const Color(0xFFCCCCCC),
-                        width: 2,
+                        color: isSelected ? AppColors.brandRed : const Color(0xFF888888),
+                        width: 1.8,
                       ),
                     ),
                     alignment: Alignment.center,
@@ -118,11 +118,11 @@ class FriendCard extends StatelessWidget {
                         top: 0,
                         right: 0,
                         child: Container(
-                          width: 13,
-                          height: 13,
+                          width: 12,
+                          height: 12,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.negativeRed,
+                            color: AppColors.brandRed,
                             border: Border.all(
                               color: isDark ? AppColors.cardDark : Colors.white,
                               width: 2,
@@ -154,7 +154,7 @@ class FriendCard extends StatelessWidget {
                         friend.phone,
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? AppColors.textSubDark : const Color(0xFFAAAAAA),
+                          color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -178,9 +178,9 @@ class FriendCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFFBBBBBB),
+                        color: isDark ? AppColors.textSubDark : const Color(0xFF999999),
                       ),
                     ),
                   ],

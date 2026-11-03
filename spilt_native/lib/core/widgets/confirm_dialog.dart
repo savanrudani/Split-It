@@ -3,6 +3,7 @@ import '../theme/app_colors.dart';
 
 class ConfirmDialog extends StatelessWidget {
   final String iconEmoji;
+  final Widget? iconWidget;
   final String title;
   final String subtitle;
   final String cancelText;
@@ -14,7 +15,8 @@ class ConfirmDialog extends StatelessWidget {
 
   const ConfirmDialog({
     super.key,
-    required this.iconEmoji,
+    this.iconEmoji = '⚠️',
+    this.iconWidget,
     required this.title,
     required this.subtitle,
     this.cancelText = 'Cancel',
@@ -52,10 +54,13 @@ class ConfirmDialog extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                iconEmoji,
-                style: const TextStyle(fontSize: 40),
-              ),
+              if (iconWidget != null)
+                iconWidget!
+              else
+                Text(
+                  iconEmoji,
+                  style: const TextStyle(fontSize: 40),
+                ),
               const SizedBox(height: 12),
               Text(
                 title,

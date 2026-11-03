@@ -208,7 +208,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     color: isDark ? AppColors.cardDark : Colors.white,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: _upiIds[i].active ? AppColors.gradientStart : (isDark ? AppColors.borderDark : const Color(0xFFEEEEEE)),
+                      color: _upiIds[i].active ? AppColors.brandRed : (isDark ? AppColors.borderDark : const Color(0xFFEEEEEE)),
                       width: _upiIds[i].active ? 2 : 1,
                     ),
                   ),
@@ -218,7 +218,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         value: i,
                         groupValue: _upiIds.indexWhere((u) => u.active),
                         onChanged: (_) => _setActiveUpi(i),
-                        activeColor: AppColors.gradientStart,
+                        activeColor: AppColors.brandRed,
                       ),
                       Expanded(
                         child: Text(
@@ -233,10 +233,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: AppColors.gradientStart.withValues(alpha: 0.1),
+                            color: AppColors.brandRed.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Text('Primary', style: TextStyle(fontSize: 11, color: AppColors.gradientStart, fontWeight: FontWeight.bold)),
+                          child: const Text('Primary', style: TextStyle(fontSize: 11, color: AppColors.brandRed, fontWeight: FontWeight.bold)),
                         ),
                       if (_upiIds.length > 1)
                         IconButton(
@@ -268,11 +268,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ElevatedButton(
                     onPressed: _addUpiId,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.gradientStart,
+                      backgroundColor: isDark ? Colors.white : Colors.black,
+                      foregroundColor: isDark ? Colors.black : Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     ),
-                    child: const Text('+ Add', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    child: const Text('+ Add', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
@@ -287,11 +288,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Container(
                 height: 50,
                 decoration: BoxDecoration(
-                  gradient: AppColors.twoColorGradient,
+                  color: isDark ? Colors.white : Colors.black,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.gradientStart.withValues(alpha: 0.3),
+                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
                       blurRadius: 16,
                       offset: const Offset(0, 4),
                     ),
@@ -305,8 +306,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
                   child: _saving
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Text('Save Changes', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                      ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: isDark ? Colors.black : Colors.white))
+                      : Text('Save Changes', style: TextStyle(color: isDark ? Colors.black : Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),
             ],

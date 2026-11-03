@@ -156,7 +156,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
                       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.gradientStart, width: 2)),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 2)),
                     ),
                     onSubmitted: (_) => _handleSearch(),
                   ),
@@ -165,13 +165,14 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                 ElevatedButton(
                   onPressed: _searching ? null : _handleSearch,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.gradientStart,
+                    backgroundColor: isDark ? Colors.white : Colors.black,
+                    foregroundColor: isDark ? Colors.black : Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   ),
                   child: _searching
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Text('Search', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: isDark ? Colors.black : Colors.white))
+                      : const Text('Search', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -299,10 +300,10 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF3FF),
+                color: isDark ? const Color(0xFF2E1A1A) : const Color(0xFFFFECEE),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text('Requested', style: TextStyle(color: AppColors.gradientStart, fontSize: 12, fontWeight: FontWeight.bold)),
+              child: const Text('Requested', style: TextStyle(color: AppColors.brandRed, fontSize: 12, fontWeight: FontWeight.bold)),
             )
           else if (status == 'loading')
             const SizedBox(
@@ -314,12 +315,13 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
             ElevatedButton(
               onPressed: () => _sendRequest(targetUser),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.gradientStart,
+                backgroundColor: isDark ? Colors.white : Colors.black,
+                foregroundColor: isDark ? Colors.black : Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 minimumSize: Size.zero,
               ),
-              child: const Text('+ Add', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+              child: const Text('+ Add', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
             ),
         ],
       ),

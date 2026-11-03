@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/avatar_utils.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/friend_model.dart';
@@ -104,13 +105,13 @@ class _SplitCardState extends State<SplitCard> {
           decoration: BoxDecoration(
             color: widget.settled
                 ? (isDark ? const Color(0xFF0A2A1A) : const Color(0xFFF0FAF4))
-                : (isDark ? const Color(0xFF1A1A2E) : Colors.white),
+                : (isDark ? AppColors.cardDark : AppColors.cardLight),
             borderRadius: BorderRadius.circular(16),
             border: Border(
               left: BorderSide(
                 color: widget.settled
-                    ? const Color(0xFF27AE60)
-                    : (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA)),
+                    ? AppColors.positiveGreen
+                    : AppColors.brandRed,
                 width: 4,
               ),
             ),
@@ -141,21 +142,16 @@ class _SplitCardState extends State<SplitCard> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: isDark ? const Color(0xFFF0F0FF) : const Color(0xFF1A1A2E),
+                            color: isDark ? AppColors.textDark : AppColors.textLight,
                           ),
                         ),
                         if (msg.splitName != null && msg.splitName!.isNotEmpty)
-                          ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [Color(0xFF667EEA), Color(0xFFA78BFA)],
-                            ).createShader(bounds),
-                            child: Text(
-                              msg.splitName!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
+                          Text(
+                            msg.splitName!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? Colors.white : AppColors.textLight,
                             ),
                           ),
                       ],
@@ -266,7 +262,7 @@ class _SplitCardState extends State<SplitCard> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF252540) : const Color(0xFFEEF0FF),
+                  color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -277,7 +273,7 @@ class _SplitCardState extends State<SplitCard> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                        color: isDark ? Colors.white : AppColors.textLight,
                       ),
                     ),
                     Text(
@@ -285,7 +281,7 @@ class _SplitCardState extends State<SplitCard> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                        color: isDark ? Colors.white : AppColors.textLight,
                       ),
                     ),
                   ],
@@ -299,7 +295,7 @@ class _SplitCardState extends State<SplitCard> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1A1A35) : const Color(0xFFF0F4FF),
+                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardElevatedLight,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -307,7 +303,7 @@ class _SplitCardState extends State<SplitCard> {
                     style: TextStyle(
                       fontSize: 12,
                       fontStyle: FontStyle.italic,
-                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
                     ),
                   ),
                 ),

@@ -1,6 +1,5 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
 
 class ProcessingOverlay extends StatelessWidget {
   final bool visible;
@@ -48,7 +47,7 @@ class ProcessingOverlay extends StatelessWidget {
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      isDark ? const Color(0xFFA78BFA) : AppColors.gradientStart,
+                      isDark ? Colors.white : Colors.black,
                     ),
                   ),
                 ),

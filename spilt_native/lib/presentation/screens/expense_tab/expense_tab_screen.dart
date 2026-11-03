@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/month_year_nav.dart';
 import '../../../data/models/expense_model.dart';
@@ -173,7 +174,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       // Two-Way Toggle: My Expense | Transactions
                       Container(
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF252540) : const Color(0xFFE8EAFF),
+                          color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                           borderRadius: BorderRadius.circular(14),
                         ),
                         padding: const EdgeInsets.all(4),
@@ -214,26 +215,15 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                     width: 240,
                     height: 48,
                     decoration: BoxDecoration(
-                      gradient: _selectedExpense != null
-                          ? const LinearGradient(
-                              colors: [Color(0xFFE53935), Color(0xFFD32F2F), Color(0xFFC62828)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            )
-                          : const LinearGradient(
-                              colors: [Color(0xFF667EEA), Color(0xFF764BA2), Color(0xFFD83180)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
+                      color: _selectedExpense != null
+                          ? AppColors.negativeRed
+                          : (isDark ? Colors.white : Colors.black),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: (_selectedExpense != null
-                                  ? const Color(0xFFE53935)
-                                  : const Color(0xFF667EEA))
-                              .withValues(alpha: 0.45),
-                          blurRadius: 20,
-                          offset: const Offset(0, 6),
+                          color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
@@ -255,17 +245,18 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
-                                _selectedExpense != null ? '🗑️' : '➕',
-                                style: const TextStyle(fontSize: 16),
-                              ),
+                              _selectedExpense != null
+                                  ? const AppSvgIcon('delete_on_red', size: 18)
+                                  : AppSvgIcon('add', size: 18, forceDark: !isDark),
                               const SizedBox(width: 8),
                               Text(
                                 _selectedExpense != null ? 'Delete Expense' : 'Add Expense',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
+                                style: TextStyle(
+                                  color: _selectedExpense != null
+                                      ? Colors.white
+                                      : (isDark ? Colors.black : Colors.white),
                                   fontWeight: FontWeight.w700,
+                                  fontSize: 14,
                                 ),
                               ),
                             ],
@@ -283,7 +274,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
             // Delete Expense Confirmation Modal in Stack (Centered, NOT bottomSheet!)
             if (_deleteTarget != null)
               ConfirmDialog(
-                iconEmoji: '🗑️',
+                iconWidget: const AppSvgIcon('delete_on_red', size: 40),
                 title: 'Remove Expense?',
                 subtitle: _deleteTarget!.isCustom
                     ? 'This will delete "${_deleteTarget!.splitName}" permanently.'
@@ -312,10 +303,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
           ],
         ),
       ),
-      ),
-      ),
-    );
-  }
+    ),
+  ),
+);
+}
 
   Widget _buildToggleBtn(String label, String tabKey, bool isDark) {
     final isActive = _activeTab == tabKey;
@@ -346,8 +337,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
               fontSize: 13,
               fontWeight: FontWeight.w700,
               color: isActive
-                  ? (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA))
-                  : (isDark ? const Color(0xFF7777AA) : const Color(0xFF888888)),
+                  ? (isDark ? Colors.white : Colors.black)
+                  : (isDark ? const Color(0xFF777777) : const Color(0xFF888888)),
             ),
           ),
         ),
@@ -379,15 +370,15 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                    color: isDark ? AppColors.cardDark : AppColors.cardLight,
                     borderRadius: BorderRadius.circular(18),
                     border: const Border(
-                      left: BorderSide(color: Color(0xFF667EEA), width: 4),
+                      left: BorderSide(color: AppColors.brandRed, width: 4),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF667EEA).withValues(alpha: isDark ? 0.2 : 0.1),
-                        blurRadius: 12,
+                        color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
+                        blurRadius: 10,
                         offset: const Offset(0, 2),
                       ),
                     ],
@@ -420,7 +411,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                               '${kMonthsShort[_selMonth]} $_selYear',
                               style: const TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF667EEA),
+                                color: AppColors.brandRed,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -431,7 +422,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       Container(
                         width: 1,
                         height: 40,
-                        color: isDark ? const Color(0xFF2A2A40) : const Color(0xFFE0E4FF),
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
                       ),
                       // Year Total
                       Expanded(
@@ -459,7 +450,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                               '$_selYear',
                               style: const TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF667EEA),
+                                color: AppColors.brandRed,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -541,9 +532,9 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  e.isCustom ? '📝' : '🧾',
-                                  style: const TextStyle(fontSize: 20),
+                                AppSvgIcon(
+                                  e.isCustom ? 'edit' : 'expense',
+                                  size: 20,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -573,10 +564,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                                 ),
                                 Text(
                                   '₹${e.myShare.toStringAsFixed(2)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFF667EEA),
+                                    color: isDark ? Colors.white : Colors.black,
                                   ),
                                 ),
                                 const SizedBox(width: 6),
@@ -639,7 +630,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
             fontSize: 12,
             fontWeight: FontWeight.w700,
             color: isHighlight
-                ? const Color(0xFF667EEA)
+                ? AppColors.brandRed
                 : (isDark ? Colors.white : const Color(0xFF222222)),
           ),
         ),
@@ -715,9 +706,9 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      isSent ? '📤' : '📥',
-                      style: const TextStyle(fontSize: 18),
+                    child: AppSvgIcon(
+                      isSent ? 'pay' : 'request',
+                      size: 18,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -932,13 +923,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                           child: ElevatedButton(
                             onPressed: _savingExpense ? null : _handleSaveExpense,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.gradientStart,
+                              backgroundColor: isDark ? Colors.white : Colors.black,
+                              foregroundColor: isDark ? Colors.black : Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                             child: Text(
                               _savingExpense ? 'Saving…' : 'Save',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                         ),

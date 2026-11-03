@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../../data/models/message_model.dart';
 
 class PaymentRequestCard extends StatelessWidget {
@@ -52,7 +53,7 @@ class PaymentRequestCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Text('💵', style: TextStyle(fontSize: 24)),
+                  const AppSvgIcon('remind', size: 22),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(

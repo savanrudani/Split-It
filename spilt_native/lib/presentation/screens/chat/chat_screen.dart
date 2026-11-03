@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/chat_id.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/upi_apps.dart';
+import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/message_model.dart';
@@ -430,10 +432,16 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (context, ledgerSnap) {
         final balance = ledgerSnap.data?[widget.friend.uid] ?? widget.initialBalance ?? 0.0;
 
-        return Scaffold(
-          backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
-          appBar: _buildAppBar(context, balance),
-          body: Stack(
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
+            statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          ),
+          child: Scaffold(
+            backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
+            appBar: _buildAppBar(context, balance, isDark),
+            body: Stack(
             children: [
               Column(
                 children: [
@@ -483,8 +491,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                                   decoration: BoxDecoration(
                                     color: isDark
-                                        ? const Color(0xFF252540)
-                                        : const Color(0xFF667EEA).withValues(alpha: 0.12),
+                                        ? AppColors.mutedDark
+                                        : AppColors.mutedLight,
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
@@ -492,7 +500,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
                                       letterSpacing: 0.3,
                                     ),
                                   ),
@@ -645,7 +653,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // Delete confirmation dialog
               if (_showDeleteConfirm && _deleteTarget != null)
                 ConfirmDialog(
-                  iconEmoji: '🗑️',
+                  iconWidget: const AppSvgIcon('delete_on_red', size: 40),
                   title: _deleteScope == 'all' ? 'Delete for everyone?' : 'Delete for me?',
                   subtitle: 'This action cannot be undone.',
                   cancelText: 'Cancel',
@@ -682,8 +690,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
             ],
           ),
-        );
-      },
+        ),
+      );
+    },
     );
   }
 
@@ -720,94 +729,110 @@ class _ChatScreenState extends State<ChatScreen> {
     return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context, double balance) {
+  PreferredSizeWidget _buildAppBar(BuildContext context, double balance, bool isDark) {
     final friendOwes = balance > 0.009;
 
-    return AppBar(
-      flexibleSpace: Container(
-        decoration: const BoxDecoration(
-          gradient: AppColors.primaryGradient,
-        ),
-      ),
-      iconTheme: const IconThemeData(color: Colors.white),
-      elevation: 2,
-      shadowColor: const Color(0xFF667EEA).withValues(alpha: 0.3),
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.white),
-        onPressed: widget.onBack,
-      ),
-      titleSpacing: 0,
-      title: Row(
-        children: [
-          UserAvatar(
-            name: widget.friend.name,
-            photo: widget.friend.photo,
-            size: 38,
-            showBorder: false,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(56),
+      child: Container(
+        color: isDark ? const Color(0xFF0F0F12) : Colors.white,
+        child: SafeArea(
+          bottom: false,
+          child: Container(
+            height: 56,
+            color: const Color(0xFF141416),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
               children: [
-                Text(
-                  widget.friend.name,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  onPressed: widget.onBack,
                 ),
-                Text(
-                  widget.friend.phone.isNotEmpty
-                      ? widget.friend.phone
-                      : (widget.friend.upi.isNotEmpty ? widget.friend.upi : ''),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFFE0E0FF),
+                UserAvatar(
+                  name: widget.friend.name,
+                  photo: widget.friend.photo,
+                  size: 38,
+                  showBorder: false,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.friend.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        widget.friend.phone.isNotEmpty
+                            ? widget.friend.phone
+                            : (widget.friend.upi.isNotEmpty ? widget.friend.upi : ''),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        if (friendOwes)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    _cashAmountController.clear();
-                    setState(() => _showCashModal = true);
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
-                    ),
-                    child: const Text(
-                      '💵 Cash',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                if (friendOwes)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Center(
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () {
+                            _cashAmountController.clear();
+                            setState(() => _showCashModal = true);
+                          },
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                            ),
+                            child: RichText(
+                              text: const TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'S',
+                                    style: TextStyle(
+                                      color: AppColors.brandRed,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: 'ettle',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -887,11 +912,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(child: Text('💵', style: TextStyle(fontSize: 36))),
+                    const Center(child: Text('🤝', style: TextStyle(fontSize: 36))),
                     const SizedBox(height: 10),
                     Center(
                       child: Text(
-                        'Cash Settlement',
+                        'Settlement',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -902,7 +927,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     const SizedBox(height: 6),
                     Center(
                       child: Text(
-                        'How much did ${widget.friend.name} pay you in cash?',
+                        'How much did ${widget.friend.name} settle with you?',
                         textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: 13, color: Color(0xFF888888)),
                       ),
@@ -911,7 +936,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     Center(
                       child: Text(
                         'Pending: ₹${owedAmount.toStringAsFixed(2)}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF667EEA)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -922,7 +951,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       decoration: InputDecoration(
                         hintText: 'Max ₹${owedAmount.toStringAsFixed(2)}',
                         filled: true,
-                        fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                        fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none,
@@ -962,17 +991,18 @@ class _ChatScreenState extends State<ChatScreen> {
                                 'confirmedByUid': widget.user.uid,
                                 'confirmedByName': widget.user.name,
                                 'amount': amt,
-                                'text': 'Cash settled: ₹${amt.toStringAsFixed(2)}',
+                                'text': 'Settled: ₹${amt.toStringAsFixed(2)}',
                                 'createdAt': DateTime.now(),
                               });
                               _scrollToBottom(true);
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.gradientStart,
+                              backgroundColor: isDark ? Colors.white : Colors.black,
+                              foregroundColor: isDark ? Colors.black : Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            child: const Text('Settle', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            child: const Text('Settle', style: TextStyle(fontWeight: FontWeight.bold)),
                           ),
                         ),
                       ],
@@ -1001,7 +1031,7 @@ class _ChatScreenState extends State<ChatScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Text('🙈', style: TextStyle(fontSize: 20)),
+              leading: const AppSvgIcon('delete', size: 20),
               title: const Text('Delete for me'),
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -1014,7 +1044,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             if (msg.senderUid == widget.user.uid)
               ListTile(
-                leading: const Text('🗑️', style: TextStyle(fontSize: 20)),
+                leading: const AppSvgIcon('delete_on_red', size: 20),
                 title: const Text('Delete for everyone', style: TextStyle(color: AppColors.negativeRed)),
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -1046,7 +1076,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             if (isCreator) ...[
               ListTile(
-                leading: const Text('🗑️', style: TextStyle(fontSize: 20)),
+                leading: const AppSvgIcon('delete_on_red', size: 20),
                 title: const Text('Delete Split', style: TextStyle(color: AppColors.negativeRed)),
                 onTap: () async {
                   Navigator.of(ctx).pop();
@@ -1083,7 +1113,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ] else ...[
               ListTile(
-                leading: const Text('🙋', style: TextStyle(fontSize: 20)),
+                leading: const AppSvgIcon('edit', size: 20),
                 title: const Text('Request to delete split'),
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -1095,7 +1125,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ],
             ListTile(
-              leading: const Text('🙈', style: TextStyle(fontSize: 20)),
+              leading: const AppSvgIcon('delete', size: 20),
               title: const Text('Delete for me'),
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -1127,7 +1157,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             if (isCreator)
               ListTile(
-                leading: const Text('🗑️', style: TextStyle(fontSize: 20)),
+                leading: const AppSvgIcon('delete_on_red', size: 20),
                 title: const Text('Cancel Request', style: TextStyle(color: AppColors.negativeRed)),
                 onTap: () async {
                   Navigator.of(ctx).pop();
@@ -1138,7 +1168,7 @@ class _ChatScreenState extends State<ChatScreen> {
               )
             else
               ListTile(
-                leading: const Text('🙋', style: TextStyle(fontSize: 20)),
+                leading: const AppSvgIcon('edit', size: 20),
                 title: const Text('Request to delete request'),
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -1149,7 +1179,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             ListTile(
-              leading: const Text('🙈', style: TextStyle(fontSize: 20)),
+              leading: const AppSvgIcon('delete', size: 20),
               title: const Text('Delete for me'),
               onTap: () {
                 Navigator.of(ctx).pop();

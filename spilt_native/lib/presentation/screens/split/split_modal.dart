@@ -474,7 +474,7 @@ class _SplitModalState extends State<SplitModal> {
               hintText: 'Search friends…',
               prefixIcon: const Icon(Icons.search, size: 20),
               filled: true,
-              fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+              fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
               contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
             ),
@@ -494,10 +494,10 @@ class _SplitModalState extends State<SplitModal> {
                 return Container(
                   padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1A1A35) : const Color(0xFFEEF0FF),
+                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF2A2A55) : const Color(0xFFDDE2FF),
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
                       width: 1.5,
                     ),
                   ),
@@ -511,7 +511,7 @@ class _SplitModalState extends State<SplitModal> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                          color: isDark ? Colors.white : AppColors.textLight,
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -520,7 +520,7 @@ class _SplitModalState extends State<SplitModal> {
                         child: Icon(
                           Icons.close,
                           size: 14,
-                          color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                          color: isDark ? Colors.white70 : AppColors.textSubLight,
                         ),
                       ),
                     ],
@@ -555,12 +555,12 @@ class _SplitModalState extends State<SplitModal> {
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
                           color: isSel
-                              ? (isDark ? const Color(0xFF1A1A35) : const Color(0xFFEEF0FF))
+                              ? (isDark ? AppColors.cardElevatedDark : AppColors.cardLight)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isSel
-                                ? const Color(0xFF667EEA)
+                                ? AppColors.brandRed
                                 : Colors.transparent,
                             width: 1.5,
                           ),
@@ -584,7 +584,7 @@ class _SplitModalState extends State<SplitModal> {
                                       height: 16,
                                       decoration: const BoxDecoration(
                                         shape: BoxShape.circle,
-                                        gradient: AppColors.twoColorGradient,
+                                        color: AppColors.brandRed,
                                       ),
                                       alignment: Alignment.center,
                                       child: const Text(
@@ -611,9 +611,9 @@ class _SplitModalState extends State<SplitModal> {
                               height: 22,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                gradient: isSel ? AppColors.twoColorGradient : null,
+                                color: isSel ? AppColors.brandRed : Colors.transparent,
                                 border: Border.all(
-                                  color: isSel ? AppColors.gradientStart : const Color(0xFFCCCCCC),
+                                  color: isSel ? AppColors.brandRed : const Color(0xFFCCCCCC),
                                   width: 2,
                                 ),
                               ),
@@ -654,10 +654,15 @@ class _SplitModalState extends State<SplitModal> {
                           _initParticipantControllers();
                           setState(() => _step = 'form');
                         },
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.gradientStart),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark ? Colors.white : AppColors.textLight,
+                    foregroundColor: isDark ? Colors.black : Colors.white,
+                    disabledBackgroundColor: isDark ? Colors.white24 : Colors.black12,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                   child: Text(
                     'Next (${_selectedFriends.length}) →',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -688,10 +693,10 @@ class _SplitModalState extends State<SplitModal> {
                   return Container(
                     padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1A1A35) : const Color(0xFFEEF0FF),
+                      color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: isDark ? const Color(0xFF2A2A55) : const Color(0xFFDDE2FF),
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
                         width: 1.5,
                       ),
                     ),
@@ -705,7 +710,7 @@ class _SplitModalState extends State<SplitModal> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                            color: isDark ? Colors.white : AppColors.textLight,
                           ),
                         ),
                       ],
@@ -716,10 +721,10 @@ class _SplitModalState extends State<SplitModal> {
                 Container(
                   padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1A1A35) : const Color(0xFFF7F8FC),
+                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: AppColors.accentPurple,
+                      color: AppColors.brandRed,
                       width: 1.5,
                     ),
                   ),
@@ -733,7 +738,7 @@ class _SplitModalState extends State<SplitModal> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFFA78BFA) : AppColors.accentPurple,
+                          color: isDark ? Colors.white : AppColors.brandRed,
                         ),
                       ),
                     ],
@@ -752,7 +757,7 @@ class _SplitModalState extends State<SplitModal> {
             decoration: InputDecoration(
               hintText: 'e.g. Dinner, Groceries, Petrol',
               filled: true,
-              fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+              fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
             ),
           ),
@@ -766,7 +771,7 @@ class _SplitModalState extends State<SplitModal> {
             decoration: InputDecoration(
               hintText: 'Add an optional note…',
               filled: true,
-              fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+              fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
             ),
           ),
@@ -775,7 +780,7 @@ class _SplitModalState extends State<SplitModal> {
           // By Items vs Total Only Segmented Control
           Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF252540) : const Color(0xFFE8ECFF),
+              color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
               borderRadius: BorderRadius.circular(14),
             ),
             padding: const EdgeInsets.all(4),
@@ -787,16 +792,15 @@ class _SplitModalState extends State<SplitModal> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(
-                        gradient: !_useItems
-                            ? const LinearGradient(colors: [Color(0xFF667EEA), Color(0xFF764BA2)])
-                            : null,
-                        color: !_useItems ? null : Colors.transparent,
+                        color: !_useItems
+                            ? (isDark ? Colors.white : AppColors.textLight)
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(11),
                         boxShadow: !_useItems
                             ? [
                                 BoxShadow(
-                                  color: const Color(0xFF667EEA).withValues(alpha: 0.35),
-                                  blurRadius: 8,
+                                  color: Colors.black.withValues(alpha: 0.15),
+                                  blurRadius: 6,
                                   offset: const Offset(0, 2),
                                 ),
                               ]
@@ -809,8 +813,8 @@ class _SplitModalState extends State<SplitModal> {
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: !_useItems
-                              ? Colors.white
-                              : (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA)),
+                              ? (isDark ? Colors.black : Colors.white)
+                              : (isDark ? Colors.white70 : AppColors.textSubLight),
                         ),
                       ),
                     ),
@@ -823,16 +827,15 @@ class _SplitModalState extends State<SplitModal> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(
-                        gradient: _useItems
-                            ? const LinearGradient(colors: [Color(0xFF667EEA), Color(0xFF764BA2)])
-                            : null,
-                        color: _useItems ? null : Colors.transparent,
+                        color: _useItems
+                            ? (isDark ? Colors.white : AppColors.textLight)
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(11),
                         boxShadow: _useItems
                             ? [
                                 BoxShadow(
-                                  color: const Color(0xFF667EEA).withValues(alpha: 0.35),
-                                  blurRadius: 8,
+                                  color: Colors.black.withValues(alpha: 0.15),
+                                  blurRadius: 6,
                                   offset: const Offset(0, 2),
                                 ),
                               ]
@@ -845,8 +848,8 @@ class _SplitModalState extends State<SplitModal> {
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: _useItems
-                              ? Colors.white
-                              : (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA)),
+                              ? (isDark ? Colors.black : Colors.white)
+                              : (isDark ? Colors.white70 : AppColors.textSubLight),
                         ),
                       ),
                     ),
@@ -874,7 +877,7 @@ class _SplitModalState extends State<SplitModal> {
                         decoration: InputDecoration(
                           hintText: 'Item name',
                           filled: true,
-                          fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                          fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                         ),
@@ -890,7 +893,7 @@ class _SplitModalState extends State<SplitModal> {
                           prefixText: '₹ ',
                           hintText: '0.00',
                           filled: true,
-                          fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                          fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                         ),
@@ -920,16 +923,16 @@ class _SplitModalState extends State<SplitModal> {
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: const Color(0xFFA78BFA),
+                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
                     width: 1.5,
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
+                child: Text(
                   '+ Add Item',
                   style: TextStyle(
-                    color: Color(0xFF667EEA),
+                    color: isDark ? Colors.white : AppColors.textLight,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),
@@ -946,7 +949,7 @@ class _SplitModalState extends State<SplitModal> {
                 prefixText: '₹ ',
                 hintText: 'Enter total',
                 filled: true,
-                fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               ),
               onChanged: (_) => setState(() {}),
@@ -958,20 +961,20 @@ class _SplitModalState extends State<SplitModal> {
               margin: const EdgeInsets.symmetric(vertical: 10),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF667EEA), Color(0xFF764BA2)]),
+                color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
                 borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF667EEA).withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                border: Border.all(
+                  color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                ),
               ),
               alignment: Alignment.center,
               child: Text(
                 'Total: ₹${_total.toStringAsFixed(2)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : Colors.black,
+                  fontSize: 14,
+                ),
               ),
             ),
 
@@ -982,7 +985,7 @@ class _SplitModalState extends State<SplitModal> {
           const SizedBox(height: 8),
           Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF252540) : const Color(0xFFE8ECFF),
+              color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
               borderRadius: BorderRadius.circular(14),
             ),
             padding: const EdgeInsets.all(4),
@@ -1003,7 +1006,7 @@ class _SplitModalState extends State<SplitModal> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF252540) : const Color(0xFFF0FAF4),
+                color: isDark ? const Color(0xFF142E1F) : const Color(0xFFF0FAF4),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -1053,7 +1056,7 @@ class _SplitModalState extends State<SplitModal> {
                 child: Container(
                   height: 48,
                   decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
+                    color: isDark ? Colors.white : AppColors.textLight,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: ElevatedButton(
@@ -1063,7 +1066,14 @@ class _SplitModalState extends State<SplitModal> {
                       shadowColor: Colors.transparent,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
-                    child: const Text('Preview →', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'Preview →',
+                      style: TextStyle(
+                        color: isDark ? Colors.black : Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1083,16 +1093,15 @@ class _SplitModalState extends State<SplitModal> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            gradient: isSel
-                ? const LinearGradient(colors: [Color(0xFF667EEA), Color(0xFF764BA2)])
-                : null,
-            color: isSel ? null : Colors.transparent,
+            color: isSel
+                ? (isDark ? Colors.white : AppColors.textLight)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
             boxShadow: isSel
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF667EEA).withValues(alpha: 0.35),
-                      blurRadius: 8,
+                      color: Colors.black.withValues(alpha: 0.15),
+                      blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
                   ]
@@ -1105,8 +1114,8 @@ class _SplitModalState extends State<SplitModal> {
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: isSel
-                  ? Colors.white
-                  : (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA)),
+                  ? (isDark ? Colors.black : Colors.white)
+                  : (isDark ? Colors.white70 : AppColors.textSubLight),
             ),
           ),
         ),
@@ -1178,7 +1187,7 @@ class _SplitModalState extends State<SplitModal> {
                               : '0.00'),
                       hintStyle: const TextStyle(fontSize: 11, color: Color(0xFF888888)),
                       filled: true,
-                      fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                      fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                     ),
@@ -1192,7 +1201,7 @@ class _SplitModalState extends State<SplitModal> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                      color: isDark ? Colors.white70 : AppColors.textLight,
                     ),
                   ),
                 ],
@@ -1209,8 +1218,8 @@ class _SplitModalState extends State<SplitModal> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: totalExtra > _total
-                    ? const Color(0xFFFEE2E2)
-                    : (isDark ? const Color(0xFF1E1E35) : const Color(0xFFD4F7E7)),
+                    ? (isDark ? const Color(0xFF3B1518) : const Color(0xFFFEE2E2))
+                    : (isDark ? const Color(0xFF142E1F) : const Color(0xFFD4F7E7)),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -1220,7 +1229,7 @@ class _SplitModalState extends State<SplitModal> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: totalExtra > _total ? const Color(0xFFE53935) : const Color(0xFF27AE60),
+                  color: totalExtra > _total ? AppColors.negativeRed : AppColors.positiveGreen,
                 ),
               ),
             ),
@@ -1229,8 +1238,8 @@ class _SplitModalState extends State<SplitModal> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: (_total - lockedTotal).abs() < 0.01
-                    ? const Color(0xFFD4F7E7)
-                    : (isDark ? const Color(0xFF1E1E35) : const Color(0xFFEEF0FF)),
+                    ? (isDark ? const Color(0xFF142E1F) : const Color(0xFFD4F7E7))
+                    : (isDark ? AppColors.mutedDark : AppColors.mutedLight),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -1241,8 +1250,8 @@ class _SplitModalState extends State<SplitModal> {
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: (_total - lockedTotal).abs() < 0.01
-                      ? const Color(0xFF27AE60)
-                      : (isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA)),
+                      ? AppColors.positiveGreen
+                      : (isDark ? Colors.white : AppColors.textLight),
                 ),
               ),
             ),
@@ -1264,9 +1273,9 @@ class _SplitModalState extends State<SplitModal> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+              color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFEEEEEE)),
+              border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1284,7 +1293,7 @@ class _SplitModalState extends State<SplitModal> {
                   const SizedBox(height: 6),
                   Text('📌 ${_noteController.text.trim()}', style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : const Color(0xFF666666))),
                 ],
-                Divider(height: 24, color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFE8ECFF)),
+                Divider(height: 24, color: isDark ? AppColors.borderDark : AppColors.borderLight),
 
                 // Per-person shares with avatars
                 for (final f in _selectedFriends)
@@ -1340,7 +1349,11 @@ class _SplitModalState extends State<SplitModal> {
                       ),
                       Text(
                         Formatters.currency(_splitDetails['me'] ?? 0.0),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.gradientStart),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : AppColors.textLight,
+                        ),
                       ),
                     ],
                   ),
@@ -1354,7 +1367,7 @@ class _SplitModalState extends State<SplitModal> {
           Container(
             height: 50,
             decoration: BoxDecoration(
-              gradient: AppColors.primaryGradient,
+              color: isDark ? Colors.white : AppColors.textLight,
               borderRadius: BorderRadius.circular(16),
             ),
             child: ElevatedButton(
@@ -1365,14 +1378,21 @@ class _SplitModalState extends State<SplitModal> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
               child: _loading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        color: isDark ? Colors.black : Colors.white,
+                        strokeWidth: 2,
+                      ),
                     )
                   : Text(
                       widget.isEdit ? 'Save Changes' : 'Confirm Split ✓',
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: isDark ? Colors.black : Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
             ),
           ),

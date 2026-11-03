@@ -202,10 +202,10 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF252540) : const Color(0xFFF8F9FA),
+              color: isDark ? AppColors.cardDark : AppColors.cardLight,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFE0E0E0),
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
               ),
             ),
             child: Row(
@@ -262,7 +262,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
             onPressed: () => setState(() => _showManualPay = true),
             style: OutlinedButton.styleFrom(
               side: BorderSide(
-                color: isDark ? const Color(0xFF3A3A60) : const Color(0xFFD0D4E4),
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
                 width: 1.5,
               ),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -272,7 +272,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                color: isDark ? Colors.white : AppColors.textLight,
               ),
             ),
           ),
@@ -353,7 +353,8 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _copied ? AppColors.positiveGreen : const Color(0xFF667EEA),
+                  backgroundColor: _copied ? AppColors.positiveGreen : (isDark ? Colors.white : Colors.black),
+                  foregroundColor: _copied ? Colors.white : (isDark ? Colors.black : Colors.white),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   minimumSize: Size.zero,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -382,13 +383,14 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
               child: ElevatedButton(
                 onPressed: _handleManualConfirm,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF667EEA),
+                  backgroundColor: isDark ? Colors.white : Colors.black,
+                  foregroundColor: isDark ? Colors.black : Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: const Text(
                   'OK',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ),

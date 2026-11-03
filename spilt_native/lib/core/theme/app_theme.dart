@@ -11,9 +11,11 @@ class AppTheme {
     brightness: Brightness.light,
     scaffoldBackgroundColor: AppColors.bgLight,
     colorScheme: const ColorScheme.light(
-      primary: AppColors.gradientStart,
-      secondary: AppColors.gradientMiddle,
+      primary: Color(0xFF000000),
+      secondary: AppColors.brandRed,
       surface: AppColors.cardLight,
+      onPrimary: Colors.white,
+      onSurface: AppColors.textLight,
     ),
     cardColor: AppColors.cardLight,
     dividerColor: AppColors.borderLight,
@@ -22,7 +24,7 @@ class AppTheme {
       backgroundColor: Colors.transparent,
       systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
+        statusBarIconBrightness: Brightness.dark,
       ),
     ),
   );
@@ -32,9 +34,11 @@ class AppTheme {
     brightness: Brightness.dark,
     scaffoldBackgroundColor: AppColors.bgDark,
     colorScheme: const ColorScheme.dark(
-      primary: AppColors.gradientStart,
-      secondary: AppColors.gradientMiddle,
+      primary: Color(0xFFFFFFFF),
+      secondary: AppColors.brandRed,
       surface: AppColors.cardDark,
+      onPrimary: Colors.black,
+      onSurface: AppColors.textDark,
     ),
     cardColor: AppColors.cardDark,
     dividerColor: AppColors.borderDark,

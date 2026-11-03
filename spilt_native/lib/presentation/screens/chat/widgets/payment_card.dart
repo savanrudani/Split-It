@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../../data/models/message_model.dart';
 
 class PaymentCard extends StatelessWidget {
@@ -78,7 +79,9 @@ class PaymentCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(isCash ? '💵' : '✅', style: const TextStyle(fontSize: 18)),
+              isCash
+                  ? const Text('💵', style: TextStyle(fontSize: 18))
+                  : const AppSvgIcon('pay', size: 18),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(

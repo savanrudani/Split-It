@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/month_year_nav.dart';
 import '../../../data/models/friend_model.dart';
@@ -161,10 +162,10 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                          color: isDark ? AppColors.cardDark : AppColors.cardLight,
                           borderRadius: BorderRadius.circular(18),
                           border: const Border(
-                            left: BorderSide(color: Color(0xFF667EEA), width: 4),
+                            left: BorderSide(color: AppColors.brandRed, width: 4),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -204,10 +205,10 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                   ),
                                   Text(
                                     '₹${split.total.toStringAsFixed(2)}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF667EEA),
+                                      color: isDark ? Colors.white : AppColors.textLight,
                                     ),
                                   ),
                                 ],
@@ -217,10 +218,10 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                               // Creator info
                               Text(
                                 'by ${split.createdByName}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFFA78BFA),
+                                  color: isDark ? Colors.white70 : AppColors.textSubLight,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -286,17 +287,20 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                       width: 24,
                                       height: 24,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFE8ECFF),
+                                        color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                                         shape: BoxShape.circle,
-                                        border: Border.all(color: Colors.white, width: 2),
+                                        border: Border.all(
+                                          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                          width: 2,
+                                        ),
                                       ),
                                       alignment: Alignment.center,
                                       child: Text(
                                         '+${split.participants.length - 5}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 9,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF667EEA),
+                                          color: isDark ? Colors.white : AppColors.textLight,
                                         ),
                                       ),
                                     ),
@@ -324,18 +328,21 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                           child: Container(
                                             padding: const EdgeInsets.symmetric(vertical: 9),
                                             decoration: BoxDecoration(
-                                              color: isDark ? const Color(0xFF1A1A35) : const Color(0xFFEEF0FF),
+                                              color: isDark ? const Color(0xFF1E1E22) : const Color(0xFFF2F2F5),
                                               borderRadius: BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                              ),
                                             ),
                                             child: Row(
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               children: [
-                                                const Text('✏️', style: TextStyle(fontSize: 13)),
+                                                const AppSvgIcon('edit', size: 14),
                                                 const SizedBox(width: 6),
                                                 Text(
                                                   'Edit',
                                                   style: TextStyle(
-                                                    color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                                                    color: isDark ? Colors.white : Colors.black,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 13,
                                                   ),
@@ -358,18 +365,18 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                           child: Container(
                                             padding: const EdgeInsets.symmetric(vertical: 9),
                                             decoration: BoxDecoration(
-                                              color: isDark ? const Color(0xFF2E1A1A) : const Color(0xFFFEE2E2),
+                                              color: isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2),
                                               borderRadius: BorderRadius.circular(10),
                                             ),
                                             child: Row(
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               children: [
-                                                const Text('🗑️', style: TextStyle(fontSize: 13)),
+                                                const AppSvgIcon('delete_on_red', size: 14),
                                                 const SizedBox(width: 6),
-                                                Text(
+                                                const Text(
                                                   'Delete',
                                                   style: TextStyle(
-                                                    color: isDark ? const Color(0xFFF5576C) : const Color(0xFFE53935),
+                                                    color: AppColors.negativeRed,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 13,
                                                   ),
@@ -411,7 +418,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
               // Delete Split Confirmation Dialog (Centered in Stack, NEVER full-screen bottomSheet)
               if (_deleteTarget != null)
                 ConfirmDialog(
-                  iconEmoji: '🗑️',
+                  iconWidget: const AppSvgIcon('delete_on_red', size: 40),
                   title: 'Delete "${_deleteTarget!.splitName}"?',
                   subtitle: 'This will reverse the ledger amounts for all participants.',
                   cancelText: 'Cancel',

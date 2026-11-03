@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../../data/models/message_model.dart';
 
 class MoneyRequestCard extends StatefulWidget {
@@ -40,11 +42,11 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
           width: 250,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+            color: isDark ? AppColors.cardDark : AppColors.cardLight,
             borderRadius: BorderRadius.circular(16),
-            border: Border(
+            border: const Border(
               left: BorderSide(
-                color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                color: AppColors.brandRed,
                 width: 4,
               ),
             ),
@@ -63,19 +65,12 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
               // Top badge row
               Row(
                 children: [
-                  Text(
-                    '₹',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
-                    ),
-                  ),
+                  const AppSvgIcon('request', size: 18),
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF252540) : const Color(0xFFEEF0FF),
+                      color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -84,7 +79,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.5,
-                        color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                        color: isDark ? Colors.white : AppColors.textLight,
                       ),
                     ),
                   ),
@@ -99,7 +94,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                   fontSize: 26,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
-                  color: isDark ? const Color(0xFFF0F0FF) : const Color(0xFF1A1A2E),
+                  color: isDark ? AppColors.textDark : AppColors.textLight,
                 ),
               ),
 
@@ -109,7 +104,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF252540) : const Color(0xFFF5F6FF),
+                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardElevatedLight,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -117,7 +112,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                     style: TextStyle(
                       fontSize: 12,
                       fontStyle: FontStyle.italic,
-                      color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
+                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
                     ),
                   ),
                 ),
