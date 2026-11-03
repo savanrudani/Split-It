@@ -8,12 +8,18 @@ import 'data/models/user_model.dart';
 import 'data/services/auth_service.dart';
 import 'data/services/fcm_service.dart';
 import 'presentation/screens/login/login_screen.dart';
+import 'presentation/screens/splash/splash_screen.dart';
 import 'presentation/navigation/main_shell.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+Future<void> _initializeApp() async {
   await Firebase.initializeApp();
   await ThemeController.instance.init();
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  await FCMService.instance.init();
+}
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
 
   // Edge-to-edge layout so gradients flow behind camera cutout notch smoothly
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -25,14 +31,16 @@ void main() async {
     systemNavigationBarDividerColor: Colors.transparent,
   ));
 
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  await FCMService.instance.init();
+  // Launch initialization concurrently with frame 0 rendering
+  final initFuture = _initializeApp();
 
-  runApp(const SplitItApp());
+  runApp(SplitItApp(initFuture: initFuture));
 }
 
 class SplitItApp extends StatelessWidget {
-  const SplitItApp({super.key});
+  final Future<void> initFuture;
+
+  const SplitItApp({super.key, required this.initFuture});
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +53,7 @@ class SplitItApp extends StatelessWidget {
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: ThemeController.instance.isDark ? ThemeMode.dark : ThemeMode.light,
-          home: const AuthGate(),
+          home: SplashScreen(initFuture: initFuture),
         );
       },
     );
@@ -59,15 +67,16 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: AuthService.instance.authStateChanges,
+      initialData: FirebaseAuth.instance.currentUser,
       builder: (context, authSnapshot) {
-        if (authSnapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-
         final firebaseUser = authSnapshot.data;
         if (firebaseUser == null) {
+          if (authSnapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              backgroundColor: Color(0xFF000000),
+              body: SizedBox(),
+            );
+          }
           return LoginScreen(
             onLoginSuccess: () {},
           );
@@ -77,14 +86,14 @@ class AuthGate extends StatelessWidget {
         return StreamBuilder<UserModel?>(
           stream: AuthService.instance.userStream(firebaseUser.uid),
           builder: (context, userSnapshot) {
-            if (userSnapshot.connectionState == ConnectionState.waiting) {
-              return const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
-              );
-            }
-
             final user = userSnapshot.data;
             if (user == null || user.phone.isEmpty || user.upi.isEmpty) {
+              if (userSnapshot.connectionState == ConnectionState.waiting) {
+                return const Scaffold(
+                  backgroundColor: Color(0xFF000000),
+                  body: SizedBox(),
+                );
+              }
               return LoginScreen(
                 onLoginSuccess: () {},
               );

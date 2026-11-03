@@ -53,6 +53,10 @@ class MainActivity : FlutterActivity() {
                     "getInstalledUPIApps" -> {
                         getInstalledUPIApps(result)
                     }
+                    "playClickSound" -> {
+                        playMechanicalClick()
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -111,6 +115,42 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             result.error("SHARE_ERROR", e.message, null)
+        }
+    }
+
+    private fun playMechanicalClick() {
+        try {
+            val sampleRate = 44100
+            val durationMs = 18
+            val numSamples = (sampleRate * durationMs / 1000)
+            val buffer = ShortArray(numSamples)
+
+            for (i in 0 until numSamples) {
+                val t = i.toDouble() / sampleRate
+                val decay = Math.exp(-t * 380.0)
+                val wave1 = Math.sin(2.0 * Math.PI * 2600.0 * t)
+                val wave2 = Math.sin(2.0 * Math.PI * 1300.0 * t)
+                val sample = (decay * (0.75 * wave1 + 0.25 * wave2) * Short.MAX_VALUE * 0.9).toInt()
+                buffer[i] = sample.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+
+            val audioTrack = android.media.AudioTrack(
+                android.media.AudioManager.STREAM_MUSIC,
+                sampleRate,
+                android.media.AudioFormat.CHANNEL_OUT_MONO,
+                android.media.AudioFormat.ENCODING_PCM_16BIT,
+                numSamples * 2,
+                android.media.AudioTrack.MODE_STATIC
+            )
+            audioTrack.write(buffer, 0, numSamples)
+            audioTrack.play()
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                audioTrack.release()
+            }, 120)
+        } catch (_: Exception) {
+            try {
+                window.decorView.playSoundEffect(android.view.SoundEffectConstants.CLICK)
+            } catch (_: Exception) {}
         }
     }
 }

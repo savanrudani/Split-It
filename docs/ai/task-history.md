@@ -6,6 +6,45 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261103-04`
+* **Date**: 2026-11-03
+* **Commit**: Pending (`feat(splash): add redesigned app icon and 1s logo assembly launch animation`)
+* **User Requirement**:
+  1. Set the newly redesigned app logo SVG (`main logo.svg`) as the official Android app icon.
+  2. Implement an ultra-fast launch animation from time 0 (cold launch / icon tap):
+     - All 3 split pieces fly in rapidly from outside the screen and decelerate exponentially (`Curves.easeOutExpo`) into their exact positions.
+     - Once assembled, the red part undergoes a snappy mouse-click / button-press effect (compresses down and springs back) with mechanical click sound and haptic feedback.
+     - Entire launch animation takes strictly ~1.0 second, followed by seamless transition into the app.
+     - Exact geometry, shapes, colors, and relative positions of all 3 SVG panels must be strictly preserved.
+* **Root Causes & Architectural Design**:
+  1. Native Android `LaunchTheme` previously defaulted to `Theme.Light.NoTitleBar` with a white window background, causing an unsightly white flash before Flutter frame 0.
+  2. `main()` was sequentially awaiting `Firebase.initializeApp()`, `ThemeController.instance.init()`, and `FCMService.instance.init()` prior to `runApp()`, delaying the initial frame.
+  3. `AuthGate` displayed a `CircularProgressIndicator` while checking auth state, breaking startup continuity.
+  4. Android Gradle build memory was choked by restrictive Metaspace limits (`-XX:MaxMetaspaceSize=256m`), causing Gradle to hang in an OutOfMemory loop during release builds.
+* **Implementation Details**:
+  1. Extracted exact vector bezier cubic curves from `main logo.svg` into custom-drawn `Path` objects in `splash_screen.dart` with zero third-party dependencies.
+  2. Generated crisp high-resolution Android launcher icons across all mipmap densities (`mdpi`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`), modern adaptive icon XML (`mipmap-anydpi-v26/ic_launcher.xml`), and updated `assets/icon.png`.
+  3. Updated Android `LaunchTheme`, `drawable/launch_background.xml`, and `drawable-v21/launch_background.xml` to pure black (`#000000`) with transparent splash icon for seamless zero-time startup.
+  4. Optimized `main()` to launch `_initializeApp()` concurrently with Flutter's first frame, mounting `SplashScreen` instantaneously on frame 0.
+  5. Implemented high-performance 1-second staged animation:
+     - `0ms – 520ms`: 3 panels fly in from off-screen and decelerate into position using `Curves.easeOutExpo`.
+     - `550ms – 800ms`: Red panel compresses down (scale 0.88, +4px displacement) and springs back (`Curves.easeOutBack`) with synthesized mechanical click audio via Android `AudioTrack`, system click sound, tactile haptic feedback, and expanding radial click wave.
+     - `850ms – 1000ms`: Smooth zoom/fade transition directly into `AuthGate` / `MainShell`.
+  6. Optimized Gradle memory (`-Xmx2048m -XX:MaxMetaspaceSize=768m`, parallel workers) and disabled slow release lint checks.
+* **Behavior Before**:
+  - Legacy app icon displayed on launcher.
+  - Cold startup showed white flash, initialization delay, and a circular loader before opening the app.
+* **Behavior After**:
+  - Crisp redesigned vector logo icon on home screen.
+  - Zero-lag instant dark launch from time 0, ultra-smooth 1.0s logo assembly animation with physical button click feedback, and seamless transition into the app.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Built successfully (26.5MB in 109s).
+  * Installed and verified on physical Android 16 device (`a12e2aa9`) with user confirmation.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261103-03`
 * **Date**: 2026-11-03
 * **Commit**: `f7a24e2` (`fix(expense): memoize streams, prevent scroll jumps, and convert floating button on selection`)

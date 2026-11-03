@@ -1,0 +1,399 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../main.dart';
+
+/// Cold-launch splash screen with exact vector reconstruction of the SpiltPay card logo.
+/// Animates in exactly 1.0 second:
+/// - 0ms - 520ms: Three panels fly in rapidly from outside with exponential deceleration.
+/// - 550ms - 800ms: Red panel receives a crisp mouse-click / button-press effect with audio & haptic feedback.
+/// - 850ms - 1000ms: Smooth zoom/fade transition directly into the authenticated app UI.
+class SplashScreen extends StatefulWidget {
+  final Future<void>? initFuture;
+
+  const SplashScreen({
+    super.key,
+    this.initFuture,
+  });
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _soundPlayed = false;
+  Widget? _destinationScreen;
+  bool _readyToNavigate = false;
+
+  static const MethodChannel _platformChannel = MethodChannel('com.spiltapp/share');
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    );
+
+    // Listen for click phase at ~550ms
+    _controller.addListener(_handleAnimationTick);
+    _controller.addStatusListener(_handleAnimationStatus);
+
+    // Asynchronously resolve destination screen while animation plays
+    _resolveDestination();
+
+    // Start animating immediately on frame 0
+    _controller.forward();
+  }
+
+  void _handleAnimationTick() {
+    // Trigger click sound & haptics at 550ms mark
+    if (_controller.value >= 0.55 && !_soundPlayed) {
+      _soundPlayed = true;
+      _triggerClickAudioAndHaptics();
+    }
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _readyToNavigate = true;
+      _navigateToDestination();
+    }
+  }
+
+  Future<void> _resolveDestination() async {
+    try {
+      if (widget.initFuture != null) {
+        await widget.initFuture;
+      }
+    } catch (_) {}
+
+    _destinationScreen = const AuthGate();
+
+    if (_readyToNavigate && mounted) {
+      _navigateToDestination();
+    }
+  }
+
+  void _navigateToDestination() {
+    if (_destinationScreen == null) {
+      // If initialization is still finalizing on slow devices, wait briefly
+      Future.delayed(const Duration(milliseconds: 50), () {
+        if (mounted) _navigateToDestination();
+      });
+      return;
+    }
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => _destinationScreen!,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+            child: child,
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 250),
+      ),
+    );
+  }
+
+  void _triggerClickAudioAndHaptics() {
+    // 1. Synthesized native mechanical click through Android AudioTrack
+    _platformChannel.invokeMethod('playClickSound').catchError((_) {});
+
+    // 2. Standard system click sound
+    SystemSound.play(SystemSoundType.click).catchError((_) {});
+
+    // 3. Tactile haptic feedback
+    HapticFeedback.mediumImpact().catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_handleAnimationTick);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenSize = MediaQuery.of(context).size;
+    // Scale logo card to comfortably fill ~65% of screen width (max 280dp)
+    final logoSize = math.min(screenSize.width * 0.65, 280.0);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      body: Center(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value;
+
+            // Phase 1: Fly-In (0.0 to 0.52) with Curves.easeOutExpo
+            final flyInCurved = Curves.easeOutExpo.transform(
+              (t / 0.52).clamp(0.0, 1.0),
+            );
+
+            // Phase 2: Mouse Click on Red Part (0.55 to 0.80)
+            double redScale = 1.0;
+            double redPressOffset = 0.0;
+            double clickFlashProgress = 0.0;
+
+            if (t >= 0.55 && t <= 0.80) {
+              final clickProgress = (t - 0.55) / 0.25;
+              if (clickProgress < 0.30) {
+                // Press down (0ms - 75ms)
+                final downFrac = clickProgress / 0.30;
+                redScale = 1.0 - (0.12 * Curves.easeOutQuad.transform(downFrac));
+                redPressOffset = 4.0 * downFrac;
+                clickFlashProgress = downFrac;
+              } else {
+                // Spring release / pop back (75ms - 250ms)
+                final upFrac = (clickProgress - 0.30) / 0.70;
+                // Pop back with subtle overshoot
+                final spring = Curves.easeOutBack.transform(upFrac);
+                redScale = 0.88 + (0.12 * spring);
+                redPressOffset = 4.0 * (1.0 - upFrac);
+                clickFlashProgress = 1.0 - upFrac;
+              }
+            }
+
+            // Phase 3: Transition out (0.85 to 1.00)
+            double overallOpacity = 1.0;
+            double overallScale = 1.0;
+            if (t >= 0.85) {
+              final exitFrac = ((t - 0.85) / 0.15).clamp(0.0, 1.0);
+              overallOpacity = 1.0 - Curves.easeIn.transform(exitFrac);
+              overallScale = 1.0 + (0.08 * Curves.easeOut.transform(exitFrac));
+            }
+
+            return Opacity(
+              opacity: overallOpacity,
+              child: Transform.scale(
+                scale: overallScale,
+                child: SizedBox(
+                  width: logoSize,
+                  height: logoSize,
+                  child: CustomPaint(
+                    painter: _LogoPainter(
+                      flyProgress: flyInCurved,
+                      redScale: redScale,
+                      redPressOffset: redPressOffset,
+                      clickFlashProgress: clickFlashProgress,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// CustomPainter rendering the exact SVG panels with independent transformation control.
+class _LogoPainter extends CustomPainter {
+  final double flyProgress;
+  final double redScale;
+  final double redPressOffset;
+  final double clickFlashProgress;
+
+  _LogoPainter({
+    required this.flyProgress,
+    required this.redScale,
+    required this.redPressOffset,
+    required this.clickFlashProgress,
+  });
+
+  // Cached paths
+  static final Path _leftPanelPath = _buildLeftPanelPath();
+  static final Path _topRightPanelPath = _buildTopRightPanelPath();
+  static final Path _bottomRightPanelPath = _buildBottomRightPanelPath();
+
+  // Panel centroids in 1024 coordinate space
+  static const Offset _leftCenter = Offset(314.8, 574.5);
+  static const Offset _topRightCenter = Offset(578.7, 396.2);
+  static const Offset _bottomRightCenter = Offset(688.0, 611.8);
+
+  // Paints
+  static final Paint _whitePaint = Paint()
+    ..color = const Color(0xFFFFFFFF)
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
+  static final Paint _redPaint = Paint()
+    ..color = const Color(0xFFE5243B)
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
+  static final Paint _clickRipplePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 6.0
+    ..isAntiAlias = true;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 1024.0;
+
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // Calculate fly-in offsets (from outside screen to 0, 0)
+    final invFly = 1.0 - flyProgress;
+
+    // Fade-in opacity during early fly-in
+    final flyOpacity = (flyProgress * 3.5).clamp(0.0, 1.0);
+
+    // 1. Draw Left Panel (White)
+    final leftDx = -1200.0 * invFly;
+    final leftDy = -350.0 * invFly;
+    final leftRot = -0.20 * invFly;
+
+    canvas.save();
+    canvas.translate(_leftCenter.dx + leftDx, _leftCenter.dy + leftDy);
+    canvas.rotate(leftRot);
+    canvas.translate(-_leftCenter.dx, -_leftCenter.dy);
+    if (flyOpacity < 1.0) {
+      _whitePaint.color = Color.fromRGBO(255, 255, 255, flyOpacity);
+    } else {
+      _whitePaint.color = const Color(0xFFFFFFFF);
+    }
+    canvas.drawPath(_leftPanelPath, _whitePaint);
+    canvas.restore();
+
+    // 2. Draw Top-Right Panel (White)
+    final trDx = 1100.0 * invFly;
+    final trDy = -900.0 * invFly;
+    final trRot = 0.18 * invFly;
+
+    canvas.save();
+    canvas.translate(_topRightCenter.dx + trDx, _topRightCenter.dy + trDy);
+    canvas.rotate(trRot);
+    canvas.translate(-_topRightCenter.dx, -_topRightCenter.dy);
+    canvas.drawPath(_topRightPanelPath, _whitePaint);
+    canvas.restore();
+
+    // 3. Draw Bottom-Right Panel (Red #E5243B) with mouse-click reaction
+    final brDx = 1150.0 * invFly;
+    final brDy = 950.0 * invFly;
+    final brRot = 0.22 * invFly;
+
+    canvas.save();
+    canvas.translate(
+      _bottomRightCenter.dx + brDx,
+      _bottomRightCenter.dy + brDy + redPressOffset,
+    );
+    canvas.rotate(brRot);
+    if (redScale != 1.0) {
+      canvas.scale(redScale, redScale);
+    }
+    canvas.translate(-_bottomRightCenter.dx, -_bottomRightCenter.dy);
+
+    if (flyOpacity < 1.0) {
+      _redPaint.color = Color.fromRGBO(229, 36, 59, flyOpacity);
+    } else {
+      _redPaint.color = const Color(0xFFE5243B);
+    }
+    canvas.drawPath(_bottomRightPanelPath, _redPaint);
+
+    // Optional click flash ripple radiating from the red button on click
+    if (clickFlashProgress > 0.01) {
+      _clickRipplePaint.color = Color.fromRGBO(
+        229, 36, 59, (0.5 * clickFlashProgress).clamp(0.0, 1.0),
+      );
+      final rippleRadius = 140.0 + (90.0 * (1.0 - clickFlashProgress));
+      canvas.drawCircle(_bottomRightCenter, rippleRadius, _clickRipplePaint);
+    }
+
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LogoPainter oldDelegate) {
+    return oldDelegate.flyProgress != flyProgress ||
+        oldDelegate.redScale != redScale ||
+        oldDelegate.redPressOffset != redPressOffset ||
+        oldDelegate.clickFlashProgress != clickFlashProgress;
+  }
+
+  // Exact SVG path definitions extracted directly from main logo.svg
+  static Path _buildLeftPanelPath() {
+    final path = Path();
+    path.moveTo(423.660065, 495.740112);
+    path.cubicTo(410.312775, 470.770203, 396.954254, 445.806335, 383.621307, 420.828796);
+    path.cubicTo(369.73877, 394.821655, 355.759186, 368.864838, 342.123962, 342.728516);
+    path.cubicTo(339.654663, 337.995361, 336.613251, 336.631348, 331.748535, 337.518066);
+    path.cubicTo(327.007721, 338.382202, 322.222992, 339.013458, 317.449127, 339.687225);
+    path.cubicTo(287.484985, 343.916168, 257.507996, 348.055969, 227.557816, 352.381531);
+    path.cubicTo(215.409302, 354.136139, 203.074814, 355.010559, 191.578522, 360.04303);
+    path.cubicTo(163.245667, 372.445618, 146.888657, 399.315186, 147.715271, 428.046906);
+    path.cubicTo(148.274368, 447.480743, 152.286743, 466.651581, 154.857346, 485.924835);
+    path.cubicTo(157.471497, 505.524658, 160.512527, 525.067139, 163.263718, 544.649231);
+    path.cubicTo(166.454025, 567.356995, 169.516617, 590.082581, 172.663239, 612.79657);
+    path.cubicTo(176.220978, 638.478088, 179.644608, 664.179871, 183.44664, 689.825378);
+    path.cubicTo(185.832428, 705.918152, 187.075974, 722.209351, 191.270081, 738.00824);
+    path.cubicTo(199.662964, 769.623657, 232.907959, 793.36615, 265.277344, 790.430542);
+    path.cubicTo(278.852722, 789.199341, 292.356598, 787.118103, 305.865112, 785.224731);
+    path.cubicTo(327.923737, 782.132996, 349.948944, 778.802612, 372.007751, 775.712036);
+    path.cubicTo(399.316406, 771.885925, 426.652161, 768.253235, 453.962891, 764.441772);
+    path.cubicTo(481.78363, 760.559204, 509.607422, 756.688477, 537.38623, 752.521851);
+    path.cubicTo(543.131827, 751.660019, 549.046356, 751.366377, 555.13481, 749.67976);
+    path.cubicTo(556.985339, 749.167129, 557.700477, 747.279263, 556.797271, 745.584723);
+    path.cubicTo(512.337012, 662.171045, 468.156432, 579.281284, 423.660065, 495.740112);
+    path.close();
+    return path;
+  }
+
+  static Path _buildTopRightPanelPath() {
+    final path = Path();
+    path.moveTo(375.333649, 347.213287);
+    path.cubicTo(387.698029, 370.249695, 400.093719, 393.269379, 412.419342, 416.326477);
+    path.cubicTo(430.711853, 450.545563, 448.992706, 484.771027, 467.160309, 519.056396);
+    path.cubicTo(468.986115, 522.502014, 470.727905, 523.777466, 474.924927, 522.800537);
+    path.cubicTo(489.166473, 519.485596, 503.51944, 516.637207, 517.860291, 513.762817);
+    path.cubicTo(563.78949, 504.557251, 609.74292, 495.472443, 655.666626, 486.239807);
+    path.cubicTo(692.805786, 478.773193, 729.912354, 471.144897, 767.039307, 463.617432);
+    path.cubicTo(796.669678, 457.609894, 826.302063, 451.611847, 855.952576, 445.705139);
+    path.cubicTo(859.797302, 444.93924, 861.60498, 443.788727, 860.921814, 439.14328);
+    path.cubicTo(855.96698, 405.450989, 851.591003, 371.672638, 846.52301, 337.998108);
+    path.cubicTo(840.672302, 299.122559, 803.419983, 271.232727, 764.937622, 276.598389);
+    path.cubicTo(730.688904, 281.373779, 696.478882, 286.425751, 662.236877, 291.250092);
+    path.cubicTo(616.303833, 297.721527, 570.354797, 304.079468, 524.41571, 310.508209);
+    path.cubicTo(479.464508, 316.798645, 434.504761, 323.030365, 389.581604, 329.515503);
+    path.cubicTo(383.681515, 330.367225, 377.606627, 330.587258, 371.525715, 332.229658);
+    path.cubicTo(369.79571, 332.696917, 369.065922, 334.12943, 369.726871, 335.795082);
+    path.cubicTo(371.278924, 339.706391, 373.385208, 343.157643, 375.333649, 347.213287);
+    path.close();
+    return path;
+  }
+
+  static Path _buildBottomRightPanelPath() {
+    final path = Path();
+    path.moveTo(538.852539, 537.476746);
+    path.cubicTo(521.350997, 541.085536, 503.849428, 544.694271, 486.527879, 548.265875);
+    path.cubicTo(484.876406, 548.606399, 484.039525, 549.469084, 484.421218, 551.111531);
+    path.cubicTo(484.823281, 552.841632, 485.674708, 554.02594, 486.335846, 555.264099);
+    path.cubicTo(510.029388, 599.637329, 533.776001, 643.982178, 557.4505, 688.365479);
+    path.cubicTo(566.778931, 705.85376, 575.950256, 723.425781, 585.209961, 740.950806);
+    path.cubicTo(586.525574, 743.440735, 587.516052, 745.801392, 591.468811, 745.203247);
+    path.cubicTo(609.872375, 742.418152, 628.333984, 740.018311, 646.765015, 737.411804);
+    path.cubicTo(678.847351, 732.874878, 710.916687, 728.2453, 743.002563, 723.733643);
+    path.cubicTo(771.964233, 719.661194, 800.979553, 715.953308, 829.899719, 711.608276);
+    path.cubicTo(858.805969, 707.265442, 885.233643, 677.707275, 887.827698, 648.542908);
+    path.cubicTo(888.819763, 637.389282, 887.013, 626.662781, 885.611267, 615.815491);
+    path.cubicTo(882.864502, 594.55835, 879.948669, 573.322754, 877.029785, 552.088257);
+    path.cubicTo(873.612305, 527.226257, 870.081177, 502.379791, 866.684082, 477.514984);
+    path.cubicTo(865.956177, 472.187012, 865.321167, 471.545227, 859.978882, 472.6297);
+    path.cubicTo(813.532837, 482.058197, 767.098145, 491.542847, 720.643433, 500.928528);
+    path.cubicTo(660.33606, 513.113037, 600.013306, 525.222046, 538.852539, 537.476746);
+    path.close();
+    return path;
+  }
+}
