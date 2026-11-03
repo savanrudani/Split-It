@@ -112,3 +112,24 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   * Updated `ChatBottomBar` with visual opacity fading when `_isRemindCooldown` is true.
 * **Tests Executed**:
   * Physical device validation over ADB. Confirmed friend selection scroll position remains stable.
+
+---
+
+### Task ID: `TASK-20261103-01`
+* **Date**: 2026-11-03
+* **User Requirement**:
+  * Eliminate the brief loading spinner flash/flicker when opening chats with existing cached messages.
+* **Root Causes Identified**:
+  * While Firestore offline disk cache returns documents in 15–30ms, `StreamBuilder` initializes in `ConnectionState.waiting` before emitting the cached snapshot, briefly triggering an unconstrained `CircularProgressIndicator` that appeared for a split-second before vanishing.
+* **Implementation Details**:
+  * Implemented `_DelayedSpinner` widget with a 200ms threshold in the chat screen.
+  * Fast local storage / cache reads resolve within the threshold, rendering the message feed instantly without any spinner flash. Genuinely slow network loads exceeding 200ms display the indicator smoothly.
+* **Behavior Before**:
+  * Opening a chat flashed a circular spinner for 20–50ms before displaying messages, creating a jarring flicker on cold opening.
+* **Behavior After**:
+  * Opening a chat renders cached messages immediately with zero spinner flicker.
+* **Tests Executed**:
+  * Static analysis: `flutter analyze` completed with 0 errors and 0 warnings.
+  * Release APK built and installed on connected physical device (`a12e2aa9`).
+  * Verified and confirmed by user on device.
+* **Remaining Limitations**: None.

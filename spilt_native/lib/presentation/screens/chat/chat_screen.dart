@@ -449,7 +449,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         final messages = rawMessages.where((m) => !m.deletedFor.contains(widget.user.uid)).toList();
 
                         if (msgSnap.connectionState == ConnectionState.waiting && messages.isEmpty) {
-                          return const Center(child: CircularProgressIndicator());
+                          return const _DelayedSpinner();
                         }
 
                         if (messages.isEmpty) {
@@ -1378,5 +1378,37 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
     );
+  }
+}
+
+class _DelayedSpinner extends StatefulWidget {
+  const _DelayedSpinner();
+
+  @override
+  State<_DelayedSpinner> createState() => _DelayedSpinnerState();
+}
+
+class _DelayedSpinnerState extends State<_DelayedSpinner> {
+  bool _visible = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    return const Center(child: CircularProgressIndicator());
   }
 }
