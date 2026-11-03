@@ -130,7 +130,7 @@ class MainActivity : FlutterActivity() {
                 val decay = Math.exp(-t * 380.0)
                 val wave1 = Math.sin(2.0 * Math.PI * 2600.0 * t)
                 val wave2 = Math.sin(2.0 * Math.PI * 1300.0 * t)
-                val sample = (decay * (0.75 * wave1 + 0.25 * wave2) * Short.MAX_VALUE * 0.9).toInt()
+                val sample = (decay * (0.75 * wave1 + 0.25 * wave2) * Short.MAX_VALUE * 0.95).toInt()
                 buffer[i] = sample.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
             }
 
@@ -143,7 +143,9 @@ class MainActivity : FlutterActivity() {
                 android.media.AudioTrack.MODE_STATIC
             )
             audioTrack.write(buffer, 0, numSamples)
+            audioTrack.setVolume(1.0f)
             audioTrack.play()
+
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 audioTrack.release()
             }, 120)

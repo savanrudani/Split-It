@@ -6,6 +6,47 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261103-05`
+* **Date**: 2026-11-03
+* **Commit**: Pending (`feat(splash): tune logo centering, visible rotation, mechanical click, and SPLIT IT branding`)
+* **User Requirement**:
+  1. Find the optical centering sweet spot between previous positions for both the splash logo and the app icon.
+  2. Make the red color in the launcher icon bright and vivid against the black background.
+  3. Increase logo size slightly for a more confident display.
+  4. Make individual piece rotations visibly noticeable from three distinct incoming directions.
+  5. Restore the crisp 18ms mechanical click sound.
+  6. Add bottom branding with all-caps "SPLIT IT" ("SPLIT " in white, "IT" in red).
+  7. Update the app name displayed on the phone to "Split It".
+* **Root Causes & Design**:
+  1. Centering was previously either too low (0 units) or too high (-40 units); -20 units represents the exact mathematical and visual sweet spot.
+  2. Duller crimson `#E5243B` lacked contrast on black; boosting to `#FF2040` provides electric punch.
+  3. Decoupling rotation from quartic translation allows rotation to remain active throughout flight instead of dying early.
+  4. Restored the exact loved dual-frequency 18ms mechanical click in `MainActivity.kt`.
+* **Implementation Details**:
+  1. Centered splash card at `dy = -20.0` units; shifted launcher icon up by 1.8%.
+  2. Regenerated launcher icons across all mipmaps with `#FF2040` bright red.
+  3. Enlarged card to 312dp (~74% screen width).
+  4. Set distinct flight origins and prominent rotations:
+     - Left: $-43^\circ$ from Far Left.
+     - Top-Right: $+49^\circ$ from Far Top.
+     - Bottom-Right: $-46^\circ$ from Far Bottom.
+  5. Added bottom branding: all-caps `SPLIT IT` with `SPLIT ` in pure white and `IT` in signature bright red (`#FF2040`), `w900`, letter spacing 4.5.
+  6. Reverted mechanical click to 18ms impulse at 1.0 volume.
+  7. Updated `android:label` to `"Split It"` in `AndroidManifest.xml`.
+* **Behavior Before**:
+  - Logo felt slightly off-center and small.
+  - Rotation was not perceptible during flight.
+  - Branding was not present in the requested color split.
+* **Behavior After**:
+  - Perfect centering, vibrant bright red icon, distinct 3-way rotation, restored crisp click, and premium "SPLIT IT" bottom branding.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Built successfully (26.5MB in 165s).
+  * Installed and verified on physical Android 16 device (`a12e2aa9`) with user confirmation.
+* **Remaining Limitations**: Fine-tuning rotation anchor to center and preloading home data.
+
+---
+
 ### Task ID: `TASK-20261103-04`
 * **Date**: 2026-11-03
 * **Commit**: `c2e6693` (`feat(splash): add redesigned app icon and 1s logo assembly launch animation`)

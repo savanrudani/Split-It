@@ -122,75 +122,123 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
-    // Scale logo card to comfortably fill ~65% of screen width (max 280dp)
-    final logoSize = math.min(screenSize.width * 0.65, 280.0);
+    // Comfortably sized logo card: ~74% of screen width (max 312dp)
+    final logoSize = math.min(screenSize.width * 0.74, 312.0);
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      body: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final t = _controller.value;
+      body: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
 
-            // Phase 1: Fly-In (0.0 to 0.52) with Curves.easeOutExpo
-            final flyInCurved = Curves.easeOutExpo.transform(
-              (t / 0.52).clamp(0.0, 1.0),
-            );
+          // Phase 1: Fly-In (0.0 to 0.55) with Curves.easeOutQuart
+          final flyInCurved = Curves.easeOutQuart.transform(
+            (t / 0.55).clamp(0.0, 1.0),
+          );
 
-            // Phase 2: Mouse Click on Red Part (0.55 to 0.80)
-            double redScale = 1.0;
-            double redPressOffset = 0.0;
-            double clickFlashProgress = 0.0;
+          // Rotation progress: linear/sine decay so pieces visibly spin throughout the flight
+          final rotProgress = (t / 0.55).clamp(0.0, 1.0);
 
-            if (t >= 0.55 && t <= 0.80) {
-              final clickProgress = (t - 0.55) / 0.25;
-              if (clickProgress < 0.30) {
-                // Press down (0ms - 75ms)
-                final downFrac = clickProgress / 0.30;
-                redScale = 1.0 - (0.12 * Curves.easeOutQuad.transform(downFrac));
-                redPressOffset = 4.0 * downFrac;
-                clickFlashProgress = downFrac;
-              } else {
-                // Spring release / pop back (75ms - 250ms)
-                final upFrac = (clickProgress - 0.30) / 0.70;
-                // Pop back with subtle overshoot
-                final spring = Curves.easeOutBack.transform(upFrac);
-                redScale = 0.88 + (0.12 * spring);
-                redPressOffset = 4.0 * (1.0 - upFrac);
-                clickFlashProgress = 1.0 - upFrac;
-              }
+          // Phase 2: Mouse Click on Red Part (0.55 to 0.80)
+          double redScale = 1.0;
+          double redPressOffset = 0.0;
+          double clickFlashProgress = 0.0;
+
+          if (t >= 0.55 && t <= 0.80) {
+            final clickProgress = (t - 0.55) / 0.25;
+            if (clickProgress < 0.30) {
+              // Press down (0ms - 75ms)
+              final downFrac = clickProgress / 0.30;
+              redScale = 1.0 - (0.12 * Curves.easeOutQuad.transform(downFrac));
+              redPressOffset = 4.0 * downFrac;
+              clickFlashProgress = downFrac;
+            } else {
+              // Spring release / pop back (75ms - 250ms)
+              final upFrac = (clickProgress - 0.30) / 0.70;
+              final spring = Curves.easeOutBack.transform(upFrac);
+              redScale = 0.88 + (0.12 * spring);
+              redPressOffset = 4.0 * (1.0 - upFrac);
+              clickFlashProgress = 1.0 - upFrac;
             }
+          }
 
-            // Phase 3: Transition out (0.85 to 1.00)
-            double overallOpacity = 1.0;
-            double overallScale = 1.0;
-            if (t >= 0.85) {
-              final exitFrac = ((t - 0.85) / 0.15).clamp(0.0, 1.0);
-              overallOpacity = 1.0 - Curves.easeIn.transform(exitFrac);
-              overallScale = 1.0 + (0.08 * Curves.easeOut.transform(exitFrac));
-            }
+          // Phase 3: Transition out (0.85 to 1.00)
+          double overallOpacity = 1.0;
+          double overallScale = 1.0;
+          if (t >= 0.85) {
+            final exitFrac = ((t - 0.85) / 0.15).clamp(0.0, 1.0);
+            overallOpacity = 1.0 - Curves.easeIn.transform(exitFrac);
+            overallScale = 1.0 + (0.08 * Curves.easeOut.transform(exitFrac));
+          }
 
-            return Opacity(
-              opacity: overallOpacity,
-              child: Transform.scale(
-                scale: overallScale,
-                child: SizedBox(
-                  width: logoSize,
-                  height: logoSize,
-                  child: CustomPaint(
-                    painter: _LogoPainter(
-                      flyProgress: flyInCurved,
-                      redScale: redScale,
-                      redPressOffset: redPressOffset,
-                      clickFlashProgress: clickFlashProgress,
+          // Bottom branding fade-in
+          final brandingOpacity = overallOpacity *
+              (t > 0.12 ? ((t - 0.12) / 0.28).clamp(0.0, 1.0) : 0.0);
+
+          return Stack(
+            children: [
+              // 1. Centered animated card logo
+              Center(
+                child: Opacity(
+                  opacity: overallOpacity,
+                  child: Transform.scale(
+                    scale: overallScale,
+                    child: SizedBox(
+                      width: logoSize,
+                      height: logoSize,
+                      child: CustomPaint(
+                        painter: _LogoPainter(
+                          flyProgress: flyInCurved,
+                          rotProgress: rotProgress,
+                          redScale: redScale,
+                          redPressOffset: redPressOffset,
+                          clickFlashProgress: clickFlashProgress,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            );
-          },
-        ),
+
+              // 2. Bottom branding: "SPLIT " in white, "IT" in red, all caps
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 78,
+                child: Opacity(
+                  opacity: brandingOpacity,
+                  child: Center(
+                    child: RichText(
+                      text: const TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'SPLIT ',
+                            style: TextStyle(
+                              color: Color(0xFFFFFFFF),
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 4.5,
+                            ),
+                          ),
+                          TextSpan(
+                            text: 'IT',
+                            style: TextStyle(
+                              color: Color(0xFFFF2040),
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 4.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -199,12 +247,14 @@ class _SplashScreenState extends State<SplashScreen>
 /// CustomPainter rendering the exact SVG panels with independent transformation control.
 class _LogoPainter extends CustomPainter {
   final double flyProgress;
+  final double rotProgress;
   final double redScale;
   final double redPressOffset;
   final double clickFlashProgress;
 
   _LogoPainter({
     required this.flyProgress,
+    required this.rotProgress,
     required this.redScale,
     required this.redPressOffset,
     required this.clickFlashProgress,
@@ -227,7 +277,7 @@ class _LogoPainter extends CustomPainter {
     ..isAntiAlias = true;
 
   static final Paint _redPaint = Paint()
-    ..color = const Color(0xFFE5243B)
+    ..color = const Color(0xFFFF2040)
     ..style = PaintingStyle.fill
     ..isAntiAlias = true;
 
@@ -243,16 +293,22 @@ class _LogoPainter extends CustomPainter {
     canvas.save();
     canvas.scale(scale, scale);
 
-    // Calculate fly-in offsets (from outside screen to 0, 0)
+    // Optical vertical centering sweet spot between previous positions (-20 units)
+    canvas.translate(0, -20.0);
+
+    // Translation progress (quartic deceleration)
     final invFly = 1.0 - flyProgress;
 
-    // Fade-in opacity during early fly-in
-    final flyOpacity = (flyProgress * 3.5).clamp(0.0, 1.0);
+    // Rotation progress: smooth sine decay so rotation is visibly rotating throughout flight
+    final rotFactor = 1.0 - Curves.easeInOutSine.transform(rotProgress);
 
-    // 1. Draw Left Panel (White)
-    final leftDx = -1200.0 * invFly;
-    final leftDy = -350.0 * invFly;
-    final leftRot = -0.20 * invFly;
+    // Fade-in opacity quickly so pieces are clearly visible during flight
+    final flyOpacity = (flyProgress * 8.0).clamp(0.0, 1.0);
+
+    // 1. Draw Left Panel (White) - travels in from Far Left with clear visible rotation
+    final leftDx = -2800.0 * invFly;
+    final leftDy = -300.0 * invFly;
+    final leftRot = -0.75 * rotFactor; // ~43 deg visible rotation around its center
 
     canvas.save();
     canvas.translate(_leftCenter.dx + leftDx, _leftCenter.dy + leftDy);
@@ -266,10 +322,10 @@ class _LogoPainter extends CustomPainter {
     canvas.drawPath(_leftPanelPath, _whitePaint);
     canvas.restore();
 
-    // 2. Draw Top-Right Panel (White)
-    final trDx = 1100.0 * invFly;
-    final trDy = -900.0 * invFly;
-    final trRot = 0.18 * invFly;
+    // 2. Draw Top-Right Panel (White) - drops in from Far Top with clear visible rotation
+    final trDx = 400.0 * invFly;
+    final trDy = -3000.0 * invFly;
+    final trRot = 0.85 * rotFactor; // ~49 deg visible rotation around its center
 
     canvas.save();
     canvas.translate(_topRightCenter.dx + trDx, _topRightCenter.dy + trDy);
@@ -278,10 +334,10 @@ class _LogoPainter extends CustomPainter {
     canvas.drawPath(_topRightPanelPath, _whitePaint);
     canvas.restore();
 
-    // 3. Draw Bottom-Right Panel (Red #E5243B) with mouse-click reaction
-    final brDx = 1150.0 * invFly;
-    final brDy = 950.0 * invFly;
-    final brRot = 0.22 * invFly;
+    // 3. Draw Bottom-Right Panel (Bright Red #FF2040) - rises from Far Bottom with clear visible rotation
+    final brDx = 1200.0 * invFly;
+    final brDy = 3000.0 * invFly;
+    final brRot = -0.80 * rotFactor; // ~46 deg visible rotation around its center
 
     canvas.save();
     canvas.translate(
@@ -295,16 +351,16 @@ class _LogoPainter extends CustomPainter {
     canvas.translate(-_bottomRightCenter.dx, -_bottomRightCenter.dy);
 
     if (flyOpacity < 1.0) {
-      _redPaint.color = Color.fromRGBO(229, 36, 59, flyOpacity);
+      _redPaint.color = Color.fromRGBO(255, 32, 64, flyOpacity);
     } else {
-      _redPaint.color = const Color(0xFFE5243B);
+      _redPaint.color = const Color(0xFFFF2040);
     }
     canvas.drawPath(_bottomRightPanelPath, _redPaint);
 
-    // Optional click flash ripple radiating from the red button on click
+    // Click ripple radiating from the bright red button on click
     if (clickFlashProgress > 0.01) {
       _clickRipplePaint.color = Color.fromRGBO(
-        229, 36, 59, (0.5 * clickFlashProgress).clamp(0.0, 1.0),
+        255, 32, 64, (0.55 * clickFlashProgress).clamp(0.0, 1.0),
       );
       final rippleRadius = 140.0 + (90.0 * (1.0 - clickFlashProgress));
       canvas.drawCircle(_bottomRightCenter, rippleRadius, _clickRipplePaint);
@@ -318,6 +374,7 @@ class _LogoPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LogoPainter oldDelegate) {
     return oldDelegate.flyProgress != flyProgress ||
+        oldDelegate.rotProgress != rotProgress ||
         oldDelegate.redScale != redScale ||
         oldDelegate.redPressOffset != redPressOffset ||
         oldDelegate.clickFlashProgress != clickFlashProgress;
