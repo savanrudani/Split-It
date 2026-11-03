@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../data/services/auth_service.dart';
+import '../../../data/services/fcm_service.dart';
+import '../../../data/services/firestore_service.dart';
 import '../../../main.dart';
 
 /// Cold-launch splash screen with exact vector reconstruction of the SpiltPay card logo.
-/// Animates in exactly 1.0 second:
-/// - 0ms - 520ms: Three panels fly in rapidly from outside with exponential deceleration.
-/// - 550ms - 800ms: Red panel receives a crisp mouse-click / button-press effect with audio & haptic feedback.
-/// - 850ms - 1000ms: Smooth zoom/fade transition directly into the authenticated app UI.
+/// Animates smoothly with exponential deceleration, mechanical click, resting pause,
+/// and pre-warms the Home screen friends data so the user lands on an already-loaded Home screen.
 class SplashScreen extends StatefulWidget {
   final Future<void>? initFuture;
 
@@ -24,7 +25,6 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   bool _soundPlayed = false;
-  Widget? _destinationScreen;
   bool _readyToNavigate = false;
 
   static const MethodChannel _platformChannel = MethodChannel('com.spiltapp/share');
@@ -35,14 +35,14 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 1700),
     );
 
-    // Listen for click phase at ~550ms
+    // Listen for click phase at ~980ms (0.58 progress)
     _controller.addListener(_handleAnimationTick);
     _controller.addStatusListener(_handleAnimationStatus);
 
-    // Asynchronously resolve destination screen while animation plays
+    // Asynchronously pre-load user profile and friends list in background while animation plays
     _resolveDestination();
 
     // Start animating immediately on frame 0
@@ -50,8 +50,8 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _handleAnimationTick() {
-    // Trigger click sound & haptics at 550ms mark
-    if (_controller.value >= 0.55 && !_soundPlayed) {
+    // Trigger click sound & haptics at ~980ms mark right after pieces exponentially dock
+    if (_controller.value >= 0.58 && !_soundPlayed) {
       _soundPlayed = true;
       _triggerClickAudioAndHaptics();
     }
@@ -69,9 +69,17 @@ class _SplashScreenState extends State<SplashScreen>
       if (widget.initFuture != null) {
         await widget.initFuture;
       }
-    } catch (_) {}
 
-    _destinationScreen = const AuthGate();
+      final currentUser = AuthService.instance.currentUser;
+      if (currentUser != null) {
+        // Pre-warm user profile and friends list in memory while splash animates!
+        final userDoc = await AuthService.instance.getUser(currentUser.uid);
+        if (userDoc != null && userDoc.phone.isNotEmpty && userDoc.upi.isNotEmpty) {
+          await FirestoreService.instance.prewarmFriends(userDoc.uid);
+          FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
+        }
+      }
+    } catch (_) {}
 
     if (_readyToNavigate && mounted) {
       _navigateToDestination();
@@ -79,17 +87,9 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _navigateToDestination() {
-    if (_destinationScreen == null) {
-      // If initialization is still finalizing on slow devices, wait briefly
-      Future.delayed(const Duration(milliseconds: 50), () {
-        if (mounted) _navigateToDestination();
-      });
-      return;
-    }
-
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) => _destinationScreen!,
+        pageBuilder: (context, animation, secondaryAnimation) => const AuthGate(),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(
             opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
@@ -132,30 +132,28 @@ class _SplashScreenState extends State<SplashScreen>
         builder: (context, _) {
           final t = _controller.value;
 
-          // Phase 1: Fly-In (0.0 to 0.55) with Curves.easeOutQuart
-          final flyInCurved = Curves.easeOutQuart.transform(
-            (t / 0.55).clamp(0.0, 1.0),
+          // Phase 1: Fly-In (0.0 to 0.56 = 0ms to 950ms)
+          // Starts fast, then exhibits pronounced exponential deceleration as pieces join into logo
+          final flyInCurved = const Cubic(0.06, 0.94, 0.12, 1.0).transform(
+            (t / 0.56).clamp(0.0, 1.0),
           );
 
-          // Rotation progress: linear/sine decay so pieces visibly spin throughout the flight
-          final rotProgress = (t / 0.55).clamp(0.0, 1.0);
-
-          // Phase 2: Mouse Click on Red Part (0.55 to 0.80)
+          // Phase 2: Mouse Click on Red Part (0.58 to 0.72 = 980ms to 1220ms)
           double redScale = 1.0;
           double redPressOffset = 0.0;
           double clickFlashProgress = 0.0;
 
-          if (t >= 0.55 && t <= 0.80) {
-            final clickProgress = (t - 0.55) / 0.25;
-            if (clickProgress < 0.30) {
-              // Press down (0ms - 75ms)
-              final downFrac = clickProgress / 0.30;
+          if (t >= 0.58 && t <= 0.72) {
+            final clickProgress = (t - 0.58) / 0.14;
+            if (clickProgress < 0.35) {
+              // Press down (0ms - 50ms)
+              final downFrac = clickProgress / 0.35;
               redScale = 1.0 - (0.12 * Curves.easeOutQuad.transform(downFrac));
               redPressOffset = 4.0 * downFrac;
               clickFlashProgress = downFrac;
             } else {
-              // Spring release / pop back (75ms - 250ms)
-              final upFrac = (clickProgress - 0.30) / 0.70;
+              // Spring release / pop back (50ms - 140ms)
+              final upFrac = (clickProgress - 0.35) / 0.65;
               final spring = Curves.easeOutBack.transform(upFrac);
               redScale = 0.88 + (0.12 * spring);
               redPressOffset = 4.0 * (1.0 - upFrac);
@@ -163,7 +161,10 @@ class _SplashScreenState extends State<SplashScreen>
             }
           }
 
-          // Phase 3: Transition out (0.85 to 1.00)
+          // Phase 3: Resting Pause (0.72 to 0.85 = 1220ms to 1450ms)
+          // Card sits peacefully in completed state for ~230ms before transitioning
+
+          // Phase 4: Transition out (0.85 to 1.00 = 1450ms to 1700ms)
           double overallOpacity = 1.0;
           double overallScale = 1.0;
           if (t >= 0.85) {
@@ -174,7 +175,7 @@ class _SplashScreenState extends State<SplashScreen>
 
           // Bottom branding fade-in
           final brandingOpacity = overallOpacity *
-              (t > 0.12 ? ((t - 0.12) / 0.28).clamp(0.0, 1.0) : 0.0);
+              (t > 0.10 ? ((t - 0.10) / 0.25).clamp(0.0, 1.0) : 0.0);
 
           return Stack(
             children: [
@@ -190,7 +191,6 @@ class _SplashScreenState extends State<SplashScreen>
                       child: CustomPaint(
                         painter: _LogoPainter(
                           flyProgress: flyInCurved,
-                          rotProgress: rotProgress,
                           redScale: redScale,
                           redPressOffset: redPressOffset,
                           clickFlashProgress: clickFlashProgress,
@@ -247,14 +247,12 @@ class _SplashScreenState extends State<SplashScreen>
 /// CustomPainter rendering the exact SVG panels with independent transformation control.
 class _LogoPainter extends CustomPainter {
   final double flyProgress;
-  final double rotProgress;
   final double redScale;
   final double redPressOffset;
   final double clickFlashProgress;
 
   _LogoPainter({
     required this.flyProgress,
-    required this.rotProgress,
     required this.redScale,
     required this.redPressOffset,
     required this.clickFlashProgress,
@@ -265,10 +263,10 @@ class _LogoPainter extends CustomPainter {
   static final Path _topRightPanelPath = _buildTopRightPanelPath();
   static final Path _bottomRightPanelPath = _buildBottomRightPanelPath();
 
-  // Panel centroids in 1024 coordinate space
-  static const Offset _leftCenter = Offset(314.8, 574.5);
-  static const Offset _topRightCenter = Offset(578.7, 396.2);
-  static const Offset _bottomRightCenter = Offset(688.0, 611.8);
+  // Panel centroids computed directly from each path's true bounding box center
+  static final Offset _leftCenter = _leftPanelPath.getBounds().center;
+  static final Offset _topRightCenter = _topRightPanelPath.getBounds().center;
+  static final Offset _bottomRightCenter = _bottomRightPanelPath.getBounds().center;
 
   // Paints
   static final Paint _whitePaint = Paint()
@@ -296,23 +294,18 @@ class _LogoPainter extends CustomPainter {
     // Optical vertical centering sweet spot between previous positions (-20 units)
     canvas.translate(0, -20.0);
 
-    // Translation progress (quartic deceleration)
+    // Translation progress (exponential deceleration)
     final invFly = 1.0 - flyProgress;
-
-    // Rotation progress: smooth sine decay so rotation is visibly rotating throughout flight
-    final rotFactor = 1.0 - Curves.easeInOutSine.transform(rotProgress);
 
     // Fade-in opacity quickly so pieces are clearly visible during flight
     final flyOpacity = (flyProgress * 8.0).clamp(0.0, 1.0);
 
-    // 1. Draw Left Panel (White) - travels in from Far Left with clear visible rotation
+    // 1. Draw Left Panel (White) - travels straight in from Far Left with zero rotation
     final leftDx = -2800.0 * invFly;
-    final leftDy = -300.0 * invFly;
-    final leftRot = -0.75 * rotFactor; // ~43 deg visible rotation around its center
+    final leftDy = -400.0 * invFly;
 
     canvas.save();
     canvas.translate(_leftCenter.dx + leftDx, _leftCenter.dy + leftDy);
-    canvas.rotate(leftRot);
     canvas.translate(-_leftCenter.dx, -_leftCenter.dy);
     if (flyOpacity < 1.0) {
       _whitePaint.color = Color.fromRGBO(255, 255, 255, flyOpacity);
@@ -322,29 +315,25 @@ class _LogoPainter extends CustomPainter {
     canvas.drawPath(_leftPanelPath, _whitePaint);
     canvas.restore();
 
-    // 2. Draw Top-Right Panel (White) - drops in from Far Top with clear visible rotation
+    // 2. Draw Top-Right Panel (White) - drops straight in from Far Top with zero rotation
     final trDx = 400.0 * invFly;
-    final trDy = -3000.0 * invFly;
-    final trRot = 0.85 * rotFactor; // ~49 deg visible rotation around its center
+    final trDy = -2800.0 * invFly;
 
     canvas.save();
     canvas.translate(_topRightCenter.dx + trDx, _topRightCenter.dy + trDy);
-    canvas.rotate(trRot);
     canvas.translate(-_topRightCenter.dx, -_topRightCenter.dy);
     canvas.drawPath(_topRightPanelPath, _whitePaint);
     canvas.restore();
 
-    // 3. Draw Bottom-Right Panel (Bright Red #FF2040) - rises from Far Bottom with clear visible rotation
-    final brDx = 1200.0 * invFly;
-    final brDy = 3000.0 * invFly;
-    final brRot = -0.80 * rotFactor; // ~46 deg visible rotation around its center
+    // 3. Draw Bottom-Right Panel (Bright Red #FF2040) - rises straight from Far Bottom with zero rotation
+    final brDx = 1400.0 * invFly;
+    final brDy = 2600.0 * invFly;
 
     canvas.save();
     canvas.translate(
       _bottomRightCenter.dx + brDx,
       _bottomRightCenter.dy + brDy + redPressOffset,
     );
-    canvas.rotate(brRot);
     if (redScale != 1.0) {
       canvas.scale(redScale, redScale);
     }
@@ -374,7 +363,6 @@ class _LogoPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LogoPainter oldDelegate) {
     return oldDelegate.flyProgress != flyProgress ||
-        oldDelegate.rotProgress != rotProgress ||
         oldDelegate.redScale != redScale ||
         oldDelegate.redPressOffset != redPressOffset ||
         oldDelegate.clickFlashProgress != clickFlashProgress;

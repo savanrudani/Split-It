@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
 import '../../../data/services/auth_service.dart';
+import '../../../data/services/firestore_service.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onLoginSuccess;
@@ -43,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final cred = await AuthService.instance.signInWithGoogle();
       if (cred == null) {
-        setState(() => _loading = false);
+        if (mounted) setState(() => _loading = false);
         return; // User cancelled
       }
 
@@ -51,25 +52,30 @@ class _LoginScreenState extends State<LoginScreen> {
       final existingUser = await AuthService.instance.getUser(uid);
 
       if (existingUser != null && existingUser.phone.isNotEmpty && existingUser.upi.isNotEmpty) {
-        // Already has complete profile
+        // Already has complete profile - pre-warm friends for instant home display
+        await FirestoreService.instance.prewarmFriends(uid);
         widget.onLoginSuccess();
       } else {
         // Needs profile setup
-        setState(() {
-          _needsProfile = true;
-          _userUid = uid;
-          _userName = cred.user!.displayName ?? '';
-          _userEmail = cred.user!.email ?? '';
-          _userPhoto = cred.user!.photoURL ?? '';
-          _loading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _needsProfile = true;
+            _userUid = uid;
+            _userName = cred.user!.displayName ?? '';
+            _userEmail = cred.user!.email ?? '';
+            _userPhoto = cred.user!.photoURL ?? '';
+            _loading = false;
+          });
+        }
       }
     } catch (e, stack) {
       debugPrint('Google Sign-In error: $e\n$stack');
-      setState(() {
-        _loading = false;
-        _error = 'Google Sign-In failed: $e';
-      });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Google Sign-In failed: $e';
+        });
+      }
     }
   }
 
@@ -189,13 +195,28 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 20),
 
           // Titles
-          const Text(
-            'SplitIt',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF1A1A2E),
-              letterSpacing: -0.5,
+          RichText(
+            text: const TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Split ',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1A1A2E),
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                TextSpan(
+                  text: 'It',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFFF2040),
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 8),

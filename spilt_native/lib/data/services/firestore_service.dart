@@ -28,17 +28,23 @@ class FirestoreService {
 
   // ─── Friends ────────────────────────────────────────────────────────────────
 
-  /// Real-time friends list for a user.
-  /// Enriches profiles from users/{friendUid} so name/photo/upi changes update automatically.
-  Stream<List<FriendModel>> friendsStream(String uid) {
-    return _db
-        .collection('users')
-        .doc(uid)
-        .collection('friends')
-        .snapshots()
-        .asyncMap((snap) async {
+  List<FriendModel>? _cachedFriends;
+  List<FriendModel>? get cachedFriends => _cachedFriends;
+
+  /// Clear in-memory caches upon sign-out
+  void clearCache() {
+    _cachedFriends = null;
+  }
+
+  /// Pre-warm and cache friends during startup so Home renders instantly on frame 0
+  Future<List<FriendModel>> prewarmFriends(String uid) async {
+    try {
+      final snap = await _db.collection('users').doc(uid).collection('friends').get();
       final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
-      if (list.isEmpty) return [];
+      if (list.isEmpty) {
+        _cachedFriends = [];
+        return [];
+      }
 
       final enriched = await Future.wait(list.map((f) async {
         try {
@@ -62,6 +68,51 @@ class FirestoreService {
       }));
 
       enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _cachedFriends = enriched;
+      return enriched;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Real-time friends list for a user.
+  /// Enriches profiles from users/{friendUid} so name/photo/upi changes update automatically.
+  Stream<List<FriendModel>> friendsStream(String uid) {
+    return _db
+        .collection('users')
+        .doc(uid)
+        .collection('friends')
+        .snapshots()
+        .asyncMap((snap) async {
+      final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
+      if (list.isEmpty) {
+        _cachedFriends = [];
+        return [];
+      }
+
+      final enriched = await Future.wait(list.map((f) async {
+        try {
+          final uDoc = await _db.collection('users').doc(f.uid).get();
+          if (uDoc.exists && uDoc.data() != null) {
+            final data = uDoc.data()!;
+            final rawUpiIds = data['upiIds'] as List<dynamic>? ?? [];
+            final upiList = rawUpiIds
+                .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
+                .toList();
+            return f.copyWith(
+              name: data['name'] as String? ?? f.name,
+              phone: data['phone'] as String? ?? f.phone,
+              photo: data['photo'] as String? ?? f.photo,
+              upi: data['upi'] as String? ?? f.upi,
+              upiIds: upiList.isNotEmpty ? upiList : f.upiIds,
+            );
+          }
+        } catch (_) {}
+        return f;
+      }));
+
+      enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _cachedFriends = enriched;
       return enriched;
     });
   }

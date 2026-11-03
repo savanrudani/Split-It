@@ -48,7 +48,7 @@ class SplitItApp extends StatelessWidget {
       listenable: ThemeController.instance,
       builder: (context, _) {
         return MaterialApp(
-          title: 'SplitIt',
+          title: 'Split It',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
@@ -71,7 +71,8 @@ class AuthGate extends StatelessWidget {
       builder: (context, authSnapshot) {
         final firebaseUser = authSnapshot.data;
         if (firebaseUser == null) {
-          if (authSnapshot.connectionState == ConnectionState.waiting) {
+          if (authSnapshot.connectionState == ConnectionState.waiting &&
+              FirebaseAuth.instance.currentUser == null) {
             return const Scaffold(
               backgroundColor: Color(0xFF000000),
               body: SizedBox(),
@@ -85,10 +86,14 @@ class AuthGate extends StatelessWidget {
         // Listen to Firestore profile
         return StreamBuilder<UserModel?>(
           stream: AuthService.instance.userStream(firebaseUser.uid),
+          initialData: AuthService.instance.cachedUser?.uid == firebaseUser.uid
+              ? AuthService.instance.cachedUser
+              : null,
           builder: (context, userSnapshot) {
             final user = userSnapshot.data;
             if (user == null || user.phone.isEmpty || user.upi.isEmpty) {
-              if (userSnapshot.connectionState == ConnectionState.waiting) {
+              if (userSnapshot.connectionState == ConnectionState.waiting &&
+                  AuthService.instance.cachedUser?.uid != firebaseUser.uid) {
                 return const Scaffold(
                   backgroundColor: Color(0xFF000000),
                   body: SizedBox(),

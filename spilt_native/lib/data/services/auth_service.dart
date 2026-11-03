@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../models/user_model.dart';
+import 'firestore_service.dart';
 
 class AuthService {
   static final AuthService instance = AuthService._();
@@ -18,11 +19,19 @@ class AuthService {
   Stream<User?> get authStateChanges => _auth.authStateChanges();
   User? get currentUser => _auth.currentUser;
 
+  UserModel? _cachedUser;
+  UserModel? get cachedUser => _cachedUser;
+
   /// Stream of current user's profile document
   Stream<UserModel?> userStream(String uid) {
     return _db.collection('users').doc(uid).snapshots().map((doc) {
-      if (!doc.exists) return null;
-      return UserModel.fromFirestore(doc);
+      if (!doc.exists) {
+        _cachedUser = null;
+        return null;
+      }
+      final model = UserModel.fromFirestore(doc);
+      _cachedUser = model;
+      return model;
     });
   }
 
@@ -30,8 +39,13 @@ class AuthService {
   Future<UserModel?> getUser(String uid) async {
     try {
       final doc = await _db.collection('users').doc(uid).get();
-      if (!doc.exists) return null;
-      return UserModel.fromFirestore(doc);
+      if (!doc.exists) {
+        _cachedUser = null;
+        return null;
+      }
+      final model = UserModel.fromFirestore(doc);
+      _cachedUser = model;
+      return model;
     } catch (_) {
       return null;
     }
@@ -102,6 +116,17 @@ class AuthService {
       'createdAt': FieldValue.serverTimestamp(),
     };
     await docRef.set(profile, SetOptions(merge: true));
+    _cachedUser = UserModel(
+      uid: uid,
+      name: name,
+      email: email,
+      photo: photo,
+      phone: phone,
+      upi: upi,
+      upiIds: [
+        UpiEntry(id: upi, label: 'Primary', active: true),
+      ],
+    );
   }
 
   /// Update user profile (name, phone, upi, etc.)
@@ -111,6 +136,8 @@ class AuthService {
 
   /// Sign out
   Future<void> signOut() async {
+    _cachedUser = null;
+    FirestoreService.instance.clearCache();
     try {
       await _googleSignIn.signOut();
     } catch (_) {}

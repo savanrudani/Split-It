@@ -130,6 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final selectionMode = _selectedFriends.isNotEmpty;
 
     return StreamBuilder<List<FriendModel>>(
+      initialData: FirestoreService.instance.cachedFriends,
       stream: _friendsStream,
       builder: (context, friendsSnap) {
         final friends = friendsSnap.data ?? [];
