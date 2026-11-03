@@ -6,6 +6,41 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261103-03`
+* **Date**: 2026-11-03
+* **Commit**: Pending (`fix(expense): memoize streams, prevent scroll jumps, and convert floating button on selection`)
+* **User Requirement**:
+  1. Fix auto-scroll and jump to top on long-press in Splits and Expense tabs.
+  2. Fix infinite spinning loader when toggling between My Expense and Transactions tabs.
+  3. Improve delete action UX on Expense tab: convert the floating Add Expense button into Delete Expense on selection instead of in-card expansion and auto-scroll.
+* **Root Causes Identified**:
+  1. Firestore streams were created directly inside `build()`, recreating new streams on every `setState()`. `StreamBuilder` reset to `ConnectionState.waiting`, rendering a spinner and unmounting the `ListView`, resetting scroll offset to 0.
+  2. In `ExpenseTabScreen`, `_expensesStream` was being listened to by two separate `StreamBuilder` widgets, throwing single-subscription collision errors (`Bad state: Stream has already been listened to`).
+  3. In `transactionsStream`, stream subscriptions were cancelled on unmount and not recreated on subsequent listens.
+  4. In `ExpenseTabScreen`, sub-tabs unmounted when switching, killing single-subscription listeners.
+  5. In-card delete expansion at the bottom of the list caused cards to partially hide behind the floating button.
+* **Implementation Details**:
+  * Memoized Firestore streams in `initState()` across Splits and Expense screens, updating only on month/year changes.
+  * Used `PageStorageKey` to retain list scroll positions across rebuilds.
+  * Replaced sub-tab conditional rendering with `IndexedStack` in `ExpenseTabScreen`, keeping both tabs alive in memory.
+  * Replaced duplicate `StreamBuilder` in `ExpenseTabScreen` with a single unified stream builder.
+  * Converted the floating "+ Add Expense" button to "🗑️ Delete Expense" on card selection, removing in-card expansion and artificial auto-scroll.
+* **Behavior Before**:
+  * Long-pressing a card in Splits or Expense caused list rebuild and scroll reset to the top.
+  * Toggling between My Expense and Transactions produced infinite spinners or gray error bars.
+  * Deleting the last expense was obscured by the floating Add button.
+* **Behavior After**:
+  * Long-pressing cards retains the exact scroll position with zero jumps.
+  * Switching between My Expense and Transactions is instant and persistent.
+  * Long-pressing an expense selects it with a highlighted border and converts the floating button to Delete Expense.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Successful build.
+  * Verified on physical Android 16 device with user confirmation.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261103-02`
 * **Date**: 2026-11-03
 * **Commit**: `6910288` (`fix(ui): resolve state persistence across tabs and remove stuck chat action buttons`)

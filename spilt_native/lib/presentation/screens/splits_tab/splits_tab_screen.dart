@@ -34,6 +34,11 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
   SplitModel? _editTarget;
   String? _activeMenuSplitId;
   bool _isDeleting = false;
+  late Stream<List<SplitModel>> _splitsStream;
+
+  void _updateSplitsStream() {
+    _splitsStream = FirestoreService.instance.mySplitsStream(widget.user.uid, _selMonth, _selYear);
+  }
 
   @override
   void initState() {
@@ -41,6 +46,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
     final now = DateTime.now();
     _selMonth = now.month - 1; // 0-based month (0 = Jan)
     _selYear = now.year;
+    _updateSplitsStream();
   }
 
   @override
@@ -50,6 +56,9 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
       if (_activeMenuSplitId != null) {
         setState(() => _activeMenuSplitId = null);
       }
+    }
+    if (oldWidget.user.uid != widget.user.uid) {
+      _updateSplitsStream();
     }
   }
 
@@ -95,8 +104,14 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                   MonthYearNav(
                     month: _selMonth,
                     year: _selYear,
-                    onMonthChanged: (m) => setState(() => _selMonth = m),
-                    onYearChanged: (y) => setState(() => _selYear = y),
+                    onMonthChanged: (m) => setState(() {
+                      _selMonth = m;
+                      _updateSplitsStream();
+                    }),
+                    onYearChanged: (y) => setState(() {
+                      _selYear = y;
+                      _updateSplitsStream();
+                    }),
                   ),
                 ],
               ),
@@ -105,9 +120,9 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
             // Splits List
             Expanded(
               child: StreamBuilder<List<SplitModel>>(
-                stream: FirestoreService.instance.mySplitsStream(widget.user.uid, _selMonth, _selYear),
+                stream: _splitsStream,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
+                  if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
 
@@ -132,6 +147,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                   }
 
                   return ListView.builder(
+                    key: const PageStorageKey('splits_list_view'),
                     padding: const EdgeInsets.only(left: 16, right: 16, bottom: 100),
                     itemCount: splits.length,
                     itemBuilder: (context, index) {

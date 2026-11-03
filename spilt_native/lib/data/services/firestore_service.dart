@@ -722,33 +722,33 @@ class FirestoreService {
       return Stream.value([]);
     }
 
-    // Merge payment message streams for all friends
-    final streams = friends.map((friend) {
-      final cid = getChatId(myUid, friend.uid);
-      return _db
-          .collection('chats')
-          .doc(cid)
-          .collection('messages')
-          .where('type', isEqualTo: 'payment')
-          .snapshots()
-          .map((snap) => snap.docs.map((d) {
-                final data = d.data();
-                return {
-                  'id': d.id,
-                  'chatId': cid,
-                  'friendUid': friend.uid,
-                  'friendName': friend.name,
-                  ...data,
-                };
-              }).toList());
-    }).toList();
-
     late StreamController<List<Map<String, dynamic>>> controller;
     final Map<int, List<Map<String, dynamic>>> latest = {};
     final List<StreamSubscription> subs = [];
 
     controller = StreamController<List<Map<String, dynamic>>>.broadcast(
       onListen: () {
+        // Create fresh friend chat message queries for each listen session
+        final streams = friends.map((friend) {
+          final cid = getChatId(myUid, friend.uid);
+          return _db
+              .collection('chats')
+              .doc(cid)
+              .collection('messages')
+              .where('type', isEqualTo: 'payment')
+              .snapshots()
+              .map((snap) => snap.docs.map((d) {
+                    final data = d.data();
+                    return {
+                      'id': d.id,
+                      'chatId': cid,
+                      'friendUid': friend.uid,
+                      'friendName': friend.name,
+                      ...data,
+                    };
+                  }).toList());
+        }).toList();
+
         // Emit current cached if any
         if (latest.isNotEmpty) {
           final merged = latest.values.expand((x) => x).toList();
@@ -787,6 +787,7 @@ class FirestoreService {
         for (final s in subs) {
           s.cancel();
         }
+        subs.clear();
       },
     );
 

@@ -40,8 +40,19 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
 
   final Set<String> _expandedExpenseIds = {};
   ExpenseModel? _deleteTarget;
-  String? _activeMenuExpenseId;
+  ExpenseModel? _selectedExpense;
   bool _isDeleting = false;
+  final ScrollController _expenseScrollController = ScrollController();
+
+  late Stream<List<ExpenseModel>> _expensesStream;
+  late Stream<double> _yearlyTotalStream;
+  late Stream<List<Map<String, dynamic>>> _transactionsStream;
+
+  void _updateStreams() {
+    _expensesStream = FirestoreService.instance.myExpensesStream(widget.user.uid, _selMonth, _selYear);
+    _yearlyTotalStream = FirestoreService.instance.yearlyExpenseTotalStream(widget.user.uid, _selYear);
+    _transactionsStream = FirestoreService.instance.transactionsStream(widget.user.uid, widget.friends);
+  }
 
   @override
   void initState() {
@@ -49,20 +60,25 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
     final now = DateTime.now();
     _selMonth = now.month - 1;
     _selYear = now.year;
+    _updateStreams();
   }
 
   @override
   void didUpdateWidget(covariant ExpenseTabScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive && !widget.isActive) {
-      if (_activeMenuExpenseId != null) {
-        setState(() => _activeMenuExpenseId = null);
+      if (_selectedExpense != null) {
+        setState(() => _selectedExpense = null);
       }
+    }
+    if (oldWidget.user.uid != widget.user.uid || oldWidget.friends.length != widget.friends.length) {
+      _updateStreams();
     }
   }
 
   @override
   void dispose() {
+    _expenseScrollController.dispose();
     _nameController.dispose();
     _amountController.dispose();
     _noteController.dispose();
@@ -115,8 +131,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () {
-              if (_activeMenuExpenseId != null) {
-                setState(() => _activeMenuExpenseId = null);
+              if (_selectedExpense != null) {
+                setState(() => _selectedExpense = null);
               }
             },
             child: Stack(
@@ -143,8 +159,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       MonthYearNav(
                         month: _selMonth,
                         year: _selYear,
-                        onMonthChanged: (m) => setState(() => _selMonth = m),
-                        onYearChanged: (y) => setState(() => _selYear = y),
+                        onMonthChanged: (m) => setState(() {
+                          _selMonth = m;
+                          _updateStreams();
+                        }),
+                        onYearChanged: (y) => setState(() {
+                          _selYear = y;
+                          _updateStreams();
+                        }),
                       ),
                       const SizedBox(height: 10),
 
@@ -169,33 +191,47 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
 
                 // ── Tab Content ───────────────────────────────────────────
                 Expanded(
-                  child: _activeTab == 'expense'
-                      ? _buildExpenseContent(isDark)
-                      : _buildTransactionsContent(isDark),
+                  child: IndexedStack(
+                    index: _activeTab == 'expense' ? 0 : 1,
+                    children: [
+                      _buildExpenseContent(isDark),
+                      _buildTransactionsContent(isDark),
+                    ],
+                  ),
                 ),
               ],
             ),
 
-            // Fixed Bottom "+ Add Expense" Button (when on My Expense tab)
+            // Fixed Bottom "+ Add Expense" / "🗑️ Delete Expense" Button (when on My Expense tab)
             if (_activeTab == 'expense')
               Positioned(
                 bottom: 86,
                 left: 0,
                 right: 0,
                 child: Center(
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
                     width: 240,
                     height: 48,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF667EEA), Color(0xFF764BA2), Color(0xFFD83180)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
+                      gradient: _selectedExpense != null
+                          ? const LinearGradient(
+                              colors: [Color(0xFFE53935), Color(0xFFD32F2F), Color(0xFFC62828)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            )
+                          : const LinearGradient(
+                              colors: [Color(0xFF667EEA), Color(0xFF764BA2), Color(0xFFD83180)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF667EEA).withValues(alpha: 0.45),
+                          color: (_selectedExpense != null
+                                  ? const Color(0xFFE53935)
+                                  : const Color(0xFF667EEA))
+                              .withValues(alpha: 0.45),
                           blurRadius: 20,
                           offset: const Offset(0, 6),
                         ),
@@ -205,15 +241,34 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       color: Colors.transparent,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(24),
-                        onTap: () => setState(() => _showAddModal = true),
-                        child: const Center(
-                          child: Text(
-                            '+ Add Expense',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        onTap: () {
+                          if (_selectedExpense != null) {
+                            setState(() {
+                              _deleteTarget = _selectedExpense;
+                              _selectedExpense = null;
+                            });
+                          } else {
+                            setState(() => _showAddModal = true);
+                          }
+                        },
+                        child: Center(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                _selectedExpense != null ? '🗑️' : '➕',
+                                style: const TextStyle(fontSize: 16),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _selectedExpense != null ? 'Delete Expense' : 'Add Expense',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -302,19 +357,23 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
 
   // ── My Expense Content ──────────────────────────────────────────────────────
   Widget _buildExpenseContent(bool isDark) {
-    return Column(
-      children: [
-        // Summary Card: Month Total | Divider | Year Total
-        StreamBuilder<double>(
-          stream: FirestoreService.instance.yearlyExpenseTotalStream(widget.user.uid, _selYear),
-          builder: (context, yearSnap) {
-            final yearTotal = yearSnap.data ?? 0.0;
+    return StreamBuilder<List<ExpenseModel>>(
+      stream: _expensesStream,
+      builder: (context, expSnapshot) {
+        if (expSnapshot.connectionState == ConnectionState.waiting && !expSnapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-            return StreamBuilder<List<ExpenseModel>>(
-              stream: FirestoreService.instance.myExpensesStream(widget.user.uid, _selMonth, _selYear),
-              builder: (context, snap) {
-                final expenses = snap.data ?? [];
-                final monthTotal = expenses.fold(0.0, (acc, e) => acc + e.myShare);
+        final expenses = expSnapshot.data ?? [];
+        final monthTotal = expenses.fold(0.0, (acc, e) => acc + e.myShare);
+
+        return Column(
+          children: [
+            // Summary Card: Month Total | Divider | Year Total
+            StreamBuilder<double>(
+              stream: _yearlyTotalStream,
+              builder: (context, yearSnap) {
+                final yearTotal = yearSnap.data ?? 0.0;
 
                 return Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -411,46 +470,39 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                   ),
                 );
               },
-            );
-          },
-        ),
+            ),
 
-        const SizedBox(height: 6),
+            const SizedBox(height: 6),
 
-        // Expense List
-        Expanded(
-          child: StreamBuilder<List<ExpenseModel>>(
-            stream: FirestoreService.instance.myExpensesStream(widget.user.uid, _selMonth, _selYear),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              final expenses = snapshot.data ?? [];
-              if (expenses.isEmpty) {
-                return Center(
-                  child: Text(
-                    'No expenses in ${kMonthsShort[_selMonth]}.',
-                    style: const TextStyle(fontSize: 14, color: Color(0xFFBBBBBB)),
-                  ),
-                );
-              }
-
-              return ListView.builder(
-                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 150),
-                itemCount: expenses.length,
-                itemBuilder: (context, index) {
+            // Expense List
+            Expanded(
+              child: expenses.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No expenses in ${kMonthsShort[_selMonth]}.',
+                        style: const TextStyle(fontSize: 14, color: Color(0xFFBBBBBB)),
+                      ),
+                    )
+                  : ListView.builder(
+                      key: const PageStorageKey('my_expenses_list_view'),
+                      controller: _expenseScrollController,
+                      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 220),
+                      itemCount: expenses.length,
+                      itemBuilder: (context, index) {
                   final e = expenses[index];
                   final isExpanded = _expandedExpenseIds.contains(e.id);
+                  final isSelected = _selectedExpense?.id == e.id;
 
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                      color: isSelected
+                          ? (isDark ? const Color(0xFF2A1515) : const Color(0xFFFFF1F1))
+                          : (isDark ? const Color(0xFF1A1A2E) : Colors.white),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: _activeMenuExpenseId == e.id
-                            ? AppColors.gradientStart
+                        color: isSelected
+                            ? const Color(0xFFE53935)
                             : Colors.transparent,
                         width: 1.5,
                       ),
@@ -465,8 +517,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () {
-                        if (_activeMenuExpenseId != null) {
-                          setState(() => _activeMenuExpenseId = null);
+                        if (_selectedExpense != null) {
+                          setState(() => _selectedExpense = null);
                           return;
                         }
                         setState(() {
@@ -479,7 +531,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       },
                       onLongPress: () {
                         setState(() {
-                          _activeMenuExpenseId = (_activeMenuExpenseId == e.id) ? null : e.id;
+                          _selectedExpense = (_selectedExpense?.id == e.id) ? null : e;
                         });
                       },
                       child: Padding(
@@ -555,56 +607,17 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                                 _buildDetailRow('Split type', e.splitType, isDark),
                               ],
                             ],
-
-                            // Extended in-card action menu on long press (matches old app)
-                            if (_activeMenuExpenseId == e.id) ...[
-                              const SizedBox(height: 12),
-                              Divider(height: 1, color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFF0F0F8)),
-                              const SizedBox(height: 10),
-                              InkWell(
-                                onTap: () {
-                                  setState(() {
-                                    _deleteTarget = e;
-                                    _activeMenuExpenseId = null;
-                                  });
-                                },
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.symmetric(vertical: 9),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF2E1A1A) : const Color(0xFFFEE2E2),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text('🗑️', style: TextStyle(fontSize: 14)),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Delete Expense',
-                                        style: TextStyle(
-                                          color: Color(0xFFE53935),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),
                     ),
                   );
                 },
-              );
-            },
-          ),
-        ),
-      ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -637,10 +650,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
   // ── Transactions Content ────────────────────────────────────────────────────
   Widget _buildTransactionsContent(bool isDark) {
     return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: FirestoreService.instance.transactionsStream(
-        widget.user.uid,
-        widget.friends,
-      ),
+      stream: _transactionsStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -670,6 +680,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
         }
 
         return ListView.builder(
+          key: const PageStorageKey('transactions_list_view'),
           padding: const EdgeInsets.only(left: 16, right: 16, bottom: 90),
           itemCount: txns.length,
           itemBuilder: (context, index) {
