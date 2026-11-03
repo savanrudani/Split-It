@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261103-02`
 * **Date**: 2026-11-03
-* **Commit**: Pending (`fix(ui): resolve state persistence across tabs and remove stuck chat action buttons`)
+* **Commit**: `6910288` (`fix(ui): resolve state persistence across tabs and remove stuck chat action buttons`)
 * **User Requirement**:
   1. Fix search bar persistence: when search icon is clicked on Home, switching to other tabs and returning should not keep the search bar open; tapping outside should close it.
   2. Fix card menus on Splits and Expense tabs: long-pressing a card opens action buttons, but switching tabs or tapping outside did not close it, requiring tapping the card again.
