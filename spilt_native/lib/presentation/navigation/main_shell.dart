@@ -189,6 +189,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   children: [
                     HomeScreen(
                       user: widget.user,
+                      isActive: _activeTab == 0 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
                       onFriendClick: _openChat,
                       onAddFriendClick: () => setState(() => _showAddFriend = true),
                       onSplitClick: _openSplitModal,
@@ -198,10 +199,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     SplitsTabScreen(
                       user: widget.user,
                       friends: friends,
+                      isActive: _activeTab == 1 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
                     ),
                     ExpenseTabScreen(
                       user: widget.user,
                       friends: friends,
+                      isActive: _activeTab == 2 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
                     ),
                   ],
                 ),

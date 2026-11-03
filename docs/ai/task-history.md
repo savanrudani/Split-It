@@ -40,7 +40,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261103-01`
 * **Date**: 2026-11-03
-* **Commit**: Pending (`fix(split): isolate personal expense deletions from group splits`)
+* **Commit**: `ba676e6` (`fix(split): isolate personal expense deletions from group splits`)
 * **User Requirement**: Deleting an expense from the Expense tab should never delete or hide the corresponding group split from the My Splits tab. Group split deletion from My Splits must still cascade to chats, ledgers, and expenses.
 * **Root Causes Identified**: `mySplitsStream` in `firestore_service.dart` filtered out splits where `hiddenForExpenses.contains(myUid)`. As a result, deleting an expense locally in the Expense tab inadvertently hid the split from My Splits tab.
 * **Implementation Details**:

@@ -12,11 +12,13 @@ import '../../../data/services/firestore_service.dart';
 class ExpenseTabScreen extends StatefulWidget {
   final UserModel user;
   final List<FriendModel> friends;
+  final bool isActive;
 
   const ExpenseTabScreen({
     super.key,
     required this.user,
     this.friends = const [],
+    this.isActive = true,
   });
 
   @override
@@ -47,6 +49,16 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
     final now = DateTime.now();
     _selMonth = now.month - 1;
     _selYear = now.year;
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpenseTabScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      if (_activeMenuExpenseId != null) {
+        setState(() => _activeMenuExpenseId = null);
+      }
+    }
   }
 
   @override
@@ -100,7 +112,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
       child: Scaffold(
         backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F8FC),
         body: SafeArea(
-        child: Stack(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              if (_activeMenuExpenseId != null) {
+                setState(() => _activeMenuExpenseId = null);
+              }
+            },
+            child: Stack(
           children: [
             Column(
               children: [
@@ -237,6 +256,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
               ),
           ],
         ),
+      ),
       ),
       ),
     );

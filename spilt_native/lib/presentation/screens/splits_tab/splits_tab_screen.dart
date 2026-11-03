@@ -14,11 +14,13 @@ import '../split/split_modal.dart';
 class SplitsTabScreen extends StatefulWidget {
   final UserModel user;
   final List<FriendModel> friends;
+  final bool isActive;
 
   const SplitsTabScreen({
     super.key,
     required this.user,
     required this.friends,
+    this.isActive = true,
   });
 
   @override
@@ -42,6 +44,16 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant SplitsTabScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      if (_activeMenuSplitId != null) {
+        setState(() => _activeMenuSplitId = null);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -54,7 +66,14 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
       child: Scaffold(
         backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F8FC),
         body: SafeArea(
-          child: Stack(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              if (_activeMenuSplitId != null) {
+                setState(() => _activeMenuSplitId = null);
+              }
+            },
+            child: Stack(
             children: [
               Column(
                 children: [
@@ -413,7 +432,8 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _buildParticipantAvatar(String uid) {

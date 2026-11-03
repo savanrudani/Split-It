@@ -16,6 +16,7 @@ import 'widgets/settings_modal.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
+  final bool isActive;
   final Function(FriendModel friend, [double? balance]) onFriendClick;
   final VoidCallback onAddFriendClick;
   final Function(List<FriendModel> preSelected) onSplitClick;
@@ -25,6 +26,7 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.user,
+    this.isActive = true,
     required this.onFriendClick,
     required this.onAddFriendClick,
     required this.onSplitClick,
@@ -66,6 +68,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      _showSearch = false;
+      _searchQuery = '';
+      _selectedFriends.clear();
+    }
     if (oldWidget.user.uid != widget.user.uid) {
       _friendsStream = FirestoreService.instance.friendsStream(widget.user.uid);
       _friendRequestsStream = FirestoreService.instance.friendRequestsStream(widget.user.uid);
@@ -331,16 +338,23 @@ class _HomeScreenState extends State<HomeScreen> {
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                               child: TextField(
                                 autofocus: true,
+                                onTapOutside: (_) {
+                                  FocusScope.of(context).unfocus();
+                                  if (_searchQuery.isEmpty) {
+                                    setState(() => _showSearch = false);
+                                  }
+                                },
                                 decoration: InputDecoration(
                                   hintText: 'Search friends…',
                                   hintStyle: TextStyle(color: isDark ? AppColors.textSubDark : const Color(0xFF999999), fontSize: 14),
                                   prefixIcon: const Icon(Icons.search, size: 20, color: Color(0xFF888888)),
-                                  suffixIcon: _searchQuery.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(Icons.clear, size: 18),
-                                          onPressed: () => setState(() => _searchQuery = ''),
-                                        )
-                                      : null,
+                                  suffixIcon: IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () => setState(() {
+                                      _searchQuery = '';
+                                      _showSearch = false;
+                                    }),
+                                  ),
                                   filled: true,
                                   fillColor: isDark ? AppColors.cardDark : Colors.white,
                                   contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),

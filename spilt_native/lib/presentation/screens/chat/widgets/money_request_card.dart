@@ -25,8 +25,6 @@ class MoneyRequestCard extends StatefulWidget {
 }
 
 class _MoneyRequestCardState extends State<MoneyRequestCard> {
-  bool _showActionBtn = false;
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -36,12 +34,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
     return Align(
       alignment: widget.isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
-        onLongPress: () {
-          widget.onLongPress();
-          if (!widget.isMe && widget.onRequestDelete != null) {
-            setState(() => _showActionBtn = !_showActionBtn);
-          }
-        },
+        onLongPress: widget.onLongPress,
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
           width: 250,
@@ -141,33 +134,6 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                   color: isDark ? const Color(0xFF6666AA) : const Color(0xFFAAAAAA),
                 ),
               ),
-
-              // Long-press reveal button
-              if (_showActionBtn && !widget.isMe && widget.onRequestDelete != null) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () {
-                      setState(() => _showActionBtn = false);
-                      widget.onRequestDelete!();
-                    },
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFF5576C), width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text(
-                      '🗑 Request Delete',
-                      style: TextStyle(
-                        color: Color(0xFFF5576C),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 6),
               // Time and read receipts row

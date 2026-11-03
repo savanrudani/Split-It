@@ -1135,6 +1135,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
                   await FirestoreService.instance.deleteMessage(_chatId, msg.id);
                 },
+              )
+            else
+              ListTile(
+                leading: const Text('🙋', style: TextStyle(fontSize: 20)),
+                title: const Text('Request to delete request'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() {
+                    _splitDeleteTarget = msg;
+                    _showSplitDeleteReasonModal = true;
+                  });
+                },
               ),
             ListTile(
               leading: const Text('🙈', style: TextStyle(fontSize: 20)),
@@ -1320,9 +1332,17 @@ class _ChatScreenState extends State<ChatScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Request to delete split', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(
+                _splitDeleteTarget?.type == 'moneyRequest' ? 'Request to cancel money request' : 'Request to delete split',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 6),
-              const Text('Explain to the creator why this split should be deleted:', style: TextStyle(fontSize: 12, color: Color(0xFF888888))),
+              Text(
+                _splitDeleteTarget?.type == 'moneyRequest'
+                    ? 'Explain to ${widget.friend.name} why this money request should be cancelled:'
+                    : 'Explain to the creator why this split should be deleted:',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF888888)),
+              ),
               const SizedBox(height: 14),
               TextField(
                 controller: _deleteReasonController,
@@ -1349,13 +1369,16 @@ class _ChatScreenState extends State<ChatScreen> {
                       onPressed: () async {
                         final reason = _deleteReasonController.text.trim();
                         if (reason.isNotEmpty && _splitDeleteTarget != null) {
+                          final isMoneyReq = _splitDeleteTarget!.type == 'moneyRequest';
                           await FirestoreService.instance.addMessage(_chatId, {
                             'type': 'deleteRequest',
                             'senderUid': widget.user.uid,
                             'senderName': widget.user.name,
                             'targetMsgId': _splitDeleteTarget!.id,
-                            'targetType': 'split',
-                            'targetLabel': _splitDeleteTarget!.splitName ?? 'split',
+                            'targetType': isMoneyReq ? 'moneyRequest' : 'split',
+                            'targetLabel': isMoneyReq
+                                ? '₹${(_splitDeleteTarget!.amount ?? 0).toStringAsFixed(2)} request'
+                                : (_splitDeleteTarget!.splitName ?? 'split'),
                             'reason': reason,
                             'status': 'pending',
                             'createdAt': DateTime.now(),

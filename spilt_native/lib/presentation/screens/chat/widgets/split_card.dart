@@ -39,7 +39,6 @@ class SplitCard extends StatefulWidget {
 }
 
 class _SplitCardState extends State<SplitCard> {
-  bool _showActions = false;
   List<SplitItem> _items = [];
   bool _itemsFetched = false;
 
@@ -97,10 +96,7 @@ class _SplitCardState extends State<SplitCard> {
     return Align(
       alignment: widget.isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
-        onLongPress: () {
-          widget.onLongPress();
-          setState(() => _showActions = !_showActions);
-        },
+        onLongPress: widget.onLongPress,
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
           width: 270,
@@ -179,21 +175,6 @@ class _SplitCardState extends State<SplitCard> {
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF27AE60),
                         ),
-                      ),
-                    ),
-                  if (_showActions && widget.isMe && widget.onEdit != null && !widget.settled)
-                    GestureDetector(
-                      onTap: () {
-                        setState(() => _showActions = false);
-                        widget.onEdit!();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF252540) : const Color(0xFFF0F0F0),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Text('✏️', style: TextStyle(fontSize: 12)),
                       ),
                     ),
                 ],
@@ -327,33 +308,6 @@ class _SplitCardState extends State<SplitCard> {
                       fontSize: 12,
                       fontStyle: FontStyle.italic,
                       color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF667EEA),
-                    ),
-                  ),
-                ),
-              ],
-
-              // Request Delete Button (shown when !isMe and long-pressed)
-              if (_showActions && !widget.isMe && widget.onRequestDelete != null) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () {
-                      setState(() => _showActions = false);
-                      widget.onRequestDelete!();
-                    },
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFF5576C), width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text(
-                      '🗑 Request Delete',
-                      style: TextStyle(
-                        color: Color(0xFFF5576C),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
                     ),
                   ),
                 ),
