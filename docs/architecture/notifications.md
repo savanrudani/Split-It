@@ -46,6 +46,11 @@ An Android Notification Channel with maximum priority is created at startup:
 2. **Background / Terminated**: Handled by the top-level background isolate function `@pragma('vm:entry-point') Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message)`.
 3. **Notification Tap**: The payload contains `data: { friendUid: "<uid>" }`. When the user taps the notification, the app navigates directly to the specific friend's chat screen.
 
+### 2.4 Direct FCM HTTP v1 Dispatch
+* To guarantee free, immediate delivery without relying on external cloud function hosting, `FCMService` generates Google OAuth2 access tokens via a Service Account and communicates directly with `https://fcm.googleapis.com/v1/projects/{projectId}/messages:send`.
+* In `FirestoreService.addMessage()`, every message (text, split, moneyRequest, payment, paymentRequest) automatically triggers asynchronous notification dispatch to the recipient UID.
+* Payload is dispatched as high-priority data messages to ensure single, non-duplicated notification delivery across all clients.
+
 ---
 
 ## 3. Server-Side Debounce & Ghost Notification Prevention

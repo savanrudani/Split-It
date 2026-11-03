@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/user_model.dart';
 import 'data/services/auth_service.dart';
@@ -24,9 +25,8 @@ void main() async {
     systemNavigationBarDividerColor: Colors.transparent,
   ));
 
-  await FCMService.instance.init((friendUid) {
-    // Handled in main shell
-  });
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  await FCMService.instance.init();
 
   runApp(const SplitItApp());
 }

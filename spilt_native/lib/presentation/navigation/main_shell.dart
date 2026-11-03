@@ -15,6 +15,7 @@ import '../screens/edit_profile/edit_profile_screen.dart';
 import '../screens/split/split_modal.dart';
 import '../../data/services/contacts_service.dart';
 import '../../data/services/firestore_service.dart';
+import '../../data/services/fcm_service.dart';
 
 class MainShell extends StatefulWidget {
   final UserModel user;
@@ -54,10 +55,23 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _friendsStream = FirestoreService.instance.friendsStream(widget.user.uid);
     _checkPendingConfirm();
     ContactsService.instance.fetchContactUsers(widget.user.uid, widget.user.phone);
+
+    // Register FCM token for current user
+    FCMService.instance.registerToken(widget.user.uid);
+
+    // Deep link from notification tap
+    FCMService.instance.onNotificationTap = _openChatForFriendUid;
+    final pendingUid = FCMService.instance.consumePendingFriendUid();
+    if (pendingUid != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openChatForFriendUid(pendingUid);
+      });
+    }
   }
 
   @override
   void dispose() {
+    FCMService.instance.onNotificationTap = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -113,6 +127,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _activeChatFriend = friend;
       _activeChatBalance = balance;
     });
+  }
+
+  void _openChatForFriendUid(String friendUid) async {
+    if (_activeChatFriend?.uid == friendUid) return;
+    try {
+      final user = await FirestoreService.instance.getUser(friendUid);
+      if (user != null && mounted) {
+        final friend = FriendModel(
+          uid: user.uid,
+          name: user.name,
+          phone: user.phone,
+          photo: user.photo,
+          upi: user.upi,
+          upiIds: user.upiIds,
+        );
+        _openChat(friend);
+      }
+    } catch (_) {}
   }
 
   void _openSplitModal([List<FriendModel>? preSelected]) {

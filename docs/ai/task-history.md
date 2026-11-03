@@ -133,3 +133,35 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   * Release APK built and installed on connected physical device (`a12e2aa9`).
   * Verified and confirmed by user on device.
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261103-02`
+* **Date**: 2026-11-03
+* **User Requirement**:
+  * Push notifications were not delivering in the app when messages, splits, or money requests were sent.
+  * Resolve double notifications received on older prototype clients and ensure cross-client notification delivery.
+* **Root Causes Identified**:
+  * Firebase Cloud Functions trigger (`onNewMessage`) was not active/deployed on Firebase Spark tier.
+  * Flutter native client only listened for incoming notifications but lacked an FCM dispatch pipeline when sending messages.
+  * FCM device tokens were previously written to a flat array rather than the expected subcollection document `users/{uid}/tokens/fcm`.
+  * The legacy prototype dispatched data-only FCM messages, which the new native client ignored because it only inspected `message.notification`.
+  * When sending with both notification and data blocks, legacy clients displayed duplicate alerts due to redundant OS and background handler presentations.
+* **Implementation Details**:
+  * Implemented direct Google FCM HTTP v1 dispatch in `FCMService` using Google OAuth2 RSA service account authorization and cached Bearer tokens.
+  * Hooked automatic notification dispatch into `FirestoreService.addMessage` for all financial and communication types (text, splits, money requests, payment confirmations, and reminders).
+  * Persisted device tokens to both `users/{uid}/tokens/fcm` and the `fcmTokens` array with automatic token refresh listeners.
+  * Unified foreground and background message handlers in `FCMService` to parse both `message.notification` and data-only payloads (`message.data['title']`, `message.data['body']`).
+  * Dispatched clean high-priority data payloads to ensure exactly one notification is presented across both legacy and native clients without duplicates.
+  * Registered the `messages` high-importance notification channel and wired notification tap deep-linking in `MainShell`.
+* **Behavior Before**:
+  * No push notifications were delivered upon sending messages or splits.
+  * Testing with legacy clients resulted in either zero notifications or duplicate alerts.
+* **Behavior After**:
+  * Instant, reliable push notifications deliver across all financial actions with sound, heads-up banners, and single-alert presentation across clients.
+* **Tests Executed**:
+  * Static analysis: `flutter analyze` passed with 0 errors and 0 warnings.
+  * Direct FCM HTTP v1 token generation and dispatch verification via ADB and node script.
+  * Physical device testing on phone `a12e2aa9` with both foreground and background notification delivery.
+  * Verified and confirmed by user on device.
+* **Remaining Limitations**: None.
