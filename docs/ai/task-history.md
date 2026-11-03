@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261103-03`
 * **Date**: 2026-11-03
-* **Commit**: Pending (`fix(expense): memoize streams, prevent scroll jumps, and convert floating button on selection`)
+* **Commit**: `f7a24e2` (`fix(expense): memoize streams, prevent scroll jumps, and convert floating button on selection`)
 * **User Requirement**:
   1. Fix auto-scroll and jump to top on long-press in Splits and Expense tabs.
   2. Fix infinite spinning loader when toggling between My Expense and Transactions tabs.
