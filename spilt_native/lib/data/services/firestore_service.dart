@@ -439,7 +439,6 @@ class FirestoreService {
         .map((snap) {
       final list = snap.docs
           .map((doc) => SplitModel.fromFirestore(doc))
-          .where((s) => !s.hiddenForExpenses.contains(myUid))
           .toList();
 
       list.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));

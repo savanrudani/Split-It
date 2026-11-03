@@ -6,6 +6,55 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261103-02`
+* **Date**: 2026-11-03
+* **Commit**: Pending (`fix(ui): resolve state persistence across tabs and remove stuck chat action buttons`)
+* **User Requirement**:
+  1. Fix search bar persistence: when search icon is clicked on Home, switching to other tabs and returning should not keep the search bar open; tapping outside should close it.
+  2. Fix card menus on Splits and Expense tabs: long-pressing a card opens action buttons, but switching tabs or tapping outside did not close it, requiring tapping the card again.
+  3. Fix duplicate and stuck buttons in chat: long-pressing a split or money request card sent by another user rendered an inline "Request Delete" button on the card while also opening a bottom sheet. Closing the bottom sheet left the button stuck on the card until exiting chat.
+* **Root Causes Identified**:
+  1. `IndexedStack` kept tabs alive in memory without informing children when active tab switched.
+  2. `splits_tab_screen.dart` and `expense_tab_screen.dart` only checked taps on the card item itself, without outer tap detection.
+  3. `split_card.dart` and `money_request_card.dart` maintained internal boolean states (`_showActions`, `_showActionBtn`) triggered on long press in parallel with the modal bottom sheet, with no reset mechanism on sheet dismissal.
+* **Implementation Details**:
+  * Passed active tab status (`isActive`) from `MainShell` to `HomeScreen`, `SplitsTabScreen`, and `ExpenseTabScreen`.
+  * In `HomeScreen`, reset search bar and selection in `didUpdateWidget` when switching tabs; added `onTapOutside` to search field and enhanced clear button to close search.
+  * In `SplitsTabScreen` and `ExpenseTabScreen`, wrapped scaffolds in `GestureDetector` to dismiss menus on outside taps, and reset active menus in `didUpdateWidget` when tab switches.
+  * Removed internal stuck buttons from `SplitCard` and `MoneyRequestCard`; unified all actions under the modal bottom sheet.
+  * Added "Request to delete request" option in money request options bottom sheet.
+* **Behavior Before**:
+  * Home search remained open after tab switches.
+  * Long-press menus on Splits and Expense cards stayed open across tab switches and could only be closed by re-tapping the card.
+  * Long-pressing chat cards created duplicate actions and left stuck buttons on cards.
+* **Behavior After**:
+  * Search and card menus automatically dismiss on tab switch or outside tap.
+  * Chat cards cleanly open a single modal bottom sheet with zero stuck buttons.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Successful build.
+  * ADB install on physical phone `a12e2aa9`: Verified live on device by user.
+* **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261103-01`
+* **Date**: 2026-11-03
+* **Commit**: Pending (`fix(split): isolate personal expense deletions from group splits`)
+* **User Requirement**: Deleting an expense from the Expense tab should never delete or hide the corresponding group split from the My Splits tab. Group split deletion from My Splits must still cascade to chats, ledgers, and expenses.
+* **Root Causes Identified**: `mySplitsStream` in `firestore_service.dart` filtered out splits where `hiddenForExpenses.contains(myUid)`. As a result, deleting an expense locally in the Expense tab inadvertently hid the split from My Splits tab.
+* **Implementation Details**:
+  * Removed `hiddenForExpenses` filtering from `mySplitsStream` in `firestore_service.dart`.
+  * Preserved `hiddenForExpenses` in `expensesStream` and `yearlyExpensesStream`.
+* **Behavior Before**: Deleting an expense in Expense tab hid the split in My Splits tab.
+* **Behavior After**: Deleting an expense only hides it from the personal Expense tab, leaving My Splits tab intact.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * Physical device testing on Android 16 (CPH2585): verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261102-03`
 * **Date**: 2026-11-02
 * **Commit**: `448b531` (`fix(chat): resolve line item split loading, balance flashing, and scroll jump`)
