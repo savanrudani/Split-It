@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261103-05`
 * **Date**: 2026-11-03
-* **Commit**: Pending (`feat(splash): tune logo centering, visible rotation, mechanical click, and SPLIT IT branding`)
+* **Commit**: `6431c06` (`feat(splash): tune logo centering, visible rotation, mechanical click, and SPLIT IT branding`)
 * **User Requirement**:
   1. Find the optical centering sweet spot between previous positions for both the splash logo and the app icon.
   2. Make the red color in the launcher icon bright and vivid against the black background.
