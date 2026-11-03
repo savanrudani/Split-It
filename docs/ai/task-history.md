@@ -6,6 +6,46 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261103-06`
+* **Date**: 2026-11-03
+* **Commit**: `9e8afb1` (`feat(splash): refine exponential docking, preload home data, and fix auth navigation`)
+* **User Requirement**:
+  1. Remove piece rotation in splash startup animation (clean straight-line flight paths from 3 directions).
+  2. Implement pronounced exponential slowing deceleration as pieces join into the logo shape.
+  3. Add post-click resting pause (~230ms) before navigating.
+  4. Pre-warm and preload Home screen friends list during splash so frame 0 renders friends immediately without skeleton/shimmer placeholders.
+  5. Fix logout/login regression where logout stayed stuck with zeroed balances and sign-in resulted in an infinite spinner.
+  6. Fix sign-in page title: add space ("Split It") and style "Split " in dark text and only "It" in signature bright red (`#FF2040`).
+* **Root Causes & Design**:
+  1. Clean translation without rotation conveys card assembly more crisply; `Cubic(0.06, 0.94, 0.12, 1.0)` provides an aggressive entry with extended exponential glide into docking.
+  2. Bypassing `AuthGate` in `splash_screen.dart` prevented `MainShell` from unmounting upon sign-out and left `LoginScreen` without an auth listener upon Google sign-in.
+  3. Restoring `const AuthGate()` as the permanent root route while pre-warming `AuthService.instance.cachedUser` and `FirestoreService.instance.cachedFriends` achieves instantaneous zero-frame rendering AND completely fixes reactive logout/login.
+  4. Title on sign-in card previously hardcoded `SplitIt` without spacing or two-tone branding.
+* **Implementation Details**:
+  1. Removed rotation on all three panels; applied `Cubic(0.06, 0.94, 0.12, 1.0)` curve across 0ms to 950ms; added 230ms post-click resting pause in `splash_screen.dart`.
+  2. Implemented `_cachedFriends`, `prewarmFriends(uid)`, and `clearCache()` in `FirestoreService`.
+  3. Set `initialData: FirestoreService.instance.cachedFriends` in `HomeScreen` for instantaneous frame-0 rendering.
+  4. Added `_cachedUser` to `AuthService`, populated it in `getUser`, `userStream`, and `saveProfile`, and cleared it on `signOut()`.
+  5. Supplied `initialData: AuthService.instance.cachedUser` to `AuthGate` in `main.dart`.
+  6. Restored `const AuthGate()` as root route destination in `splash_screen.dart` while preheating caches concurrently.
+  7. Updated sign-in page title in `login_screen.dart` to `RichText` with "Split " in `Color(0xFF1A1A2E)` and "It" in `Color(0xFFFF2040)`, added friends pre-warming on login, and mounted checks.
+* **Behavior Before**:
+  - Pieces had rotation; deceleration was less pronounced.
+  - Logging out left user stuck on zeroed `MainShell`; signing in resulted in endless spinner.
+  - Sign-in title was unstyled `SplitIt` without space or color split.
+* **Behavior After**:
+  - Smooth exponential card assembly with zero rotation and post-click pause.
+  - Home screen friends list renders instantly on startup.
+  - Sign out immediately unmounts `MainShell` and displays `LoginScreen`; sign-in smoothly replaces `LoginScreen` with `MainShell`.
+  - Sign-in page features two-tone "Split It" branding.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 25.5s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Succeeded (26.5MB in 156.6s).
+  * Installed and verified on physical device (`a12e2aa9`) with user confirmation.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261103-05`
 * **Date**: 2026-11-03
 * **Commit**: `6431c06` (`feat(splash): tune logo centering, visible rotation, mechanical click, and SPLIT IT branding`)
