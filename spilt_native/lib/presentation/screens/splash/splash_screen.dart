@@ -25,7 +25,9 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   bool _soundPlayed = false;
-  bool _readyToNavigate = false;
+  bool _animationCompleted = false;
+  bool _dataPrewarmed = false;
+  bool _hasNavigated = false;
 
   static const MethodChannel _platformChannel = MethodChannel('com.spiltapp/share');
 
@@ -59,8 +61,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _handleAnimationStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed) {
-      _readyToNavigate = true;
-      _navigateToDestination();
+      _animationCompleted = true;
+      _tryNavigate();
     }
   }
 
@@ -79,9 +81,16 @@ class _SplashScreenState extends State<SplashScreen>
           FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
         }
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      _dataPrewarmed = true;
+      _tryNavigate();
+    }
+  }
 
-    if (_readyToNavigate && mounted) {
+  void _tryNavigate() {
+    // Navigate once BOTH the splash animation is complete AND initial data is pre-warmed
+    if (!_hasNavigated && _animationCompleted && _dataPrewarmed && mounted) {
+      _hasNavigated = true;
       _navigateToDestination();
     }
   }

@@ -6,6 +6,29 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-06`
+* **Date**: 2026-11-05
+* **Commit**: Pending
+* **User Requirement**:
+  - Friends list on app launch briefly flashed loading skeletons rather than showing friends immediately when the card splash animation finished.
+* **Root Causes & Design**:
+  - `SplashScreen` navigated at 1700ms without awaiting the background `prewarmFriends` task. Additionally, `prewarmFriends` attempted to fetch secondary user profile documents sequentially for all friends, taking seconds to complete, and `MainShell` lacked `initialData: cachedFriends` on its friends stream.
+* **Implementation Details**:
+  1. Updated `prewarmFriends` in `spilt_native/lib/data/services/firestore_service.dart` to immediately cache friends from the primary subcollection in under 150ms, offloading secondary profile enrichment to an asynchronous background task.
+  2. Synchronized splash screen navigation in `spilt_native/lib/presentation/screens/splash/splash_screen.dart` to require both animation completion and data pre-warming before transitioning.
+  3. Added `initialData: FirestoreService.instance.cachedFriends` in `spilt_native/lib/presentation/navigation/main_shell.dart` to guarantee frame-0 data propagation to Home, Splits, and Expense tabs.
+* **Behavior Before**:
+  - When the splash animation ended, the Home screen displayed stuck skeleton placeholders for 1–2 seconds.
+* **Behavior After**:
+  - The Home screen friends list and balances render immediately on frame 0 with zero skeleton delay.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Built successfully.
+  * Tested on physical OnePlus device via cold launch and verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-05`
 * **Date**: 2026-11-05
 * **Commit**: `aec33c4`

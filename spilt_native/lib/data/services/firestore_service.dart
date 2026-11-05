@@ -40,37 +40,52 @@ class FirestoreService {
   /// Pre-warm and cache friends during startup so Home renders instantly on frame 0
   Future<List<FriendModel>> prewarmFriends(String uid) async {
     try {
-      final snap = await _db.collection('users').doc(uid).collection('friends').get();
+      final snap = await _db
+          .collection('users')
+          .doc(uid)
+          .collection('friends')
+          .get()
+          .timeout(const Duration(seconds: 3));
       final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
       if (list.isEmpty) {
         _cachedFriends = [];
         return [];
       }
 
-      final enriched = await Future.wait(list.map((f) async {
-        try {
-          final uDoc = await _db.collection('users').doc(f.uid).get();
-          if (uDoc.exists && uDoc.data() != null) {
-            final data = uDoc.data()!;
-            final rawUpiIds = data['upiIds'] as List<dynamic>? ?? [];
-            final upiList = rawUpiIds
-                .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
-                .toList();
-            return f.copyWith(
-              name: data['name'] as String? ?? f.name,
-              phone: data['phone'] as String? ?? f.phone,
-              photo: data['photo'] as String? ?? f.photo,
-              upi: data['upi'] as String? ?? f.upi,
-              upiIds: upiList.isNotEmpty ? upiList : f.upiIds,
-            );
-          }
-        } catch (_) {}
-        return f;
-      }));
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      // Store cached friends immediately so frame 0 has real data!
+      _cachedFriends = list;
 
-      enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      _cachedFriends = enriched;
-      return enriched;
+      // In the background, enrich any updated UPIs/names/photos without blocking startup
+      unawaited(() async {
+        try {
+          final enriched = await Future.wait(list.map((f) async {
+            try {
+              final uDoc = await _db.collection('users').doc(f.uid).get();
+              if (uDoc.exists && uDoc.data() != null) {
+                final data = uDoc.data()!;
+                final rawUpiIds = data['upiIds'] as List<dynamic>? ?? [];
+                final upiList = rawUpiIds
+                    .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
+                    .toList();
+                return f.copyWith(
+                  name: data['name'] as String? ?? f.name,
+                  phone: data['phone'] as String? ?? f.phone,
+                  photo: data['photo'] as String? ?? f.photo,
+                  upi: data['upi'] as String? ?? f.upi,
+                  upiIds: upiList.isNotEmpty ? upiList : f.upiIds,
+                );
+              }
+            } catch (_) {}
+            return f;
+          })).timeout(const Duration(seconds: 4));
+
+          enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+          _cachedFriends = enriched;
+        } catch (_) {}
+      }());
+
+      return list;
     } catch (_) {
       return [];
     }

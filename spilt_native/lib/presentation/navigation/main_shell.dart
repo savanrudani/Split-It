@@ -161,9 +161,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return StreamBuilder<List<FriendModel>>(
+      initialData: FirestoreService.instance.cachedFriends,
       stream: _friendsStream,
       builder: (context, friendsSnap) {
-        final friends = friendsSnap.data ?? [];
+        final friends = friendsSnap.data ?? FirestoreService.instance.cachedFriends ?? [];
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
