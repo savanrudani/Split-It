@@ -6,9 +6,31 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-01`
+* **Date**: 2026-11-05
+* **Commit**: `86a3a87`
+* **User Requirement**:
+  - Lock application orientation strictly to portrait mode so the screen does not rotate horizontally when the device's system auto-rotate setting is enabled.
+* **Root Causes & Design**:
+  - `MainActivity` in `AndroidManifest.xml` lacked `android:screenOrientation="portrait"`, and `main.dart` did not invoke `SystemChrome.setPreferredOrientations`.
+* **Implementation Details**:
+  1. Added `android:screenOrientation="portrait"` to `MainActivity` in `spilt_native/android/app/src/main/AndroidManifest.xml`.
+  2. Added `SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])` in `spilt_native/lib/main.dart`.
+* **Behavior Before**:
+  - Tilting the phone when system auto-rotate was enabled caused the layout to flip horizontally to landscape mode.
+* **Behavior After**:
+  - App is permanently locked to vertical portrait orientation regardless of phone tilt or system auto-rotate settings.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 71.3s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Succeeded (27.2MB).
+  * Installed via ADB on physical OnePlus device (`a12e2aa9`) and verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261103-07`
 * **Date**: 2026-11-03
-* **Commit**: Pending
+* **Commit**: `c822f09`
 * **User Requirement**:
   1. Complete app-wide UI and theme overhaul to high-contrast pure black and white styling, with signature red (`#FF2040`) accents and preserved financial indicators (green/orange/yellow).
   2. Implement custom Canva SVG icons across all tabs and screens (Home, Splits, Expenses, Profile, Chat actions, Selection bar).

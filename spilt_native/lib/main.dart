@@ -21,6 +21,11 @@ Future<void> _initializeApp() async {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Lock orientation strictly to portrait mode
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
+
   // Edge-to-edge layout so gradients flow behind camera cutout notch smoothly
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
