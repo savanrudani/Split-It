@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261105-06`
 * **Date**: 2026-11-05
-* **Commit**: Pending
+* **Commit**: `1128219`
 * **User Requirement**:
   - Friends list on app launch briefly flashed loading skeletons rather than showing friends immediately when the card splash animation finished.
 * **Root Causes & Design**:
