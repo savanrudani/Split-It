@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/contacts_service.dart';
@@ -30,6 +31,31 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
 
   List<DeviceContactUser> _contactSuggestions = [];
   bool _loadingSuggestions = false;
+
+  List<DeviceContactUser> get _nonFriendSuggestions {
+    final myUid = widget.user.uid;
+    final myNormPhone = Formatters.normalizePhone(widget.user.phone);
+    final myEmail = widget.user.email.toLowerCase().trim();
+    final friendUids = widget.existingFriends.map((f) => f.uid).toSet();
+    final friendPhones = widget.existingFriends
+        .map((f) => Formatters.normalizePhone(f.phone))
+        .where((p) => p.isNotEmpty)
+        .toSet();
+
+    return _contactSuggestions.where((cu) {
+      // 1. Never show oneself
+      if (cu.user.uid == myUid) return false;
+      final normPhone = Formatters.normalizePhone(cu.user.phone);
+      if (myNormPhone.isNotEmpty && normPhone == myNormPhone) return false;
+      if (myEmail.isNotEmpty && cu.user.email.toLowerCase().trim() == myEmail) return false;
+
+      // 2. Never show existing friends
+      if (friendUids.contains(cu.user.uid)) return false;
+      if (normPhone.isNotEmpty && friendPhones.contains(normPhone)) return false;
+
+      return true;
+    }).toList();
+  }
 
   final Map<String, String> _requestStatus = {}; // uid -> 'idle' | 'loading' | 'sent'
 
@@ -90,8 +116,18 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         }
       }
 
+      final myUid = widget.user.uid;
+      final myNormPhone = Formatters.normalizePhone(widget.user.phone);
+      final myEmail = widget.user.email.toLowerCase().trim();
+
       setState(() {
-        _searchResults = found.where((u) => u.uid != widget.user.uid).toList();
+        _searchResults = found.where((u) {
+          if (u.uid == myUid) return false;
+          final norm = Formatters.normalizePhone(u.phone);
+          if (myNormPhone.isNotEmpty && norm == myNormPhone) return false;
+          if (myEmail.isNotEmpty && u.email.toLowerCase().trim() == myEmail) return false;
+          return true;
+        }).toList();
         if (_searchResults.isEmpty) {
           _searchError = 'No users found.';
         }
@@ -222,18 +258,20 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                   child: CircularProgressIndicator(),
                 ),
               )
-            else if (_contactSuggestions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
+            else if (_nonFriendSuggestions.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Center(
                   child: Text(
-                    'No contacts found on SpiltPay.',
-                    style: TextStyle(fontSize: 13, color: Color(0xFFAAAAAA)),
+                    _contactSuggestions.isEmpty
+                        ? 'No contacts found on SpiltPay.'
+                        : 'All your contacts on SpiltPay are already friends!',
+                    style: const TextStyle(fontSize: 13, color: Color(0xFFAAAAAA)),
                   ),
                 ),
               )
             else
-              ..._contactSuggestions.map((cu) => _buildUserRow(cu.user, label: cu.contactName)),
+              ..._nonFriendSuggestions.map((cu) => _buildUserRow(cu.user, label: cu.contactName)),
           ],
         ),
       ),

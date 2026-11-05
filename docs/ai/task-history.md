@@ -6,6 +6,29 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-04`
+* **Date**: 2026-11-05
+* **Commit**: Pending
+* **User Requirement**:
+  - In Add Friend screen, "People You May Know" recommendations showed users who were already friends, as well as the logged-in user themselves. Suggestions should exclusively show contacts who are not already friends and never show the user themselves.
+* **Root Causes & Design**:
+  - `ContactsService` and `AddFriendScreen` did not filter device contact suggestions against the current user's UID/phone or existing friends list. Contacts matching friends were displayed with a redundant green "Friends" badge, and self-contacts appeared in discovery lists.
+* **Implementation Details**:
+  1. Updated `ContactsService` in `spilt_native/lib/data/services/contacts_service.dart` to scope contact caching by active user UID (`_cachedForUid`), exclude the current user's phone, and add a cache reset mechanism.
+  2. Implemented `_nonFriendSuggestions` in `spilt_native/lib/presentation/screens/add_friend/add_friend_screen.dart` to filter out users matching current user's UID, normalized phone, and email, as well as all active friend UIDs and normalized phone numbers.
+  3. Added self-exclusion guards to `_handleSearch()` so searching by phone/name never returns the logged-in account.
+* **Behavior Before**:
+  - "People You May Know" displayed existing friends with a "Friends" badge and showed the logged-in user in suggestions.
+* **Behavior After**:
+  - "People You May Know" strictly displays non-friends and never shows the logged-in user. If all contacts are friends, it renders a clean empty state.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Built successfully.
+  * Installed via ADB on physical OnePlus device (`a12e2aa9`) and verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-03`
 * **Date**: 2026-11-05
 * **Commit**: `55248e7`

@@ -15,9 +15,15 @@ class ContactsService {
   ContactsService._();
 
   List<DeviceContactUser>? _cache;
+  String? _cachedForUid;
+
+  void clearCache() {
+    _cache = null;
+    _cachedForUid = null;
+  }
 
   Future<List<DeviceContactUser>> fetchContactUsers(String myUid, String myPhone) async {
-    if (_cache != null && _cache!.isNotEmpty) {
+    if (_cache != null && _cachedForUid == myUid && _cache!.isNotEmpty) {
       return _cache!;
     }
 
@@ -32,7 +38,7 @@ class ContactsService {
       for (final contact in contacts) {
         for (final phone in contact.phones) {
           final norm = Formatters.normalizePhone(phone.number);
-          if (norm.length == 10 && norm != myNormPhone) {
+          if (norm.length == 10 && (myNormPhone.isEmpty || norm != myNormPhone)) {
             phoneToName[norm] = contact.displayName;
           }
         }
@@ -43,8 +49,9 @@ class ContactsService {
 
       final List<DeviceContactUser> matchedUsers = [];
       for (final u in users) {
-        if (u.uid != myUid) {
-          final norm = Formatters.normalizePhone(u.phone);
+        final norm = Formatters.normalizePhone(u.phone);
+        final isSelf = u.uid == myUid || (myNormPhone.isNotEmpty && norm == myNormPhone);
+        if (!isSelf) {
           final cName = phoneToName[norm] ?? u.name;
           matchedUsers.add(DeviceContactUser(user: u, contactName: cName));
         }
@@ -56,6 +63,7 @@ class ContactsService {
         byUid[match.user.uid] = match;
       }
       final result = byUid.values.toList();
+      _cachedForUid = myUid;
       _cache = result;
       return result;
     } catch (_) {
