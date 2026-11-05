@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261105-03`
 * **Date**: 2026-11-05
-* **Commit**: `2b2603f`
+* **Commit**: `55248e7`
 * **User Requirement**:
   1. Restore the classic wastebasket (`🗑️`) delete icon across all screens and confirmation dialogs to match the original web app.
   2. Use clean, monochrome outline receipt icons for all rows in Expense tab (remove keyword/category guessing).
