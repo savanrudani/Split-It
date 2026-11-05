@@ -6,6 +6,29 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-02`
+* **Date**: 2026-11-05
+* **Commit**: `43314b8`
+* **User Requirement**:
+  - Re-engineer the floating bottom navbar to match the design reference image: full-width pill navbar with a high-contrast sliding stadium capsule indicator that smoothly glides underneath the active tab with 0 corners.
+* **Root Causes & Design**:
+  - Static buttons had individual faded backgrounds without fluid sliding animation, and box border radius caused slight corner artifacts instead of a mathematically pure stadium shape.
+* **Implementation Details**:
+  1. Built a layered `Stack` with `AnimatedPositioned` (260ms, `Curves.easeOutCubic`) and `LayoutBuilder` slot measurements in `spilt_native/lib/presentation/navigation/main_shell.dart`.
+  2. Applied `ShapeDecoration(shape: const StadiumBorder())` to both outer navbar and inner indicator for pure semicircular capsule geometry.
+  3. Styled active tab with high-contrast inverted icon colors (`forceDark: !isDark`) while keeping unselected icons solid white/dark with signature red accents.
+* **Behavior Before**:
+  - Buttons individually faded static rectangular backgrounds with corner edges when tapped.
+* **Behavior After**:
+  - A single seamless pill capsule smoothly slides horizontally across the bar between tabs, rendering crisp contrast in both light and dark themes.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 12.5s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Succeeded (27.2MB).
+  * Installed via ADB on physical OnePlus device (`a12e2aa9`) and verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-01`
 * **Date**: 2026-11-05
 * **Commit**: `86a3a87`

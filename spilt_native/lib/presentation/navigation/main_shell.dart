@@ -401,39 +401,67 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Widget _buildPillBottomNav(bool isDark) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(36),
+    return ClipPath(
+      clipper: const ShapeBorderClipper(shape: StadiumBorder()),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
-          height: 68,
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF141416).withValues(alpha: 0.96)
-                : Colors.white.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(36),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : Colors.black.withValues(alpha: 0.08),
-              width: 1.2,
+          height: 66,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: ShapeDecoration(
+            color: isDark ? Colors.black : Colors.white,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.15)
+                    : Colors.black.withValues(alpha: 0.10),
+                width: 1.2,
+              ),
             ),
-            boxShadow: [
+            shadows: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.12),
                 blurRadius: 28,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _buildPillNavBtn(index: 0, iconName: 'home', isDark: isDark),
-              _buildPillNavBtn(index: 1, iconName: 'splits', isDark: isDark),
-              _buildPillNavBtn(index: 2, iconName: 'expense', isDark: isDark),
-              _buildPillNavBtn(index: 3, iconName: 'profile', isDark: isDark),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slotWidth = constraints.maxWidth / 4;
+              final capsuleHeight = constraints.maxHeight;
+              final capsuleWidth = (slotWidth - 8).clamp(66.0, 78.0);
+
+              return Stack(
+                children: [
+                  // 1. Sliding perfect stadium pill indicator
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    left: _activeTab * slotWidth + (slotWidth - capsuleWidth) / 2,
+                    top: (constraints.maxHeight - capsuleHeight) / 2,
+                    width: capsuleWidth,
+                    height: capsuleHeight,
+                    child: Container(
+                      decoration: ShapeDecoration(
+                        color: isDark ? Colors.white : Colors.black,
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+
+                  // 2. Clickable Tab Icons Row
+                  Row(
+                    children: [
+                      _buildPillNavBtn(index: 0, iconName: 'home', isDark: isDark),
+                      _buildPillNavBtn(index: 1, iconName: 'splits', isDark: isDark),
+                      _buildPillNavBtn(index: 2, iconName: 'expense', isDark: isDark),
+                      _buildPillNavBtn(index: 3, iconName: 'profile', isDark: isDark),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -448,26 +476,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final isActive = _activeTab == index;
 
     return Expanded(
-      child: InkWell(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _activeTab = index),
-        borderRadius: BorderRadius.circular(30),
         child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: isActive
-                  ? (isDark ? const Color(0xFF26262B) : const Color(0xFFECECEF))
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Opacity(
-              opacity: isActive ? 1.0 : 0.45,
-              child: AppSvgIcon(
-                iconName,
-                size: 42,
-              ),
-            ),
+          child: AppSvgIcon(
+            iconName,
+            size: 38,
+            forceDark: isActive ? !isDark : isDark,
           ),
         ),
       ),
