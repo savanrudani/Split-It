@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261105-05`
 * **Date**: 2026-11-05
-* **Commit**: Pending
+* **Commit**: `aec33c4`
 * **User Requirement**:
   - Deleting a friend from the Home screen was taking over 10–12 seconds with a frozen loading spinner dialog.
 * **Root Causes & Design**:
