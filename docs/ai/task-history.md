@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261105-04`
 * **Date**: 2026-11-05
-* **Commit**: Pending
+* **Commit**: `4a04319`
 * **User Requirement**:
   - In Add Friend screen, "People You May Know" recommendations showed users who were already friends, as well as the logged-in user themselves. Suggestions should exclusively show contacts who are not already friends and never show the user themselves.
 * **Root Causes & Design**:
