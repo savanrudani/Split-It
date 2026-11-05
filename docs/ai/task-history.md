@@ -6,6 +6,77 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-08`
+* **Date**: 2026-11-05
+* **User Requirement**:
+  - Resolve remaining backlog bugs (Bugs 5–11) and user refinements across chat, split modal, and expense management:
+    - **Bug 5 & Cash Settle Direction**: Fix payment and settlement messages so cash settlement sets the actual user as sender, ensuring "You settled ₹X.XX" appears on sender's phone on the right and "[User Name] settled ₹X.XX" appears on recipient's phone on the left.
+    - **Bug 6**: Real-time read receipt double ticks: 1 grey tick for sent, 2 grey ticks for delivered, 2 green ticks for seen.
+    - **Bug 7 & Bottom Bar Stylization**: 
+      - Dynamic Slot 3 displays **`Settle`** (with stylized red 'S' and no icon, matching brand identity) when friend owes user, and **`Partial Pay`** when user owes friend.
+      - Removed duplicate Settle button from the top AppBar.
+      - Cash Settle modal includes a 1-tap green **`Settle All (₹X.XX)`** button.
+    - **Over-Settlement Support (Add-on)**: Allow users to settle amounts exceeding the pending balance (e.g. paying with a ₹100 note on a ₹78 balance). Real-time helper card with multi-color dynamic amounts (`enteredCashAmt` in vibrant green, `overSettleExtra` in amber, `owedAmount` in slate, and resulting debt in bold red) clearly explains the resulting reverse balance. Ledger symmetry is strictly maintained.
+    - **Cash Settlement Modal Layout & Keyboard Avoidance**:
+      - Changed input placeholder to `"Enter cash or settle amount"`.
+      - Dynamic layout adaptation: While typing with the keyboard open, entering an amount exceeding pending dynamically replaces the "Settle All" button at the top with the multi-colored over-settlement explanation note. Because it replaces rather than expands, the dialog's total height remains unchanged, ensuring the **Cancel** and **Settle** buttons stay 100% visible and tappable directly above the keyboard without dismissing it.
+      - When the keyboard is dismissed, the modal reveals the complete card with both "Settle All" and the custom over-settle amount/note, enabling users to settle either if their intent changes.
+    - **Settlement SVG Vector Integration**:
+      - Created clean standard SVG vector assets (`settlement.svg` and `settlement_light.svg`) with responsive `viewBox="0 0 3030 1608"` without namespace prefix conflicts.
+      - Displayed `AppSvgIcon('settlement', size: 36)` on the Cash Settle modal header and `AppSvgIcon('settlement', size: 20)` in `PaymentCard` for cash settlements.
+    - **Bug 8**: Smart friend sorting in Split modal by frequency of splits (last 30 days count desc -> total splits count desc -> alphabetical). Hidden numeric split counts from UI per user instruction.
+    - **Bugs 9 & 10 & Field Shake Animation**: Form validation warnings in red, physical field shake animation (`ShakeWidget`), haptic vibration feedback (`HapticFeedback.vibrate()`), and ₹999,999 boundary limit across Partial Pay, Money Request, Cash Settle, Split, and Add Expense modals.
+    - **Bug 11**: Chat card border accent stripes on the left for sent messages (`isMe`) and on the right for received messages (`!isMe`).
+    - **Dark Mode Bubble Contrast (Bug 6 in user list)**: In Dark Mode, sent bubbles render in crisp white with dark text, and received bubbles render in elevated dark charcoal with border, eliminating the lack of contrast where sent and received messages looked identical.
+* **Root Causes & Design**:
+  - `PaymentCard` cash settle recorded `senderUid: friend.uid`, inverting `isMe` on sender's and receiver's devices.
+  - Read receipts only checked `lastRead`, omitting a delivered timestamp check for double grey ticks.
+  - Chat bottom bar showed redundant actions, while top AppBar had a duplicate button.
+  - Friend selection in `SplitModal` displayed friends unsorted by interaction frequency.
+  - Input modals lacked physical visual shake feedback on validation failure.
+  - Dark mode message bubbles used near-identical shades (`#1A1A1A` vs `#121212`) on a black background.
+* **Implementation Details**:
+  1. `spilt_native/lib/core/widgets/shake_widget.dart`:
+     - Implemented decaying sine-wave horizontal shake animation widget for form validation errors.
+  2. `spilt_native/lib/presentation/screens/chat/chat_screen.dart` & chat card widgets:
+     - Cash settle records `senderUid: widget.user.uid` so sender sees "You settled ₹X.XX" on the right, and recipient sees "[User Name] settled ₹X.XX" on the left.
+     - Removed duplicate Settle button from `_buildAppBar`.
+     - In `_buildCashModal`, enabled settling amounts greater than `owedAmount` with real-time informative feedback explaining the reversed balance.
+     - Added `ShakeWidget` to Request Money, Partial Pay, and Cash Settle fields with vibration and red error warnings.
+     - `_getMsgStatus`: returns `'seen'` when `sec <= _friendLastRead`, `'delivered'` when `sec <= _friendLastDelivered`, and `'sent'` otherwise.
+     - Updated double ticks across `MessageBubble`, `SplitCard`, `PaymentCard`, `MoneyRequestCard`, `PaymentRequestCard`, `PendingPaymentCard`: 2 green ticks (`#22C55E`) for seen, 2 grey ticks (`#999999`) for delivered, 1 grey tick for sent.
+     - Updated border styling across all chat cards: left accent border for sent (`isMe`), right accent border for received (`!isMe`).
+  3. `spilt_native/lib/presentation/screens/chat/widgets/chat_bottom_bar.dart`:
+     - Settle in Slot 3 renders with red 'S' (`RichText`) and no icon, removing emoji/icon per user instruction.
+  4. `spilt_native/lib/presentation/screens/chat/widgets/message_bubble.dart`:
+     - In Dark Mode, sent messages render in crisp white (`Colors.white`) with black text, while received messages render in dark charcoal (`#1E1E22`) with white text and subtle border.
+  5. `spilt_native/lib/presentation/screens/split/split_modal.dart`:
+     - Friends sorted by: splits in last 30 days desc -> all-time splits desc -> alphabetical name. Numeric split counts omitted from UI.
+     - Added `ShakeWidget` to split name and total amount fields.
+  6. `spilt_native/lib/presentation/screens/expense_tab/expense_tab_screen.dart`:
+     - Added `ShakeWidget` to expense name and amount fields with vibration and ₹999,999 upper bound.
+* **Behavior Before**:
+  - Payment cards displayed confusing self-names.
+  - Ticks did not distinguish delivered from seen.
+  - Bottom bar had redundant buttons; no 1-tap settle all.
+  - Friend list in split modal did not prioritize frequent split partners.
+  - Modals lacked vibration and upper limit bounds.
+  - Border stripes were inconsistent across sent/received cards.
+* **Behavior After**:
+  - Accurate payment card descriptions with partner names and clean "settled" wording.
+  - WhatsApp-grade read receipts (1 grey tick, 2 grey ticks, 2 green ticks).
+  - Context-aware bottom bar with 1-tap Settle All.
+  - Smart split modal friend sorting by recent and all-time splits.
+  - Robust validations with red error text, vibration, and ₹999,999 ceiling.
+  - Sender-aligned accent stripes on chat cards (left for sent, right for received).
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 26.2s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Succeeded (27.3MB in 195s).
+  * Installed via ADB (`adb install -r -d -t`) onto physical OnePlus 12R (`a12e2aa9`) and launched for user verification.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-07`
 * **Date**: 2026-11-05
 * **Commit**: `545ad0a`

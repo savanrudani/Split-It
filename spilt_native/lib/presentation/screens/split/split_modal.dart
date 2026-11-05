@@ -1,4 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/chat_id.dart';
@@ -7,6 +9,7 @@ import '../../../data/models/friend_model.dart';
 import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
+import '../../../core/widgets/shake_widget.dart';
 import 'widgets/general_calculator.dart';
 
 class _ItemEntry {
@@ -64,6 +67,13 @@ class _SplitModalState extends State<SplitModal> {
 
   bool _loading = false;
   String _error = '';
+
+  final _splitNameShakeKey = GlobalKey<ShakeWidgetState>();
+  final _splitTotalShakeKey = GlobalKey<ShakeWidgetState>();
+
+  // Split frequencies for smart friend sorting
+  Map<String, int> _recentSplitsCount = {};
+  Map<String, int> _totalSplitsCount = {};
 
   // Preview data
   Map<String, double> _splitDetails = {};
@@ -144,6 +154,49 @@ class _SplitModalState extends State<SplitModal> {
       _step = _selectedFriends.isNotEmpty ? 'form' : 'friends';
     }
     _initParticipantControllers();
+    _loadSplitFrequencies();
+  }
+
+  Future<void> _loadSplitFrequencies() async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('splits')
+          .where('participants', arrayContains: widget.user.uid)
+          .get();
+
+      final now = DateTime.now();
+      final Map<String, int> recent = {};
+      final Map<String, int> total = {};
+
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final participants = List<String>.from(data['participants'] ?? []);
+        final ts = data['createdAt'];
+        DateTime? dt;
+        if (ts is Timestamp) {
+          dt = ts.toDate();
+        } else if (ts is String) {
+          dt = DateTime.tryParse(ts);
+        }
+
+        final isRecent = dt != null && now.difference(dt).inDays <= 30;
+
+        for (final p in participants) {
+          if (p == widget.user.uid || p == 'me') continue;
+          total[p] = (total[p] ?? 0) + 1;
+          if (isRecent) {
+            recent[p] = (recent[p] ?? 0) + 1;
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _recentSplitsCount = recent;
+          _totalSplitsCount = total;
+        });
+      }
+    } catch (_) {}
   }
 
   void _initParticipantControllers() {
@@ -175,7 +228,7 @@ class _SplitModalState extends State<SplitModal> {
 
   double get _itemsTotal => _items.fold(
         0.0,
-        (sum, item) => sum + (double.tryParse(item.price.text.trim()) ?? 0.0),
+        (acc, item) => acc + (double.tryParse(item.price.text.trim()) ?? 0.0),
       );
 
   double get _total => _useItems
@@ -199,14 +252,25 @@ class _SplitModalState extends State<SplitModal> {
     final name = _splitNameController.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Give this split a name.');
+      _splitNameShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
       return false;
     }
     if (_total <= 0) {
       setState(() => _error = 'Enter a valid total amount.');
+      _splitTotalShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return false;
+    }
+    if (_total > 999999.0) {
+      setState(() => _error = 'Split amount cannot exceed ₹9,99,999.');
+      _splitTotalShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
       return false;
     }
     if (_selectedFriends.isEmpty) {
       setState(() => _error = 'Select at least one friend.');
+      HapticFeedback.vibrate();
       return false;
     }
 
@@ -231,6 +295,7 @@ class _SplitModalState extends State<SplitModal> {
 
       if (totalExtra > _total) {
         setState(() => _error = 'Extra amounts (₹${totalExtra.toStringAsFixed(2)}) exceed total (₹${_total.toStringAsFixed(2)}).');
+        HapticFeedback.vibrate();
         return false;
       }
 
@@ -279,6 +344,7 @@ class _SplitModalState extends State<SplitModal> {
 
       if ((sum - _total).abs() > 0.01) {
         setState(() => _error = 'Amounts must add up to ₹${_total.toStringAsFixed(2)}. Currently ₹${sum.toStringAsFixed(2)}.');
+        HapticFeedback.vibrate();
         return false;
       }
     }
@@ -512,6 +578,20 @@ class _SplitModalState extends State<SplitModal> {
       if (_friendSearch.isEmpty) return true;
       return f.name.toLowerCase().contains(_friendSearch.toLowerCase());
     }).toList();
+
+    filtered.sort((a, b) {
+      final aRecent = _recentSplitsCount[a.uid] ?? 0;
+      final bRecent = _recentSplitsCount[b.uid] ?? 0;
+      if (bRecent != aRecent) {
+        return bRecent.compareTo(aRecent); // Higher recent splits first
+      }
+      final aTotal = _totalSplitsCount[a.uid] ?? 0;
+      final bTotal = _totalSplitsCount[b.uid] ?? 0;
+      if (bTotal != aTotal) {
+        return bTotal.compareTo(aTotal); // Higher all-time splits first
+      }
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -802,14 +882,17 @@ class _SplitModalState extends State<SplitModal> {
           // Split Name
           const Text('Split Name', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
           const SizedBox(height: 6),
-          TextField(
-            controller: _splitNameController,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(
-              hintText: 'e.g. Dinner, Groceries, Petrol',
-              filled: true,
-              fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+          ShakeWidget(
+            key: _splitNameShakeKey,
+            child: TextField(
+              controller: _splitNameController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                hintText: 'e.g. Dinner, Groceries, Petrol',
+                filled: true,
+                fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -993,17 +1076,20 @@ class _SplitModalState extends State<SplitModal> {
           ] else ...[
             const Text('Total Amount', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             const SizedBox(height: 6),
-            TextField(
-              controller: _manualTotalController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                prefixText: '₹ ',
-                hintText: 'Enter total',
-                filled: true,
-                fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ShakeWidget(
+              key: _splitTotalShakeKey,
+              child: TextField(
+                controller: _manualTotalController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  prefixText: '₹ ',
+                  hintText: 'Enter total',
+                  filled: true,
+                  fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+                onChanged: (_) => setState(() {}),
               ),
-              onChanged: (_) => setState(() {}),
             ),
           ],
 

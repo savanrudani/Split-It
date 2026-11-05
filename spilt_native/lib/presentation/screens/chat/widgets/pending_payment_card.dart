@@ -49,8 +49,13 @@ class PendingPaymentCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF2E0A0A) : const Color(0xFFFFF5F5),
               borderRadius: BorderRadius.circular(14),
-              border: const Border(
-                left: BorderSide(color: Color(0xFFE74C3C), width: 4),
+              border: Border(
+                left: isMe
+                    ? const BorderSide(color: Color(0xFFE74C3C), width: 4)
+                    : BorderSide.none,
+                right: !isMe
+                    ? const BorderSide(color: Color(0xFFE74C3C), width: 4)
+                    : BorderSide.none,
               ),
               boxShadow: [
                 BoxShadow(
@@ -87,7 +92,7 @@ class PendingPaymentCard extends StatelessWidget {
                 if (isMe) ...[
                   const SizedBox(width: 4),
                   Text(
-                    status == 'seen' ? '✓✓' : '✓',
+                    (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -232,7 +237,7 @@ class PendingPaymentCard extends StatelessWidget {
                   if (isMe) ...[
                     const SizedBox(width: 4),
                     Text(
-                      status == 'seen' ? '✓✓' : '✓',
+                      (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

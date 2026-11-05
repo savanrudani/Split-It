@@ -8,12 +8,14 @@ class PaymentCard extends StatelessWidget {
   final bool isMe;
   final String timeStr;
   final String status;
+  final String partnerName;
   final VoidCallback onLongPress;
 
   const PaymentCard({
     super.key,
     required this.message,
     required this.isMe,
+    this.partnerName = 'Friend',
     this.timeStr = '',
     this.status = 'sent',
     required this.onLongPress,
@@ -24,11 +26,7 @@ class PaymentCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final amount = message.amount ?? 0.0;
     final isCash = message.method == 'cash';
-    final isPayer = isMe;
-    final confirmedName = message.confirmedByName;
-    final otherName = (confirmedName != null && confirmedName.isNotEmpty)
-        ? confirmedName
-        : (message.senderName.isNotEmpty ? message.senderName : 'Friend');
+    final name = partnerName.isNotEmpty ? partnerName : 'Friend';
 
     final Color bgColor;
     final Color borderColor;
@@ -46,13 +44,13 @@ class PaymentCard extends StatelessWidget {
 
     final String text;
     if (isCash) {
-      text = isPayer
-          ? 'You paid $otherName ${Formatters.currency(amount)} in cash'
-          : '$otherName paid you ${Formatters.currency(amount)} in cash';
+      text = isMe
+          ? 'You settled ${Formatters.currency(amount)}'
+          : '$name settled ${Formatters.currency(amount)}';
     } else {
-      text = isPayer
-          ? 'You paid to $otherName ${Formatters.currency(amount)}'
-          : '$otherName paid to you ${Formatters.currency(amount)}';
+      text = isMe
+          ? 'You paid to $name ${Formatters.currency(amount)}'
+          : '$name paid to you ${Formatters.currency(amount)}';
     }
 
     return Align(
@@ -66,7 +64,10 @@ class PaymentCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(14),
-            border: Border(left: BorderSide(color: borderColor, width: 4)),
+            border: Border(
+              left: isMe ? BorderSide(color: borderColor, width: 4) : BorderSide.none,
+              right: !isMe ? BorderSide(color: borderColor, width: 4) : BorderSide.none,
+            ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
@@ -80,7 +81,7 @@ class PaymentCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               isCash
-                  ? const Text('💵', style: TextStyle(fontSize: 18))
+                  ? const AppSvgIcon('settlement', size: 20)
                   : const AppSvgIcon('pay', size: 18),
               const SizedBox(width: 8),
               Flexible(
@@ -104,7 +105,7 @@ class PaymentCard extends StatelessWidget {
               if (isMe) ...[
                 const SizedBox(width: 4),
                 Text(
-                  status == 'seen' ? '✓✓' : '✓',
+                  (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,

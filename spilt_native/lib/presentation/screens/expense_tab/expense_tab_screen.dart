@@ -5,6 +5,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/month_year_nav.dart';
+import '../../../core/widgets/shake_widget.dart';
 import '../../../data/models/expense_model.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/user_model.dart';
@@ -38,6 +39,9 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
   DateTime _selectedDate = DateTime.now();
   bool _showAddModal = false;
   bool _savingExpense = false;
+  String _expenseError = '';
+  final _expenseNameShakeKey = GlobalKey<ShakeWidgetState>();
+  final _expenseAmountShakeKey = GlobalKey<ShakeWidgetState>();
 
   final Set<String> _expandedExpenseIds = {};
   ExpenseModel? _deleteTarget;
@@ -87,11 +91,32 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
   }
 
   Future<void> _handleSaveExpense() async {
+    if (_savingExpense) return;
     final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _expenseError = 'Please enter an expense name');
+      _expenseNameShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
     final amt = double.tryParse(_amountController.text.trim()) ?? 0.0;
-    if (name.isEmpty || amt <= 0 || _savingExpense) return;
+    if (amt <= 0) {
+      setState(() => _expenseError = 'Please enter a valid amount');
+      _expenseAmountShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
+    if (amt > 999999.0) {
+      setState(() => _expenseError = 'Expense cannot exceed ₹9,99,999');
+      _expenseAmountShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
 
-    setState(() => _savingExpense = true);
+    setState(() {
+      _savingExpense = true;
+      _expenseError = '';
+    });
     final note = _noteController.text.trim();
 
     try {
@@ -109,6 +134,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
       _selectedDate = DateTime.now();
       setState(() {
         _showAddModal = false;
+        _expenseError = '';
         _savingExpense = false;
       });
     } catch (_) {
@@ -238,7 +264,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                               _selectedExpense = null;
                             });
                           } else {
-                            setState(() => _showAddModal = true);
+                            setState(() {
+                              _expenseError = '';
+                              _showAddModal = true;
+                            });
                           }
                         },
                         child: Center(
@@ -778,7 +807,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
   Widget _buildAddExpenseModal(bool isDark) {
     return Positioned.fill(
       child: GestureDetector(
-        onTap: () => setState(() => _showAddModal = false),
+        onTap: () => setState(() {
+          _expenseError = '';
+          _showAddModal = false;
+        }),
         child: Container(
           color: Colors.black.withValues(alpha: 0.6),
           alignment: Alignment.center,
@@ -804,44 +836,50 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    TextField(
-                      controller: _nameController,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Expense name *',
-                        hintStyle: TextStyle(
-                          color: isDark ? Colors.white38 : const Color(0xFF888888),
+                    ShakeWidget(
+                      key: _expenseNameShakeKey,
+                      child: TextField(
+                        controller: _nameController,
+                        style: TextStyle(
+                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
                         ),
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
+                        decoration: InputDecoration(
+                          hintText: 'Expense name *',
+                          hintStyle: TextStyle(
+                            color: isDark ? Colors.white38 : const Color(0xFF888888),
+                          ),
+                          filled: true,
+                          fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: _amountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Amount ₹ *',
-                        hintStyle: TextStyle(
-                          color: isDark ? Colors.white38 : const Color(0xFF888888),
+                    ShakeWidget(
+                      key: _expenseAmountShakeKey,
+                      child: TextField(
+                        controller: _amountController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: TextStyle(
+                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
                         ),
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
+                        decoration: InputDecoration(
+                          hintText: 'Amount ₹ *',
+                          hintStyle: TextStyle(
+                            color: isDark ? Colors.white38 : const Color(0xFF888888),
+                          ),
+                          filled: true,
+                          fillColor: isDark ? const Color(0xFF252540) : const Color(0xFFF7F8FC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -908,14 +946,28 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                    if (_expenseError.isNotEmpty) ...[
+                      Text(
+                        _expenseError,
+                        style: const TextStyle(
+                          color: Color(0xFFEF4444),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
 
                     // Actions
                     Row(
                       children: [
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: () => setState(() => _showAddModal = false),
+                            onPressed: () => setState(() {
+                              _expenseError = '';
+                              _showAddModal = false;
+                            }),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               side: BorderSide(

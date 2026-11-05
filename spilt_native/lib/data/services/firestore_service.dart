@@ -535,11 +535,21 @@ class FirestoreService {
     });
   }
 
-  /// Mark chat as read
+  /// Mark chat as read & delivered
   Future<void> markChatAsRead(String myUid, String friendUid) async {
     final cid = getChatId(myUid, friendUid);
+    final now = FieldValue.serverTimestamp();
     await _db.collection('chatReads').doc('${cid}_$myUid').set({
-      'lastRead': FieldValue.serverTimestamp(),
+      'lastRead': now,
+      'lastDelivered': now,
+    }, SetOptions(merge: true));
+  }
+
+  /// Mark chat as delivered
+  Future<void> markChatAsDelivered(String myUid, String friendUid) async {
+    final cid = getChatId(myUid, friendUid);
+    await _db.collection('chatReads').doc('${cid}_$myUid').set({
+      'lastDelivered': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
 

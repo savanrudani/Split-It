@@ -6,18 +6,38 @@ import '../../../../data/models/message_model.dart';
 class MessageBubble extends StatelessWidget {
   final MessageModel message;
   final bool isMe;
+  final String status;
   final VoidCallback onLongPress;
 
   const MessageBubble({
     super.key,
     required this.message,
     required this.isMe,
+    this.status = 'sent',
     required this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final bubbleColor = isMe
+        ? (isDark ? Colors.white : AppColors.gradientStart)
+        : (isDark ? const Color(0xFF1E1E22) : Colors.white);
+
+    final textColor = isMe
+        ? (isDark ? Colors.black : Colors.white)
+        : (isDark ? Colors.white : AppColors.textLight);
+
+    final timeColor = isMe
+        ? (isDark ? Colors.black54 : Colors.white.withValues(alpha: 0.7))
+        : const Color(0xFF999999);
+
+    final tickColor = isMe
+        ? (status == 'seen'
+            ? const Color(0xFF22C55E)
+            : (isDark ? Colors.black45 : Colors.white70))
+        : Colors.transparent;
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -28,9 +48,13 @@ class MessageBubble extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isMe
-                ? AppColors.gradientStart
-                : (isDark ? AppColors.cardDark : Colors.white),
+            color: bubbleColor,
+            border: isMe
+                ? null
+                : Border.all(
+                    color: isDark ? AppColors.borderDark : const Color(0xFFE5E5EA),
+                    width: 1,
+                  ),
             borderRadius: BorderRadius.only(
               topLeft: const Radius.circular(16),
               topRight: const Radius.circular(16),
@@ -52,7 +76,7 @@ class MessageBubble extends StatelessWidget {
                 message.text ?? '',
                 style: TextStyle(
                   fontSize: 14,
-                  color: isMe ? Colors.white : (isDark ? AppColors.textDark : AppColors.textLight),
+                  color: textColor,
                 ),
               ),
               const SizedBox(height: 4),
@@ -63,12 +87,19 @@ class MessageBubble extends StatelessWidget {
                     Formatters.formatTime(message.createdAt),
                     style: TextStyle(
                       fontSize: 10,
-                      color: isMe ? Colors.white.withValues(alpha: 0.7) : const Color(0xFF999999),
+                      color: timeColor,
                     ),
                   ),
                   if (isMe) ...[
                     const SizedBox(width: 4),
-                    const Text('✓', style: TextStyle(fontSize: 10, color: Colors.white70)),
+                    Text(
+                      (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: tickColor,
+                      ),
+                    ),
                   ],
                 ],
               ),

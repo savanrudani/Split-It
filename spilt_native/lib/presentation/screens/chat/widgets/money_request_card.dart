@@ -44,11 +44,19 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
           decoration: BoxDecoration(
             color: isDark ? AppColors.cardDark : AppColors.cardLight,
             borderRadius: BorderRadius.circular(16),
-            border: const Border(
-              left: BorderSide(
-                color: AppColors.brandRed,
-                width: 4,
-              ),
+            border: Border(
+              left: widget.isMe
+                  ? const BorderSide(
+                      color: AppColors.brandRed,
+                      width: 4,
+                    )
+                  : BorderSide.none,
+              right: !widget.isMe
+                  ? const BorderSide(
+                      color: AppColors.brandRed,
+                      width: 4,
+                    )
+                  : BorderSide.none,
             ),
             boxShadow: [
               BoxShadow(
@@ -145,7 +153,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                   if (widget.isMe && widget.status != null) ...[
                     const SizedBox(width: 3),
                     Text(
-                      widget.status == 'seen' ? '✓✓' : '✓',
+                      (widget.status == 'seen' || widget.status == 'delivered') ? '✓✓' : '✓',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,

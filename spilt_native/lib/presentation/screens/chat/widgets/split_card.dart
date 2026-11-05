@@ -108,12 +108,22 @@ class _SplitCardState extends State<SplitCard> {
                 : (isDark ? AppColors.cardDark : AppColors.cardLight),
             borderRadius: BorderRadius.circular(16),
             border: Border(
-              left: BorderSide(
-                color: widget.settled
-                    ? AppColors.positiveGreen
-                    : AppColors.brandRed,
-                width: 4,
-              ),
+              left: widget.isMe
+                  ? BorderSide(
+                      color: widget.settled
+                          ? AppColors.positiveGreen
+                          : AppColors.brandRed,
+                      width: 4,
+                    )
+                  : BorderSide.none,
+              right: !widget.isMe
+                  ? BorderSide(
+                      color: widget.settled
+                          ? AppColors.positiveGreen
+                          : AppColors.brandRed,
+                      width: 4,
+                    )
+                  : BorderSide.none,
             ),
             boxShadow: [
               BoxShadow(
@@ -324,7 +334,7 @@ class _SplitCardState extends State<SplitCard> {
                   if (widget.isMe && widget.status != null) ...[
                     const SizedBox(width: 3),
                     Text(
-                      widget.status == 'seen' ? '✓✓' : '✓',
+                      (widget.status == 'seen' || widget.status == 'delivered') ? '✓✓' : '✓',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,

@@ -15,6 +15,7 @@ class ChatBottomBar extends StatelessWidget {
   final VoidCallback onRemindTap;
   final VoidCallback onRequestTap;
   final VoidCallback onPartialPayTap;
+  final VoidCallback onSettleTap;
   final VoidCallback onSend;
 
   const ChatBottomBar({
@@ -30,6 +31,7 @@ class ChatBottomBar extends StatelessWidget {
     required this.onRemindTap,
     required this.onRequestTap,
     required this.onPartialPayTap,
+    required this.onSettleTap,
     required this.onSend,
   });
 
@@ -104,15 +106,43 @@ class ChatBottomBar extends StatelessWidget {
               ),
               const SizedBox(width: 8),
 
-              // Slot 3: Partial Pay (enabled only if iOwe and no pending payment)
+              // Slot 3: Settle (when friendOwes) OR Partial Pay (when iOwe)
               Expanded(
-                child: _buildActionButton(
-                  isDark: isDark,
-                  enabled: iOwe && !hasPendingPayment && !isBusy,
-                  icon: const AppSvgIcon('partial_pay', size: 22),
-                  label: 'Partial Pay',
-                  onTap: (iOwe && !hasPendingPayment && !isBusy) ? onPartialPayTap : null,
-                ),
+                child: friendOwes
+                    ? _buildActionButton(
+                        isDark: isDark,
+                        enabled: !isBusy,
+                        customLabel: RichText(
+                          text: TextSpan(
+                            children: [
+                              const TextSpan(
+                                text: 'S',
+                                style: TextStyle(
+                                  color: AppColors.brandRed,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              TextSpan(
+                                text: 'ettle',
+                                style: TextStyle(
+                                  color: isDark ? Colors.white : Colors.black,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onTap: !isBusy ? onSettleTap : null,
+                      )
+                    : _buildActionButton(
+                        isDark: isDark,
+                        enabled: iOwe && !hasPendingPayment && !isBusy,
+                        icon: const AppSvgIcon('partial_pay', size: 22),
+                        label: 'Partial Pay',
+                        onTap: (iOwe && !hasPendingPayment && !isBusy) ? onPartialPayTap : null,
+                      ),
               ),
             ],
           ),
@@ -215,8 +245,9 @@ class ChatBottomBar extends StatelessWidget {
     required bool enabled,
     bool isPay = false,
     bool isRemind = false,
-    required Widget icon,
-    required String label,
+    Widget? icon,
+    String? label,
+    Widget? customLabel,
     VoidCallback? onTap,
   }) {
     Gradient? gradient;
@@ -265,20 +296,25 @@ class ChatBottomBar extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            icon,
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
+            if (icon != null) ...[
+              icon,
+              const SizedBox(width: 6),
+            ],
+            if (customLabel != null)
+              customLabel
+            else if (label != null)
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
           ],
         ),
       ),

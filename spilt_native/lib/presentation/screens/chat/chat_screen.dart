@@ -9,7 +9,9 @@ import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/chat_id.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/upi_apps.dart';
+import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/shake_widget.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/message_model.dart';
 import '../../../data/models/split_model.dart';
@@ -61,6 +63,7 @@ class _ChatScreenState extends State<ChatScreen> {
   // Read receipts tracking
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _chatReadsSub;
   int _friendLastRead = 0;
+  int _friendLastDelivered = 0;
 
   // Reminder cooldown
   bool _isRemindCooldown = false;
@@ -79,14 +82,20 @@ class _ChatScreenState extends State<ChatScreen> {
   final _requestAmountController = TextEditingController();
   final _requestNoteController = TextEditingController();
   bool _showRequestModal = false;
+  String _requestMoneyError = '';
+  final _requestShakeKey = GlobalKey<ShakeWidgetState>();
 
   // Cash Settle Modal
   final _cashAmountController = TextEditingController();
   bool _showCashModal = false;
+  String _cashSettleError = '';
+  final _cashShakeKey = GlobalKey<ShakeWidgetState>();
 
   // Partial Pay Modal
   final _partialPayController = TextEditingController();
   bool _showPartialModal = false;
+  String _partialPayError = '';
+  final _partialPayShakeKey = GlobalKey<ShakeWidgetState>();
 
   // Delete Request for Split
   MessageModel? _splitDeleteTarget;
@@ -144,13 +153,25 @@ class _ChatScreenState extends State<ChatScreen> {
         .listen((snap) {
       if (snap.exists) {
         final lr = snap.data()?['lastRead'];
-        int sec = 0;
+        final ld = snap.data()?['lastDelivered'];
+        int secRead = 0;
+        int secDelivered = 0;
         if (lr is Timestamp) {
-          sec = lr.seconds;
+          secRead = lr.seconds;
         } else if (lr is DateTime) {
-          sec = lr.millisecondsSinceEpoch ~/ 1000;
+          secRead = lr.millisecondsSinceEpoch ~/ 1000;
         }
-        if (mounted) setState(() => _friendLastRead = sec);
+        if (ld is Timestamp) {
+          secDelivered = ld.seconds;
+        } else if (ld is DateTime) {
+          secDelivered = ld.millisecondsSinceEpoch ~/ 1000;
+        }
+        if (mounted) {
+          setState(() {
+            _friendLastRead = secRead;
+            _friendLastDelivered = secDelivered;
+          });
+        }
       }
     });
   }
@@ -245,7 +266,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (msg.senderUid != widget.user.uid) return 'received';
     final sec = (msg.createdAt?.millisecondsSinceEpoch ?? 0) ~/ 1000;
     if (sec <= 0) return 'sending';
-    return sec <= _friendLastRead ? 'seen' : 'sent';
+    if (_friendLastRead > 0 && sec <= _friendLastRead) return 'seen';
+    if (_friendLastDelivered > 0 && sec <= _friendLastDelivered) return 'delivered';
+    return 'sent';
   }
 
   // Send normal text message
@@ -301,11 +324,24 @@ class _ChatScreenState extends State<ChatScreen> {
   // Handle Money Request
   Future<void> _handleSendMoneyRequest() async {
     final amt = double.tryParse(_requestAmountController.text.trim()) ?? 0.0;
-    if (amt <= 0 || _isBusy) return;
+    if (_isBusy) return;
+    if (amt <= 0) {
+      setState(() => _requestMoneyError = 'Please enter a valid amount');
+      _requestShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
+    if (amt > 999999.0) {
+      setState(() => _requestMoneyError = 'Amount cannot exceed ₹9,99,999');
+      _requestShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
     final note = _requestNoteController.text.trim();
 
     setState(() {
       _showRequestModal = false;
+      _requestMoneyError = '';
       _isBusy = true;
     });
     _requestAmountController.clear();
@@ -601,6 +637,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 return PaymentCard(
                                   message: msg,
                                   isMe: isMe,
+                                  partnerName: widget.friend.name,
                                   timeStr: timeStr,
                                   status: status,
                                   onLongPress: () => _showMessageDeleteSheet(msg),
@@ -636,6 +673,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 return MessageBubble(
                                   message: msg,
                                   isMe: isMe,
+                                  status: status,
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
                             }
@@ -664,8 +702,18 @@ class _ChatScreenState extends State<ChatScreen> {
                         isBusy: _isBusy,
                         onPayTap: () => _openPaymentSheet(balance.abs()),
                         onRemindTap: () => _handleRemind(balance),
-                        onRequestTap: () => setState(() => _showRequestModal = true),
-                        onPartialPayTap: () => setState(() => _showPartialModal = true),
+                        onRequestTap: () => setState(() {
+                          _requestMoneyError = '';
+                          _showRequestModal = true;
+                        }),
+                        onPartialPayTap: () => setState(() {
+                          _partialPayError = '';
+                          _showPartialModal = true;
+                        }),
+                        onSettleTap: () => setState(() {
+                          _cashSettleError = '';
+                          _showCashModal = true;
+                        }),
                         onSend: _handleSendMessage,
                       );
                     },
@@ -780,8 +828,6 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context, double balance, bool isDark) {
-    final friendOwes = balance > 0.009;
-
     return PreferredSize(
       preferredSize: const Size.fromHeight(56),
       child: Container(
@@ -832,58 +878,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ],
                   ),
                 ),
-                if (friendOwes)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Center(
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            _cashAmountController.clear();
-                            setState(() => _showCashModal = true);
-                          },
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.black.withValues(alpha: 0.08)
-                                  : Colors.white.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.black.withValues(alpha: 0.20)
-                                    : Colors.white.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: RichText(
-                              text: TextSpan(
-                                children: [
-                                  const TextSpan(
-                                    text: 'S',
-                                    style: TextStyle(
-                                      color: AppColors.brandRed,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: 'ettle',
-                                    style: TextStyle(
-                                      color: isDark ? Colors.black : Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                const SizedBox(width: 12),
               ],
             ),
           ),
@@ -946,140 +941,341 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _buildOverSettleNote(
+    bool isDark,
+    double enteredCashAmt,
+    double overSettleExtra,
+    double owedAmount,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF2E2210) : const Color(0xFFFFF9E6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isDark ? const Color(0xFF8A6510) : const Color(0xFFFFD166),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('💡 ', style: TextStyle(fontSize: 14)),
+          Expanded(
+            child: RichText(
+              text: TextSpan(
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.35,
+                  color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+                ),
+                children: [
+                  const TextSpan(text: 'Settling '),
+                  TextSpan(
+                    text: Formatters.currency(enteredCashAmt),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A),
+                    ),
+                  ),
+                  const TextSpan(text: ' is '),
+                  TextSpan(
+                    text: Formatters.currency(overSettleExtra),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+                    ),
+                  ),
+                  const TextSpan(text: ' more than pending ('),
+                  TextSpan(
+                    text: Formatters.currency(owedAmount),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
+                  ),
+                  TextSpan(text: '). You will now owe ${widget.friend.name} '),
+                  TextSpan(
+                    text: Formatters.currency(overSettleExtra),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+                    ),
+                  ),
+                  const TextSpan(text: '.'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCashModal(double owedAmount) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final enteredCashAmt = double.tryParse(_cashAmountController.text.trim()) ?? 0.0;
+    final isOverSettle = enteredCashAmt > (owedAmount + 0.009);
+    final overSettleExtra = isOverSettle ? (enteredCashAmt - owedAmount) : 0.0;
+    final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
+    final rawKeyboard = View.of(context).viewInsets.bottom / View.of(context).devicePixelRatio;
+    final isKeyboardOpen = rawKeyboard > 50 || keyboardHeight > 50;
 
     return Positioned.fill(
       child: GestureDetector(
-        onTap: () => setState(() => _showCashModal = false),
+        onTap: () {
+          if (FocusScope.of(context).hasFocus) {
+            FocusScope.of(context).unfocus();
+          } else {
+            setState(() {
+              _showCashModal = false;
+              _cashSettleError = '';
+            });
+          }
+        },
         child: Container(
           color: Colors.black.withValues(alpha: 0.6),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: GestureDetector(
-            onTap: () {},
-            child: Material(
-              color: isDark ? const Color(0xFF141416) : Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              elevation: 12,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: isDark ? Border.all(color: AppColors.borderDark) : null,
-                ),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Center(child: Text('🤝', style: TextStyle(fontSize: 36))),
-                    const SizedBox(height: 10),
-                    Center(
-                      child: Text(
-                        'Settlement',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Center(
-                      child: Text(
-                        'How much did ${widget.friend.name} settle with you?',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: isDark ? AppColors.textSubDark : const Color(0xFF888888)),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Center(
-                      child: Text(
-                        'Pending: ₹${owedAmount.toStringAsFixed(2)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _cashAmountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      autofocus: true,
-                      style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
-                      decoration: InputDecoration(
-                        hintText: 'Max ₹${owedAmount.toStringAsFixed(2)}',
-                        hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF1E1E24) : AppColors.mutedLight,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
+          child: AnimatedPadding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              bottom: keyboardHeight > 0 ? keyboardHeight : 0,
+            ),
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            child: GestureDetector(
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: Material(
+                color: isDark ? const Color(0xFF141416) : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                elevation: 12,
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height - keyboardHeight - 48,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: isDark ? Border.all(color: AppColors.borderDark) : null,
+                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => setState(() => _showCashModal = false),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark ? Colors.white70 : Colors.black87,
-                              side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        const Center(
+                          child: AppSvgIcon('settlement', size: 36),
+                        ),
+                        const SizedBox(height: 8),
+                        Center(
+                          child: Text(
+                            'Settlement',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
                             ),
-                            child: const Text('Cancel'),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () async {
-                              final amt = double.tryParse(_cashAmountController.text.trim()) ?? 0.0;
-                              if (amt <= 0) return;
-
-                              setState(() => _showCashModal = false);
-                              _cashAmountController.clear();
-
-                              await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
-                              await FirestoreService.instance.addMessage(_chatId, {
-                                'type': 'payment',
-                                'method': 'cash',
-                                'senderUid': widget.friend.uid,
-                                'senderName': widget.friend.name,
-                                'confirmedByUid': widget.user.uid,
-                                'confirmedByName': widget.user.name,
-                                'amount': amt,
-                                'text': 'Settled: ₹${amt.toStringAsFixed(2)}',
-                                'createdAt': DateTime.now(),
-                              });
-                              _scrollToBottom(true);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isDark ? Colors.white : Colors.black,
-                              foregroundColor: isDark ? Colors.black : Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            child: const Text('Settle', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Center(
+                          child: Text(
+                            'How much did ${widget.friend.name} settle with you?',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 13, color: isDark ? AppColors.textSubDark : const Color(0xFF888888)),
                           ),
+                        ),
+                        const SizedBox(height: 2),
+                        Center(
+                          child: Text(
+                            'Pending: ₹${owedAmount.toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        // When over-settling and keyboard is open, replace "Settle All" with the over-settle message
+                        // so the dialog height does not expand and push Cancel/Settle behind the keyboard.
+                        if (isOverSettle && isKeyboardOpen) ...[
+                          _buildOverSettleNote(isDark, enteredCashAmt, overSettleExtra, owedAmount),
+                        ] else ...[
+                          SizedBox(
+                            height: 44,
+                            child: ElevatedButton.icon(
+                              icon: const Icon(Icons.check_circle_outline, size: 18),
+                              label: Text(
+                                'Settle All (${Formatters.currency(owedAmount)})',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF27AE60),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () async {
+                                final amt = owedAmount;
+                                if (amt <= 0) return;
+
+                                setState(() => _showCashModal = false);
+                                _cashAmountController.clear();
+
+                                await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
+                                await FirestoreService.instance.addMessage(_chatId, {
+                                  'type': 'payment',
+                                  'method': 'cash',
+                                  'senderUid': widget.user.uid,
+                                  'senderName': widget.user.name,
+                                  'confirmedByUid': widget.user.uid,
+                                  'confirmedByName': widget.user.name,
+                                  'amount': amt,
+                                  'text': 'Settled: ${Formatters.currency(amt)}',
+                                  'createdAt': DateTime.now(),
+                                });
+                                _scrollToBottom(true);
+                              },
+                            ),
+                          ),
+                          // When keyboard is dismissed, show both Settle All and the over-settle note
+                          if (isOverSettle && !isKeyboardOpen) ...[
+                            const SizedBox(height: 10),
+                            _buildOverSettleNote(isDark, enteredCashAmt, overSettleExtra, owedAmount),
+                          ],
+                        ],
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(child: Divider(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Text(
+                                'OR CUSTOM AMOUNT',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white38 : const Color(0xFF888888),
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Expanded(child: Divider(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ShakeWidget(
+                          key: _cashShakeKey,
+                          child: TextField(
+                            controller: _cashAmountController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                            style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
+                            decoration: InputDecoration(
+                              hintText: 'Enter cash or settle amount',
+                              hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
+                              filled: true,
+                              fillColor: isDark ? const Color(0xFF1E1E24) : AppColors.mutedLight,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        if (_cashSettleError.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _cashSettleError,
+                            style: const TextStyle(
+                              color: Color(0xFFEF4444),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => setState(() {
+                                  _showCashModal = false;
+                                  _cashSettleError = '';
+                                }),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                                  side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                child: const Text('Cancel'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: () async {
+                                  final amt = double.tryParse(_cashAmountController.text.trim()) ?? 0.0;
+                                  if (amt <= 0) {
+                                    setState(() => _cashSettleError = 'Please enter a valid amount');
+                                    _cashShakeKey.currentState?.shake();
+                                    HapticFeedback.vibrate();
+                                    return;
+                                  }
+                                  if (amt > 999999.0) {
+                                    setState(() => _cashSettleError = 'Amount cannot exceed ₹9,99,999');
+                                    _cashShakeKey.currentState?.shake();
+                                    HapticFeedback.vibrate();
+                                    return;
+                                  }
+
+                                  setState(() {
+                                    _showCashModal = false;
+                                    _cashSettleError = '';
+                                  });
+                                  _cashAmountController.clear();
+
+                                  await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
+                                  await FirestoreService.instance.addMessage(_chatId, {
+                                    'type': 'payment',
+                                    'method': 'cash',
+                                    'senderUid': widget.user.uid,
+                                    'senderName': widget.user.name,
+                                    'confirmedByUid': widget.user.uid,
+                                    'confirmedByName': widget.user.name,
+                                    'amount': amt,
+                                    'text': 'Settled: ${Formatters.currency(amt)}',
+                                    'createdAt': DateTime.now(),
+                                  });
+                                  _scrollToBottom(true);
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: isDark ? Colors.white : Colors.black,
+                                  foregroundColor: isDark ? Colors.black : Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                child: const Text('Settle', style: TextStyle(fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1513,32 +1709,46 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              TextField(
-                controller: _requestAmountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                autofocus: true,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
-                decoration: InputDecoration(
-                  prefixText: '₹ ',
-                  prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
-                  hintText: '0.00',
-                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
-                  filled: true,
-                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+              ShakeWidget(
+                key: _requestShakeKey,
+                child: TextField(
+                  controller: _requestAmountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  autofocus: true,
+                  style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
+                  decoration: InputDecoration(
+                    prefixText: '₹ ',
+                    prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
+                    hintText: '0.00',
+                    hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
+                    filled: true,
+                    fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                    ),
                   ),
                 ),
               ),
+              if (_requestMoneyError.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _requestMoneyError,
+                  style: const TextStyle(
+                    color: Color(0xFFEF4444),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 controller: _requestNoteController,
@@ -1567,7 +1777,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => setState(() => _showRequestModal = false),
+                      onPressed: () => setState(() {
+                        _showRequestModal = false;
+                        _requestMoneyError = '';
+                      }),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: isDark ? Colors.white70 : Colors.black87,
                         side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
@@ -1634,38 +1847,55 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              TextField(
-                controller: _partialPayController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                autofocus: true,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
-                decoration: InputDecoration(
-                  prefixText: '₹ ',
-                  prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
-                  hintText: 'Enter amount',
-                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
-                  filled: true,
-                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+              ShakeWidget(
+                key: _partialPayShakeKey,
+                child: TextField(
+                  controller: _partialPayController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  autofocus: true,
+                  style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
+                  decoration: InputDecoration(
+                    prefixText: '₹ ',
+                    prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
+                    hintText: 'Enter amount',
+                    hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
+                    filled: true,
+                    fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                    ),
                   ),
                 ),
               ),
+              if (_partialPayError.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _partialPayError,
+                  style: const TextStyle(
+                    color: Color(0xFFEF4444),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => setState(() => _showPartialModal = false),
+                      onPressed: () => setState(() {
+                        _showPartialModal = false;
+                        _partialPayError = '';
+                      }),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: isDark ? Colors.white70 : Colors.black87,
                         side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
@@ -1679,11 +1909,30 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: ElevatedButton(
                       onPressed: () {
                         final amt = double.tryParse(_partialPayController.text.trim()) ?? 0.0;
-                        if (amt > 0 && amt <= maxAmount + 0.01) {
-                          setState(() => _showPartialModal = false);
-                          _partialPayController.clear();
-                          _openPaymentSheet(amt);
+                        if (amt <= 0) {
+                          setState(() => _partialPayError = 'Please enter a valid amount');
+                          _partialPayShakeKey.currentState?.shake();
+                          HapticFeedback.vibrate();
+                          return;
                         }
+                        if (amt > maxAmount + 0.01) {
+                          setState(() => _partialPayError = 'Amount cannot exceed ${Formatters.currency(maxAmount)}');
+                          _partialPayShakeKey.currentState?.shake();
+                          HapticFeedback.vibrate();
+                          return;
+                        }
+                        if (amt > 999999.0) {
+                          setState(() => _partialPayError = 'Amount cannot exceed ₹9,99,999');
+                          _partialPayShakeKey.currentState?.shake();
+                          HapticFeedback.vibrate();
+                          return;
+                        }
+                        setState(() {
+                          _showPartialModal = false;
+                          _partialPayError = '';
+                        });
+                        _partialPayController.clear();
+                        _openPaymentSheet(amt);
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isDark ? Colors.white : Colors.black,

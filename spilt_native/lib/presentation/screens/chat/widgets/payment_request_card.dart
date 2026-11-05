@@ -35,8 +35,13 @@ class PaymentRequestCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
             borderRadius: BorderRadius.circular(16),
-            border: const Border(
-              left: BorderSide(color: Color(0xFFF39C12), width: 4),
+            border: Border(
+              left: isMe
+                  ? const BorderSide(color: Color(0xFFF39C12), width: 4)
+                  : BorderSide.none,
+              right: !isMe
+                  ? const BorderSide(color: Color(0xFFF39C12), width: 4)
+                  : BorderSide.none,
             ),
             boxShadow: [
               BoxShadow(
@@ -97,7 +102,7 @@ class PaymentRequestCard extends StatelessWidget {
                   if (isMe) ...[
                     const SizedBox(width: 4),
                     Text(
-                      status == 'seen' ? '✓✓' : '✓',
+                      (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
