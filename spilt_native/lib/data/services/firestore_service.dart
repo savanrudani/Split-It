@@ -641,8 +641,10 @@ class FirestoreService {
     required List<FriendModel> friends,
     required Map<String, double> splitDetails,
     required List<Map<String, dynamic>> items,
+    Map<String, double> extraAmounts = const {},
   }) async {
-    final allNames = ['You', ...friends.map((f) => f.name)];
+    final creatorName = originalSplit.createdByName.isNotEmpty ? originalSplit.createdByName : 'You';
+    final allNames = [creatorName, ...friends.map((f) => f.name)];
     final newParticipantUids = [creatorUid, ...friends.map((f) => f.uid)];
 
     for (final f in friends) {
@@ -671,6 +673,7 @@ class FirestoreService {
 
       for (final doc in snap.docs) {
         await doc.reference.update({
+          'splitDocId': originalSplit.id,
           'splitName': splitName,
           'note': note,
           'items': items,
@@ -691,7 +694,14 @@ class FirestoreService {
       remappedDetails[f.uid] = splitDetails[f.uid] ?? 0.0;
     }
 
-    await _db.collection('splits').doc(originalSplit.id).update({
+    final remappedExtra = <String, double>{
+      creatorUid: extraAmounts['me'] ?? 0.0,
+    };
+    for (final f in friends) {
+      remappedExtra[f.uid] = extraAmounts[f.uid] ?? 0.0;
+    }
+
+    final updatePayload = <String, dynamic>{
       'splitName': splitName,
       'note': note,
       'items': items,
@@ -699,7 +709,10 @@ class FirestoreService {
       'splitType': splitType,
       'participants': newParticipantUids,
       'splitDetails': remappedDetails,
-    });
+      'extraAmounts': remappedExtra,
+    };
+
+    await _db.collection('splits').doc(originalSplit.id).update(updatePayload);
   }
 
   // ─── Expenses (Splits + Custom) ─────────────────────────────────────────────

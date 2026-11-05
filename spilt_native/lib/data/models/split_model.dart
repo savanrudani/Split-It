@@ -13,6 +13,7 @@ class SplitModel {
   final List<SplitItem> items;
   final String splitType;
   final List<String> hiddenForExpenses;
+  final Map<String, double> extraAmounts;
   final DateTime? createdAt;
 
   SplitModel({
@@ -27,6 +28,7 @@ class SplitModel {
     this.items = const [],
     required this.splitType,
     this.hiddenForExpenses = const [],
+    this.extraAmounts = const {},
     this.createdAt,
   });
 
@@ -95,6 +97,14 @@ class SplitModel {
         }
       }
 
+      final extraMap = <String, double>{};
+      final rawExtra = data['extraAmounts'];
+      if (rawExtra is Map) {
+        rawExtra.forEach((k, v) {
+          if (k != null) extraMap[k.toString()] = parseDouble(v);
+        });
+      }
+
       return SplitModel(
         id: doc.id,
         splitName: data['splitName'] as String? ?? '',
@@ -107,6 +117,7 @@ class SplitModel {
         items: itemsList,
         splitType: data['splitType'] as String? ?? 'equal',
         hiddenForExpenses: hiddenList,
+        extraAmounts: extraMap,
         createdAt: parseDate(data['createdAt']),
       );
     } catch (_) {
@@ -129,6 +140,7 @@ class SplitModel {
       'note': note,
       'participants': participants,
       'splitDetails': splitDetails,
+      'extraAmounts': extraAmounts,
       'total': total,
       'items': items.map((i) => i.toMap()).toList(),
       'splitType': splitType,

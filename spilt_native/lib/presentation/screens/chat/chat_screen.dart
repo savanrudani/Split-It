@@ -15,6 +15,7 @@ import '../../../data/models/message_model.dart';
 import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
+import '../split/split_modal.dart';
 import 'widgets/chat_bottom_bar.dart';
 import 'widgets/delete_request_card.dart';
 import 'widgets/message_bubble.dart';
@@ -35,6 +36,7 @@ class _ChatItem {
 class ChatScreen extends StatefulWidget {
   final UserModel user;
   final FriendModel friend;
+  final List<FriendModel> friends;
   final double? initialBalance;
   final VoidCallback onBack;
 
@@ -42,6 +44,7 @@ class ChatScreen extends StatefulWidget {
     super.key,
     required this.user,
     required this.friend,
+    this.friends = const [],
     this.initialBalance,
     required this.onBack,
   });
@@ -89,6 +92,9 @@ class _ChatScreenState extends State<ChatScreen> {
   MessageModel? _splitDeleteTarget;
   final _deleteReasonController = TextEditingController();
   bool _showSplitDeleteReasonModal = false;
+
+  // Edit Split Modal
+  SplitModel? _editSplitTarget;
 
   String get _chatId => getChatId(widget.user.uid, widget.friend.uid);
 
@@ -437,12 +443,42 @@ class _ChatScreenState extends State<ChatScreen> {
             statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
             statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
           ),
-          child: Scaffold(
-            backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
-            appBar: _buildAppBar(context, balance, isDark),
-            body: Stack(
-            children: [
-              Column(
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop) return;
+              if (_editSplitTarget != null) {
+                setState(() => _editSplitTarget = null);
+                return;
+              }
+              if (_showRequestModal) {
+                setState(() => _showRequestModal = false);
+                return;
+              }
+              if (_showCashModal) {
+                setState(() => _showCashModal = false);
+                return;
+              }
+              if (_showPartialModal) {
+                setState(() => _showPartialModal = false);
+                return;
+              }
+              if (_showSplitDeleteReasonModal) {
+                setState(() => _showSplitDeleteReasonModal = false);
+                return;
+              }
+              if (_showDeleteConfirm) {
+                setState(() => _showDeleteConfirm = false);
+                return;
+              }
+              widget.onBack();
+            },
+            child: Scaffold(
+              backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
+              appBar: _buildAppBar(context, balance, isDark),
+              body: Stack(
+              children: [
+                Column(
                 children: [
                   // Pending Bar (TO PAY / TO TAKE / SETTLED)
                   _buildPendingBar(balance, isDark),
@@ -649,6 +685,20 @@ class _ChatScreenState extends State<ChatScreen> {
               // Reason modal for split delete request
               if (_showSplitDeleteReasonModal) _buildSplitDeleteReasonModal(),
 
+              // Edit Split Modal (from Chat on Long Press)
+              if (_editSplitTarget != null)
+                Positioned.fill(
+                  child: SplitModal(
+                    user: widget.user,
+                    friends: widget.friends.isNotEmpty
+                        ? widget.friends
+                        : (FirestoreService.instance.cachedFriends ?? [widget.friend]),
+                    isEdit: true,
+                    initialSplit: _editSplitTarget,
+                    onClose: () => setState(() => _editSplitTarget = null),
+                  ),
+                ),
+
               // Delete confirmation dialog
               if (_showDeleteConfirm && _deleteTarget != null)
                 ConfirmDialog(
@@ -690,6 +740,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
         ),
+      ),
       );
     },
     );
@@ -1153,6 +1204,62 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Future<void> _openEditSplit(MessageModel msg) async {
+    try {
+      DocumentSnapshot? splitDoc;
+      if (msg.splitDocId != null && msg.splitDocId!.isNotEmpty) {
+        final doc = await FirebaseFirestore.instance.collection('splits').doc(msg.splitDocId).get();
+        if (doc.exists) splitDoc = doc;
+      }
+      if (splitDoc == null && msg.splitName != null && msg.splitName!.isNotEmpty) {
+        final snap = await FirebaseFirestore.instance
+            .collection('splits')
+            .where('createdBy', isEqualTo: widget.user.uid)
+            .where('splitName', isEqualTo: msg.splitName)
+            .limit(1)
+            .get();
+        if (snap.docs.isNotEmpty) splitDoc = snap.docs.first;
+      }
+
+      SplitModel? split;
+      if (splitDoc != null) {
+        split = SplitModel.fromFirestore(splitDoc);
+      } else {
+        final total = msg.total ?? 0.0;
+        final fShare = msg.friendShare ?? msg.myShare ?? (total / 2);
+        final cShare = msg.creatorShare ?? (total - fShare);
+        split = SplitModel(
+          id: msg.splitDocId ?? msg.id,
+          createdBy: msg.senderUid,
+          createdByName: msg.senderName,
+          splitName: msg.splitName ?? 'Split',
+          note: msg.note ?? '',
+          participants: [widget.user.uid, widget.friend.uid],
+          splitDetails: {
+            widget.user.uid: cShare,
+            widget.friend.uid: fShare,
+          },
+          total: total,
+          splitType: msg.splitType ?? 'equal',
+          items: msg.items,
+          createdAt: msg.createdAt,
+        );
+      }
+
+      if (mounted) {
+        setState(() {
+          _editSplitTarget = split;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load split details.')),
+        );
+      }
+    }
+  }
+
   void _showSplitOptions(MessageModel msg, bool isCreator) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
@@ -1179,6 +1286,14 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             if (isCreator) ...[
+              _buildSheetAction(
+                label: 'Edit Split',
+                isDark: isDark,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openEditSplit(msg);
+                },
+              ),
               _buildSheetAction(
                 label: 'Delete Split',
                 isDanger: true,

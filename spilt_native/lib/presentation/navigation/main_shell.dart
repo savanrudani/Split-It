@@ -230,6 +230,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     child: ChatScreen(
                       user: widget.user,
                       friend: _activeChatFriend!,
+                      friends: friends,
                       initialBalance: _activeChatBalance,
                       onBack: () => setState(() {
                         _activeChatFriend = null;

@@ -112,6 +112,32 @@ class _SplitModalState extends State<SplitModal> {
           final key = (entry.key == widget.user.uid) ? 'me' : entry.key;
           _customControllers[key] = TextEditingController(text: entry.value > 0 ? entry.value.toStringAsFixed(2) : '');
         }
+      } else if (init.splitType == 'custom+equal') {
+        if (init.extraAmounts.isNotEmpty) {
+          for (final entry in init.extraAmounts.entries) {
+            final key = (entry.key == widget.user.uid) ? 'me' : entry.key;
+            if (entry.value > 0) {
+              final formatted = entry.value == entry.value.roundToDouble()
+                  ? entry.value.toInt().toString()
+                  : entry.value.toStringAsFixed(2);
+              _extraControllers[key] = TextEditingController(text: formatted);
+            }
+          }
+        } else if (init.splitDetails.isNotEmpty) {
+          // Reconstruct extra amounts from splitDetails if split was created before extraAmounts persistence
+          final positiveValues = init.splitDetails.values.where((v) => v > 0).toList();
+          final minShare = positiveValues.isNotEmpty ? positiveValues.reduce((a, b) => a < b ? a : b) : 0.0;
+          for (final entry in init.splitDetails.entries) {
+            final key = (entry.key == widget.user.uid) ? 'me' : entry.key;
+            final extra = (entry.value - minShare).clamp(0.0, init.total);
+            if (extra > 0.01) {
+              final formatted = extra == extra.roundToDouble()
+                  ? extra.toInt().toString()
+                  : extra.toStringAsFixed(2);
+              _extraControllers[key] = TextEditingController(text: formatted);
+            }
+          }
+        }
       }
     } else {
       _selectedFriends = List.from(widget.preSelectedFriends);
@@ -168,20 +194,20 @@ class _SplitModalState extends State<SplitModal> {
     });
   }
 
-  void _handlePreview() {
+  bool _computeSplitDetails() {
     setState(() => _error = '');
     final name = _splitNameController.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Give this split a name.');
-      return;
+      return false;
     }
     if (_total <= 0) {
       setState(() => _error = 'Enter a valid total amount.');
-      return;
+      return false;
     }
     if (_selectedFriends.isEmpty) {
       setState(() => _error = 'Select at least one friend.');
-      return;
+      return false;
     }
 
     final int totalParticipants = _selectedFriends.length + 1; // + me
@@ -205,7 +231,7 @@ class _SplitModalState extends State<SplitModal> {
 
       if (totalExtra > _total) {
         setState(() => _error = 'Extra amounts (₹${totalExtra.toStringAsFixed(2)}) exceed total (₹${_total.toStringAsFixed(2)}).');
-        return;
+        return false;
       }
 
       final remainder = _total - totalExtra;
@@ -253,14 +279,18 @@ class _SplitModalState extends State<SplitModal> {
 
       if ((sum - _total).abs() > 0.01) {
         setState(() => _error = 'Amounts must add up to ₹${_total.toStringAsFixed(2)}. Currently ₹${sum.toStringAsFixed(2)}.');
-        return;
+        return false;
       }
     }
 
-    setState(() {
-      _splitDetails = details;
-      _step = 'preview';
-    });
+    _splitDetails = details;
+    return true;
+  }
+
+  void _handlePreview() {
+    if (_computeSplitDetails()) {
+      setState(() => _step = 'preview');
+    }
   }
 
   Future<void> _handleConfirmSplit() async {
@@ -281,6 +311,13 @@ class _SplitModalState extends State<SplitModal> {
               .toList()
           : <Map<String, dynamic>>[];
 
+      final extraMap = <String, double>{
+        'me': double.tryParse(_extraControllers['me']?.text.trim() ?? '') ?? 0.0,
+      };
+      for (final f in _selectedFriends) {
+        extraMap[f.uid] = double.tryParse(_extraControllers[f.uid]?.text.trim() ?? '') ?? 0.0;
+      }
+
       if (widget.isEdit && widget.initialSplit != null) {
         // Edit mode: execute updateSplitCascade
         await FirestoreService.instance.updateSplitCascade(
@@ -293,6 +330,7 @@ class _SplitModalState extends State<SplitModal> {
           friends: _selectedFriends,
           splitDetails: _splitDetails,
           items: parsedItems,
+          extraAmounts: extraMap,
         );
       } else {
         // Create mode:
@@ -304,7 +342,14 @@ class _SplitModalState extends State<SplitModal> {
           remappedDetails[f.uid] = _splitDetails[f.uid] ?? 0.0;
         }
 
-        final splitId = await FirestoreService.instance.saveSplit({
+        final remappedExtra = <String, double>{
+          widget.user.uid: extraMap['me'] ?? 0.0,
+        };
+        for (final f in _selectedFriends) {
+          remappedExtra[f.uid] = extraMap[f.uid] ?? 0.0;
+        }
+
+        final splitDocData = <String, dynamic>{
           'createdBy': widget.user.uid,
           'createdByName': widget.user.name,
           'splitName': name,
@@ -314,7 +359,12 @@ class _SplitModalState extends State<SplitModal> {
           'total': _total,
           'splitType': _splitType,
           'items': parsedItems,
-        });
+        };
+        if (_splitType == 'custom+equal') {
+          splitDocData['extraAmounts'] = remappedExtra;
+        }
+
+        final splitId = await FirestoreService.instance.saveSplit(splitDocData);
 
         // 2. Update ledger & send message to each friend with splitDocId
         for (final f in _selectedFriends) {
@@ -1039,12 +1089,12 @@ class _SplitModalState extends State<SplitModal> {
           const GeneralCalculator(),
           const SizedBox(height: 14),
 
-          // Action Buttons: Cancel & Preview
+          // Action Buttons: Cancel & Preview (User previews first, then confirms/saves on Preview step)
           Row(
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: widget.onClose,
+                  onPressed: _loading ? null : widget.onClose,
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

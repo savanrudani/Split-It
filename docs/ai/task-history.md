@@ -6,6 +6,41 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-07`
+* **Date**: 2026-11-05
+* **Commit**: Pending
+* **User Requirement**:
+  - Edit Split must allow reviewing via "Preview →" first, then confirming with "Save Changes" on the preview screen.
+  - Fix Edit Split forgetting what was written in "Extra + Equal" mode (`custom+equal`), ensuring all extra personal amounts are remembered when editing.
+  - Provide an option to edit a split directly from Chat on long-press of a split card.
+* **Root Causes & Design**:
+  - In `SplitModal`, `initState()` never populated `_extraControllers` when `init.splitType == 'custom+equal'`, and `extraAmounts` were never persisted to the split document in Firestore.
+  - In `ChatScreen`, the options sheet opened on long-pressing a split card only offered `Delete Split` (or `Request to delete split`), omitting an `Edit Split` action.
+  - In `FirestoreService.updateSplitCascade`, `allParticipants` inadvertently hardcoded `'You'` instead of preserving the creator's actual name.
+* **Implementation Details**:
+  1. Updated `SplitModel` (`spilt_native/lib/data/models/split_model.dart`): Added `extraAmounts` map field, parsed from Firestore and serialized in `toMap()`.
+  2. Updated `SplitModal` (`spilt_native/lib/presentation/screens/split/split_modal.dart`):
+     - `initState()` loads `_extraControllers` from `init.extraAmounts` when `init.splitType == 'custom+equal'`, with automatic reconstruction from `splitDetails` as a fallback for legacy documents.
+     - Saved and cascaded `extraAmounts` in both `saveSplit` and `updateSplitCascade`.
+     - Form provides `Cancel` and `Preview →` so user previews the calculations first, with `Save Changes` as the primary confirmation action on the preview screen.
+  3. Updated `ChatScreen` (`spilt_native/lib/presentation/screens/chat/chat_screen.dart`): Added `Edit Split` to the long-press action sheet for split creators, which fetches the split document and renders `SplitModal` in edit mode directly over the chat.
+  4. Wrapped `ChatScreen` with `PopScope` to dismiss the edit modal cleanly on Android system back gestures.
+  5. Updated `updateSplitCascade` in `spilt_native/lib/data/services/firestore_service.dart` to preserve the creator's name in `allParticipants` and ensure `splitDocId` and `extraAmounts` are indexed.
+  6. Passed `friends: friends` from `MainShell` into `ChatScreen` so participant avatars and names are fully resolved during modal editing.
+* **Behavior Before**:
+  - Editing an Extra+Equal split reset all extra fields to blank, forgetting what had been entered.
+  - Long-pressing a split card in chat only showed delete options without any way to edit the split.
+* **Behavior After**:
+  - Editing an Extra+Equal split restores the exact extra amounts entered for every participant.
+  - Tapping `Preview →` opens the preview breakdown, where tapping `Save Changes` saves and cascades updates to chats and ledgers.
+  - Long-pressing a split card in chat shows `Edit Split` for the creator, seamlessly launching the pre-populated editor.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 15.9s)`.
+  * Release APK build.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-06`
 * **Date**: 2026-11-05
 * **Commit**: `1128219`
@@ -206,8 +241,6 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 * **Remaining Limitations**: None.
 
 ---
-
-## Task Audit Log
 
 ### Task ID: `TASK-20261103-06`
 * **Date**: 2026-11-03
