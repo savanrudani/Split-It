@@ -8,7 +8,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ### Task ID: `TASK-20261105-07`
 * **Date**: 2026-11-05
-* **Commit**: Pending
+* **Commit**: `545ad0a`
 * **User Requirement**:
   - Edit Split must allow reviewing via "Preview →" first, then confirming with "Save Changes" on the preview screen.
   - Fix Edit Split forgetting what was written in "Extra + Equal" mode (`custom+equal`), ensuring all extra personal amounts are remembered when editing.
