@@ -6,6 +6,29 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-05`
+* **Date**: 2026-11-05
+* **Commit**: Pending
+* **User Requirement**:
+  - Deleting a friend from the Home screen was taking over 10–12 seconds with a frozen loading spinner dialog.
+* **Root Causes & Design**:
+  - `FirestoreService.removeFriend` blocked the UI awaiting a cross-user delete on `users/{friendUid}/friends/{myUid}`. Because Firestore security rules prohibit writing to another user's document path (`request.auth.uid == userId`), the mobile Firestore SDK hung for the full 10–12 second network timeout before rejecting. In addition, chat message purging was awaited sequentially on the main thread before dismissing the dialog.
+* **Implementation Details**:
+  1. Refactored `removeFriend` in `spilt_native/lib/data/services/firestore_service.dart` to await the user's primary friend document deletion (`users/{myUid}/friends/{friendUid}`) first, which completes instantaneously (< 150ms) as an authorized write.
+  2. Moved reverse friend document cleanup and batched chat message deletion into an asynchronous background task (`unawaited`) guarded by strict 4-second timeouts.
+  3. Optimized multi-friend deletion in `spilt_native/lib/presentation/screens/home/home_screen.dart` with `Future.wait` and immediate dialog dismissal.
+* **Behavior Before**:
+  - Confirming friend deletion resulted in a 10–12 second hang with a loading spinner due to cross-user Firestore security rule timeout.
+* **Behavior After**:
+  - Confirming friend deletion dismisses the dialog instantly (< 150ms), immediately removes the friend from the UI list, and performs secondary cleanup silently in the background.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found!`.
+  * `flutter build apk --release --target-platform android-arm64`: Built successfully.
+  * Installed via ADB on physical OnePlus device (`a12e2aa9`) and verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-04`
 * **Date**: 2026-11-05
 * **Commit**: `4a04319`

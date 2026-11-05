@@ -5,6 +5,7 @@ import '../../../core/widgets/confirm_dialog.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/friend_request_model.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/services/contacts_service.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/unread_service.dart';
 import '../../../core/widgets/app_svg_icon.dart';
@@ -559,9 +560,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (_isActionProcessing) return;
         setState(() => _isActionProcessing = true);
         try {
-          for (final f in list) {
-            await FirestoreService.instance.removeFriend(widget.user.uid, f.uid);
-          }
+          await Future.wait(list.map((f) => FirestoreService.instance.removeFriend(widget.user.uid, f.uid)));
+          ContactsService.instance.clearCache();
           if (mounted) {
             setState(() {
               _deleteConfirmFriends = null;

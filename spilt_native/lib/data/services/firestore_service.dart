@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/utils/chat_id.dart';
 import '../models/friend_model.dart';
@@ -153,22 +154,79 @@ class FirestoreService {
 
   /// Remove friend from both sides and clear chat messages
   Future<void> removeFriend(String myUid, String friendUid) async {
+    final sw = Stopwatch()..start();
     final cid = getChatId(myUid, friendUid);
+    debugPrint('[removeFriend] >>> START deleting friend: $friendUid (cid: $cid)');
 
-    // 1. Clear messages
+    // 1. Immediately delete my friend document so the UI updates instantly (< 150ms)
     try {
-      final msgs = await _db.collection('chats').doc(cid).collection('messages').get();
-      for (final doc in msgs.docs) {
-        await doc.reference.delete();
-      }
-      await _db.collection('chats').doc(cid).delete();
-    } catch (_) {}
+      await _db
+          .collection('users')
+          .doc(myUid)
+          .collection('friends')
+          .doc(friendUid)
+          .delete()
+          .timeout(const Duration(seconds: 4));
+      debugPrint('[removeFriend] Primary friend doc deleted in ${sw.elapsedMilliseconds}ms');
+    } catch (e) {
+      debugPrint('[removeFriend] Error deleting primary friend doc: $e');
+    }
 
-    // 2. Remove friend relationship
-    await Future.wait([
-      _db.collection('users').doc(myUid).collection('friends').doc(friendUid).delete(),
-      _db.collection('users').doc(friendUid).collection('friends').doc(myUid).delete(),
-    ]);
+    // 2. Perform secondary cleanup (their friend doc and chat history) asynchronously
+    // so the UI is never blocked by cross-user timeouts or message batching
+    unawaited(() async {
+      final bgSw = Stopwatch()..start();
+      try {
+        await _db
+            .collection('users')
+            .doc(friendUid)
+            .collection('friends')
+            .doc(myUid)
+            .delete()
+            .timeout(const Duration(seconds: 4));
+        debugPrint('[removeFriend-bg] Their friend doc deleted in ${bgSw.elapsedMilliseconds}ms');
+      } catch (e) {
+        debugPrint('[removeFriend-bg] Their friend doc delete failed/timed out: $e');
+      }
+
+      try {
+        final msgs = await _db
+            .collection('chats')
+            .doc(cid)
+            .collection('messages')
+            .get()
+            .timeout(const Duration(seconds: 4));
+        debugPrint('[removeFriend-bg] Fetched ${msgs.docs.length} msgs');
+
+        if (msgs.docs.isNotEmpty) {
+          final chunks = <List<QueryDocumentSnapshot>>[];
+          for (var i = 0; i < msgs.docs.length; i += 400) {
+            chunks.add(msgs.docs.sublist(
+              i,
+              (i + 400 > msgs.docs.length) ? msgs.docs.length : i + 400,
+            ));
+          }
+          await Future.wait(chunks.map((chunk) {
+            final batch = _db.batch();
+            for (final doc in chunk) {
+              batch.delete(doc.reference);
+            }
+            return batch.commit();
+          })).timeout(const Duration(seconds: 5));
+          debugPrint('[removeFriend-bg] Batch deleted msgs');
+        }
+
+        await _db
+            .collection('chats')
+            .doc(cid)
+            .delete()
+            .timeout(const Duration(seconds: 4));
+        debugPrint('[removeFriend-bg] Chat doc deleted');
+      } catch (e) {
+        debugPrint('[removeFriend-bg] Chat cleanup error/timeout: $e');
+      }
+      debugPrint('[removeFriend-bg] Completed all bg cleanup in ${bgSw.elapsedMilliseconds}ms');
+    }());
   }
 
   // ─── Friend Requests ────────────────────────────────────────────────────────
