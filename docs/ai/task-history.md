@@ -73,6 +73,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   * `flutter analyze`: `No issues found! (ran in 26.2s)`.
   * `flutter build apk --release --target-platform android-arm64`: Succeeded (27.3MB in 195s).
   * Installed via ADB (`adb install -r -d -t`) onto physical OnePlus 12R (`a12e2aa9`) and launched for user verification.
+* **Related Commits**: 279798a.
 * **Remaining Limitations**: None.
 
 ---
