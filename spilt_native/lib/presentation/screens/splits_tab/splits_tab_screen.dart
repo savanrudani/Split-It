@@ -337,7 +337,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                             child: Row(
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               children: [
-                                                const AppSvgIcon('edit', size: 14),
+                                                const AppSvgIcon('edit', size: 16),
                                                 const SizedBox(width: 6),
                                                 Text(
                                                   'Edit',
@@ -371,7 +371,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
                                             child: Row(
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               children: [
-                                                const AppSvgIcon('delete_on_red', size: 14),
+                                                const Text('🗑️', style: TextStyle(fontSize: 13)),
                                                 const SizedBox(width: 6),
                                                 const Text(
                                                   'Delete',
@@ -418,7 +418,7 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> {
               // Delete Split Confirmation Dialog (Centered in Stack, NEVER full-screen bottomSheet)
               if (_deleteTarget != null)
                 ConfirmDialog(
-                  iconWidget: const AppSvgIcon('delete_on_red', size: 40),
+                  iconEmoji: '🗑️',
                   title: 'Delete "${_deleteTarget!.splitName}"?',
                   subtitle: 'This will reverse the ledger amounts for all participants.',
                   cancelText: 'Cancel',

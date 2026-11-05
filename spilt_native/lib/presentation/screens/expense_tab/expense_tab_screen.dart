@@ -246,8 +246,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               _selectedExpense != null
-                                  ? const AppSvgIcon('delete_on_red', size: 18)
-                                  : AppSvgIcon('add', size: 18, forceDark: !isDark),
+                                  ? const Text('🗑️', style: TextStyle(fontSize: 16))
+                                  : AppSvgIcon('add', size: 20, forceDark: !isDark),
                               const SizedBox(width: 8),
                               Text(
                                 _selectedExpense != null ? 'Delete Expense' : 'Add Expense',
@@ -274,7 +274,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
             // Delete Expense Confirmation Modal in Stack (Centered, NOT bottomSheet!)
             if (_deleteTarget != null)
               ConfirmDialog(
-                iconWidget: const AppSvgIcon('delete_on_red', size: 40),
+                iconEmoji: '🗑️',
                 title: 'Remove Expense?',
                 subtitle: _deleteTarget!.isCustom
                     ? 'This will delete "${_deleteTarget!.splitName}" permanently.'
@@ -532,9 +532,23 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                           children: [
                             Row(
                               children: [
-                                AppSvgIcon(
-                                  e.isCustom ? 'edit' : 'expense',
-                                  size: 20,
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF3F4F6),
+                                    border: Border.all(
+                                      color: isDark ? AppColors.borderDark : const Color(0xFFE5E7EB),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.receipt_long_outlined,
+                                    size: 19,
+                                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(

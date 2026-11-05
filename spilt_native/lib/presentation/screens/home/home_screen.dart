@@ -241,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                               _deleteConfirmFriends = List.from(_selectedFriends);
                                             });
                                           },
-                                          icon: const AppSvgIcon('delete_on_red', size: 14),
+                                          icon: const Text('🗑️', style: TextStyle(fontSize: 13)),
                                           label: const Text('Delete', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: AppColors.negativeRed,
@@ -547,7 +547,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : 'This will remove them from your friends list. Their splits will remain recorded.';
 
     return ConfirmDialog(
-      iconWidget: const AppSvgIcon('delete_on_red', size: 40),
+      iconEmoji: '🗑️',
       title: title,
       subtitle: subtitle,
       cancelText: 'Cancel',

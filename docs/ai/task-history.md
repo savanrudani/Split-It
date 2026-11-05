@@ -6,6 +6,49 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261105-03`
+* **Date**: 2026-11-05
+* **Commit**: `2b2603f`
+* **User Requirement**:
+  1. Restore the classic wastebasket (`🗑️`) delete icon across all screens and confirmation dialogs to match the original web app.
+  2. Use clean, monochrome outline receipt icons for all rows in Expense tab (remove keyword/category guessing).
+  3. Strip redundant icons from chat action dialogs/buttons ("Delete for Me", "Request to Delete Split", etc.).
+  4. In Profile tab, place user's name next to the avatar horizontally and center the tap-to-copy UPI ID badge in the card.
+  5. In Create Split modal, eliminate the vertical gap between friend search input and friend list.
+  6. Refine floating navbar: implement a blended masking shield (smooth upward fade above the pill, 100% solid background below the pill to block scrolled list items from peeking out underneath) and balance "My Splits" icon size by ~5%.
+* **Root Causes & Design**:
+  - The previous delete SVG diverged from the familiar wastebasket icon (`🗑️`) used in the reference web client.
+  - Expense tab attempted keyword-based category guessing (e.g. food vs petrol) without an underlying category data model.
+  - Chat action buttons had unnecessary icons that cluttered secondary dialogs.
+  - Profile tab placed the name below the picture, taking excessive vertical space, and the UPI badge was uncentered.
+  - The floating navbar with transparent bottom padding allowed scrolled list items to show through the gap above the Android navigation bar, while a hard rectangular background block felt disconnected from the floating pill.
+* **Implementation Details**:
+  1. Replaced delete SVGs with the classic `🗑️` emoji across Home multi-select bar, My Splits card actions, Expense floating delete button, and `ConfirmDialog`.
+  2. Applied `Icons.receipt_long_outlined` inside circular border containers for all expense rows in `expense_tab_screen.dart`.
+  3. Removed icons from chat modal action sheets in `chat_screen.dart`, rendering clean typographic buttons.
+  4. Rebuilt Profile card header using a horizontal `Row` containing avatar, name, and phone, with `Align(alignment: Alignment.center)` for the UPI ID badge.
+  5. Compacted friend selection spacing in `split_modal.dart` by removing vertical padding and wrapping in `shrinkWrap: true`.
+  6. Added an `IgnorePointer` upward gradient masking shield in `main_shell.dart` behind the navbar that stays 100% solid below the pill to prevent scrolled items from showing underneath, while softly fading into the page content above. Adjusted `splits.svg` viewBox and scaled size to 34 for balanced visual weight.
+* **Behavior Before**:
+  - Delete buttons used SVG icons different from web client.
+  - Expense items guessed icons based on name keywords.
+  - Chat modals contained redundant icons.
+  - Profile name was stacked beneath the avatar and UPI ID badge was left-aligned.
+  - Scrolled items peeked out below the floating navbar pill.
+* **Behavior After**:
+  - Consistent `🗑️` wastebasket icon across all deletion actions.
+  - Uniform monochrome receipt icons across all expenses.
+  - Clean typographic chat action menus.
+  - Streamlined horizontal Profile header with centered UPI badge.
+  - Seamless bottom navbar with zero peeking content below the pill and smooth ambient fade above.
+* **Tests Executed**:
+  * `flutter analyze`: `No issues found! (ran in 12.2s)`.
+  * `flutter build apk --release --target-platform android-arm64`: Succeeded (57.1MB).
+  * Installed via ADB on physical OnePlus device (`a12e2aa9`) and verified by user.
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-02`
 * **Date**: 2026-11-05
 * **Commit**: `43314b8`

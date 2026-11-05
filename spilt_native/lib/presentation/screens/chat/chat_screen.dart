@@ -9,7 +9,6 @@ import '../../../core/utils/avatar_utils.dart';
 import '../../../core/utils/chat_id.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/upi_apps.dart';
-import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/message_model.dart';
@@ -653,7 +652,7 @@ class _ChatScreenState extends State<ChatScreen> {
               // Delete confirmation dialog
               if (_showDeleteConfirm && _deleteTarget != null)
                 ConfirmDialog(
-                  iconWidget: const AppSvgIcon('delete_on_red', size: 40),
+                  iconEmoji: '🗑️',
                   title: _deleteScope == 'all' ? 'Delete for everyone?' : 'Delete for me?',
                   subtitle: 'This action cannot be undone.',
                   cancelText: 'Cancel',
@@ -1039,22 +1038,70 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _buildSheetAction({
+    required String label,
+    required VoidCallback onTap,
+    bool isDanger = false,
+    required bool isDark,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: isDanger
+            ? (isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2))
+            : (isDark ? const Color(0xFF1E1E24) : const Color(0xFFF3F4F6)),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: isDanger
+                    ? AppColors.negativeRed
+                    : (isDark ? Colors.white : const Color(0xFF1A1A2E)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showMessageDeleteSheet(MessageModel msg) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          color: isDark ? AppColors.cardDark : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const AppSvgIcon('delete', size: 20),
-              title: const Text('Delete for me'),
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF444444) : const Color(0xFFD0D0D0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            _buildSheetAction(
+              label: 'Delete for me',
+              isDark: isDark,
               onTap: () {
                 Navigator.of(ctx).pop();
                 setState(() {
@@ -1065,9 +1112,10 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
             if (msg.senderUid == widget.user.uid)
-              ListTile(
-                leading: const AppSvgIcon('delete_on_red', size: 20),
-                title: const Text('Delete for everyone', style: TextStyle(color: AppColors.negativeRed)),
+              _buildSheetAction(
+                label: 'Delete for everyone',
+                isDanger: true,
+                isDark: isDark,
                 onTap: () {
                   Navigator.of(ctx).pop();
                   setState(() {
@@ -1077,6 +1125,28 @@ class _ChatScreenState extends State<ChatScreen> {
                   });
                 },
               ),
+            const SizedBox(height: 4),
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: () => Navigator.of(ctx).pop(),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFFAAAAAA) : const Color(0xFF666666),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -1084,25 +1154,37 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _showSplitOptions(MessageModel msg, bool isCreator) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          color: isDark ? AppColors.cardDark : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF444444) : const Color(0xFFD0D0D0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             if (isCreator) ...[
-              ListTile(
-                leading: const AppSvgIcon('delete_on_red', size: 20),
-                title: const Text('Delete Split', style: TextStyle(color: AppColors.negativeRed)),
+              _buildSheetAction(
+                label: 'Delete Split',
+                isDanger: true,
+                isDark: isDark,
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  // Check if matching split document exists in splits collection
                   DocumentSnapshot? splitDoc;
                   if (msg.splitDocId != null && msg.splitDocId!.isNotEmpty) {
                     final doc = await FirebaseFirestore.instance.collection('splits').doc(msg.splitDocId).get();
@@ -1119,7 +1201,6 @@ class _ChatScreenState extends State<ChatScreen> {
                   }
 
                   if (splitDoc != null) {
-                    // Cascade delete so splits tab and all chat messages are cleaned up and ledger reversed once
                     await FirestoreService.instance.deleteSplitCascade(
                       split: SplitModel.fromFirestore(splitDoc),
                       creatorUid: widget.user.uid,
@@ -1134,9 +1215,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             ] else ...[
-              ListTile(
-                leading: const AppSvgIcon('edit', size: 20),
-                title: const Text('Request to delete split'),
+              _buildSheetAction(
+                label: 'Request to delete split',
+                isDark: isDark,
                 onTap: () {
                   Navigator.of(ctx).pop();
                   setState(() {
@@ -1146,9 +1227,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             ],
-            ListTile(
-              leading: const AppSvgIcon('delete', size: 20),
-              title: const Text('Delete for me'),
+            _buildSheetAction(
+              label: 'Delete for me',
+              isDark: isDark,
               onTap: () {
                 Navigator.of(ctx).pop();
                 setState(() {
@@ -1158,6 +1239,28 @@ class _ChatScreenState extends State<ChatScreen> {
                 });
               },
             ),
+            const SizedBox(height: 4),
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: () => Navigator.of(ctx).pop(),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFFAAAAAA) : const Color(0xFF666666),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -1165,22 +1268,35 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _showMoneyRequestOptions(MessageModel msg, bool isCreator) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          color: isDark ? AppColors.cardDark : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF444444) : const Color(0xFFD0D0D0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             if (isCreator)
-              ListTile(
-                leading: const AppSvgIcon('delete_on_red', size: 20),
-                title: const Text('Cancel Request', style: TextStyle(color: AppColors.negativeRed)),
+              _buildSheetAction(
+                label: 'Cancel Request',
+                isDanger: true,
+                isDark: isDark,
                 onTap: () async {
                   Navigator.of(ctx).pop();
                   final amt = msg.amount ?? 0.0;
@@ -1189,9 +1305,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               )
             else
-              ListTile(
-                leading: const AppSvgIcon('edit', size: 20),
-                title: const Text('Request to delete request'),
+              _buildSheetAction(
+                label: 'Request to delete request',
+                isDark: isDark,
                 onTap: () {
                   Navigator.of(ctx).pop();
                   setState(() {
@@ -1200,9 +1316,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   });
                 },
               ),
-            ListTile(
-              leading: const AppSvgIcon('delete', size: 20),
-              title: const Text('Delete for me'),
+            _buildSheetAction(
+              label: 'Delete for me',
+              isDark: isDark,
               onTap: () {
                 Navigator.of(ctx).pop();
                 setState(() {
@@ -1211,6 +1327,28 @@ class _ChatScreenState extends State<ChatScreen> {
                   _showDeleteConfirm = true;
                 });
               },
+            ),
+            const SizedBox(height: 4),
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: () => Navigator.of(ctx).pop(),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFFAAAAAA) : const Color(0xFF666666),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

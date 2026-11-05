@@ -89,74 +89,89 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                       ],
                     ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Avatar
-                        UserAvatar(
-                          name: widget.user.name,
-                          photo: widget.user.photo,
-                          size: 76,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Name
-                        Text(
-                          widget.user.name,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? AppColors.textDark : AppColors.textLight,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 4),
-
-                        // Phone or Email
-                        Text(
-                          widget.user.phone.isNotEmpty ? widget.user.phone : widget.user.email,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
-                          ),
+                        // Avatar and User Info Side-by-Side
+                        Row(
+                          children: [
+                            UserAvatar(
+                              name: widget.user.name,
+                              photo: widget.user.photo,
+                              size: 64,
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.user.name,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? AppColors.textDark : AppColors.textLight,
+                                      letterSpacing: -0.3,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    widget.user.phone.isNotEmpty ? widget.user.phone : widget.user.email,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
 
                         // Active UPI Badge
                         if (activeUpi.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          InkWell(
-                            onTap: () => _copyUpi(activeUpi),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E1E1E) : const Color(0xFFEFEFF2),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: isDark ? const Color(0xFF333333) : const Color(0xFFDDDDDF),
+                          const SizedBox(height: 16),
+                          Align(
+                            alignment: Alignment.center,
+                            child: InkWell(
+                              onTap: () => _copyUpi(activeUpi),
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFF1E1E1E) : const Color(0xFFEFEFF2),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isDark ? const Color(0xFF333333) : const Color(0xFFDDDDDF),
+                                  ),
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SvgPicture.asset(
-                                    'assets/icons/upi.svg',
-                                    height: 14,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    activeUpi,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark ? AppColors.textDark : AppColors.textLight,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SvgPicture.asset(
+                                      'assets/icons/upi.svg',
+                                      height: 14,
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    Icons.copy_rounded,
-                                    size: 13,
-                                    color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
-                                  ),
-                                ],
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      activeUpi,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark ? AppColors.textDark : AppColors.textLight,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.copy_rounded,
+                                      size: 13,
+                                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

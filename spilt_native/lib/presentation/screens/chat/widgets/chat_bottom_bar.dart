@@ -75,7 +75,7 @@ class ChatBottomBar extends StatelessWidget {
                         isDark: isDark,
                         enabled: !hasPendingPayment && !payDisabled && !isBusy,
                         isPay: true,
-                        icon: const AppSvgIcon('pay', size: 20),
+                        icon: const AppSvgIcon('pay', size: 22),
                         label: hasPendingPayment
                             ? 'Waiting…'
                             : 'Pay ${Formatters.currency(owedAmount)}',
@@ -85,7 +85,7 @@ class ChatBottomBar extends StatelessWidget {
                         isDark: isDark,
                         enabled: friendOwes && !isBusy,
                         isRemind: true,
-                        icon: const AppSvgIcon('remind', size: 20),
+                        icon: const AppSvgIcon('remind', size: 22),
                         label: isRemindCooldown ? remindCooldownText : 'Remind',
                         onTap: (friendOwes && !isBusy) ? onRemindTap : null,
                       ),
@@ -97,7 +97,7 @@ class ChatBottomBar extends StatelessWidget {
                 child: _buildActionButton(
                   isDark: isDark,
                   enabled: !isBusy,
-                  icon: const AppSvgIcon('request', size: 20),
+                  icon: const AppSvgIcon('request', size: 22),
                   label: 'Request',
                   onTap: !isBusy ? onRequestTap : null,
                 ),
@@ -109,7 +109,7 @@ class ChatBottomBar extends StatelessWidget {
                 child: _buildActionButton(
                   isDark: isDark,
                   enabled: iOwe && !hasPendingPayment && !isBusy,
-                  icon: const AppSvgIcon('partial_pay', size: 20),
+                  icon: const AppSvgIcon('partial_pay', size: 22),
                   label: 'Partial Pay',
                   onTap: (iOwe && !hasPendingPayment && !isBusy) ? onPartialPayTap : null,
                 ),

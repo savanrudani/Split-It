@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -273,24 +272,47 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     !_showAddFriend &&
                     !_showEditProfile &&
                     !_showSplitModal &&
-                    MediaQuery.of(context).viewInsets.bottom == 0)
+                    MediaQuery.of(context).viewInsets.bottom == 0) ...[
+                  // Bottom masking shield: smoothly fades in behind the pill and stays 100% solid below it
+                  // to prevent scrolled list items from peeking out underneath the navbar
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: Container(
-                      color: isDark ? AppColors.bgDark : AppColors.bgLight,
-                      padding: EdgeInsets.only(
-                        left: 16,
-                        right: 16,
-                        top: 0,
-                        bottom: MediaQuery.of(context).padding.bottom > 0
+                    height: (MediaQuery.of(context).padding.bottom > 0
                             ? MediaQuery.of(context).padding.bottom + 6
-                            : 10,
+                            : 12) +
+                        64 +
+                        16,
+                    child: IgnorePointer(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.22, 0.45, 1.0],
+                            colors: [
+                              (isDark ? AppColors.bgDark : AppColors.bgLight).withValues(alpha: 0.0),
+                              (isDark ? AppColors.bgDark : AppColors.bgLight).withValues(alpha: 0.65),
+                              isDark ? AppColors.bgDark : AppColors.bgLight,
+                              isDark ? AppColors.bgDark : AppColors.bgLight,
+                            ],
+                          ),
+                        ),
                       ),
-                      child: _buildPillBottomNav(isDark),
                     ),
                   ),
+
+                  // Floating Pill Navbar
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: MediaQuery.of(context).padding.bottom > 0
+                        ? MediaQuery.of(context).padding.bottom + 6
+                        : 12,
+                    child: _buildPillBottomNav(isDark),
+                  ),
+                ],
 
                 // 7. Global "Did you pay?" confirm dialog
                 if (_pendingConfirm != null)
@@ -405,36 +427,36 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Widget _buildPillBottomNav(bool isDark) {
-    return ClipPath(
-      clipper: const ShapeBorderClipper(shape: StadiumBorder()),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          height: 66,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          decoration: ShapeDecoration(
-            color: isDark ? Colors.black : Colors.white,
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.15)
-                    : Colors.black.withValues(alpha: 0.10),
-                width: 1.2,
-              ),
-            ),
-            shadows: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.12),
-                blurRadius: 28,
-                offset: const Offset(0, 8),
-              ),
-            ],
+    return Container(
+      height: 64,
+      decoration: ShapeDecoration(
+        color: isDark ? Colors.black : Colors.white,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.15)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 1.2,
           ),
+        ),
+        shadows: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+            blurRadius: 24,
+            spreadRadius: 1,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipPath(
+        clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final slotWidth = constraints.maxWidth / 4;
               final capsuleHeight = constraints.maxHeight;
-              final capsuleWidth = (slotWidth - 8).clamp(66.0, 78.0);
+              final capsuleWidth = (slotWidth - 6).clamp(70.0, 84.0);
 
               return Stack(
                 children: [
@@ -486,7 +508,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         child: Center(
           child: AppSvgIcon(
             iconName,
-            size: 38,
+            size: iconName == 'splits' ? 34 : 30,
             forceDark: isActive ? !isDark : isDark,
           ),
         ),

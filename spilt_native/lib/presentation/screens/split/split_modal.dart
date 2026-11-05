@@ -468,7 +468,7 @@ class _SplitModalState extends State<SplitModal> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: TextField(
             decoration: InputDecoration(
               hintText: 'Search friends…',
@@ -543,6 +543,7 @@ class _SplitModalState extends State<SplitModal> {
                   ),
                 )
               : ListView.builder(
+                  padding: const EdgeInsets.only(top: 2, bottom: 16),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final friend = filtered[index];
