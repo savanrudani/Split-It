@@ -268,8 +268,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     ),
                   ),
 
-                // 6. Floating Pill Bottom Navigation Bar (hidden in Chat, AddFriend, EditProfile, SplitModal)
-                if (_activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal)
+                // 6. Floating Pill Bottom Navigation Bar (hidden in Chat, AddFriend, EditProfile, SplitModal, or when Keyboard is open)
+                if (_activeChatFriend == null &&
+                    !_showAddFriend &&
+                    !_showEditProfile &&
+                    !_showSplitModal &&
+                    MediaQuery.of(context).viewInsets.bottom == 0)
                   Positioned(
                     left: 0,
                     right: 0,

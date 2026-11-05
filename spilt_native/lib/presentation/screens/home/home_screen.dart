@@ -190,178 +190,214 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                       Column(
                         children: [
-                          // 1. Sticky Top: Minimal Header with Active UPI ID
-                          HomeHeader(
-                            user: widget.user,
-                          ),
-
-                          // 2. Summary Bar
-                          SummaryBar(
-                            totalToReceive: totalToReceive,
-                            totalToPay: totalToPay,
-                          ),
-
-                          // 3. Friends Section Header
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Friends',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark ? AppColors.textDark : AppColors.textLight,
-                                      ),
-                                    ),
-                                    if (selectionMode) ...[
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '· ${_selectedFriends.length} selected',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.brandRed,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-
-                                if (selectionMode)
-                                  Row(
-                                    children: [
-                                      ElevatedButton.icon(
-                                        onPressed: () {
-                                          setState(() {
-                                            _deleteConfirmFriends = List.from(_selectedFriends);
-                                          });
-                                        },
-                                        icon: const AppSvgIcon('delete_on_red', size: 14),
-                                        label: const Text('Delete', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.negativeRed,
-                                          foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                          minimumSize: Size.zero,
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      InkWell(
-                                        onTap: _clearSelection,
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Container(
-                                          width: 36,
-                                          height: 36,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: isDark ? AppColors.mutedDark : const Color(0xFFF0F0F0),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: const Text('✕', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF555555))),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                else
-                                  Row(
-                                    children: [
-                                      InkWell(
-                                        onTap: () {
-                                          setState(() {
-                                            _showSearch = !_showSearch;
-                                            if (!_showSearch) _searchQuery = '';
-                                          });
-                                        },
-                                        borderRadius: BorderRadius.circular(22),
-                                        child: Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: isDark ? AppColors.cardDark : AppColors.mutedLight,
-                                            border: Border.all(
-                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                                            ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: const AppSvgIcon('search', size: 22),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      InkWell(
-                                        onTap: widget.onAddFriendClick,
-                                        borderRadius: BorderRadius.circular(22),
-                                        child: Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: isDark ? AppColors.cardDark : AppColors.mutedLight,
-                                            border: Border.all(
-                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                                            ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: const AppSvgIcon('add', size: 22),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
+                          if (!_showSearch) ...[
+                            // 1. Sticky Top: Minimal Header with Active UPI ID
+                            HomeHeader(
+                              user: widget.user,
                             ),
-                          ),
 
-                          // Optional search field
-                          if (_showSearch && !selectionMode)
+                            // 2. Summary Bar
+                            SummaryBar(
+                              totalToReceive: totalToReceive,
+                              totalToPay: totalToPay,
+                            ),
+
+                            // 3. Friends Section Header
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                              child: TextField(
-                                autofocus: true,
-                                onTapOutside: (_) {
-                                  FocusScope.of(context).unfocus();
-                                  if (_searchQuery.isEmpty) {
-                                    setState(() => _showSearch = false);
-                                  }
-                                },
-                                decoration: InputDecoration(
-                                  hintText: 'Search friends…',
-                                  hintStyle: TextStyle(color: isDark ? AppColors.textSubDark : const Color(0xFF999999), fontSize: 14),
-                                  prefixIcon: const Icon(Icons.search, size: 20, color: Color(0xFF888888)),
-                                  suffixIcon: IconButton(
-                                    icon: const Icon(Icons.clear, size: 18),
-                                    onPressed: () => setState(() {
-                                      _searchQuery = '';
-                                      _showSearch = false;
-                                    }),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'Friends',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? AppColors.textDark : AppColors.textLight,
+                                        ),
+                                      ),
+                                      if (selectionMode) ...[
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '· ${_selectedFriends.length} selected',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.brandRed,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                  filled: true,
-                                  fillColor: isDark ? AppColors.cardDark : Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
-                                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
-                                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.gradientStart, width: 2)),
-                                ),
-                                onChanged: (val) => setState(() => _searchQuery = val),
+
+                                  if (selectionMode)
+                                    Row(
+                                      children: [
+                                        ElevatedButton.icon(
+                                          onPressed: () {
+                                            setState(() {
+                                              _deleteConfirmFriends = List.from(_selectedFriends);
+                                            });
+                                          },
+                                          icon: const AppSvgIcon('delete_on_red', size: 14),
+                                          label: const Text('Delete', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AppColors.negativeRed,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                            minimumSize: Size.zero,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        InkWell(
+                                          onTap: _clearSelection,
+                                          borderRadius: BorderRadius.circular(20),
+                                          child: Container(
+                                            width: 36,
+                                            height: 36,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isDark ? AppColors.mutedDark : const Color(0xFFF0F0F0),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const Text('✕', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF555555))),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  else
+                                    Row(
+                                      children: [
+                                        InkWell(
+                                          onTap: () {
+                                            setState(() {
+                                              _showSearch = true;
+                                            });
+                                          },
+                                          borderRadius: BorderRadius.circular(22),
+                                          child: Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isDark ? AppColors.cardDark : AppColors.mutedLight,
+                                              border: Border.all(
+                                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const AppSvgIcon('search', size: 22),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        InkWell(
+                                          onTap: widget.onAddFriendClick,
+                                          borderRadius: BorderRadius.circular(22),
+                                          child: Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isDark ? AppColors.cardDark : AppColors.mutedLight,
+                                              border: Border.all(
+                                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const AppSvgIcon('add', size: 22),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                ],
                               ),
                             ),
+                          ] else ...[
+                            // Dedicated Top Search Bar (replaces UPI & Summary to maximize friend result space)
+                            SafeArea(
+                              bottom: false,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        autofocus: true,
+                                        style: TextStyle(
+                                          color: isDark ? Colors.white : Colors.black,
+                                          fontSize: 15,
+                                        ),
+                                        decoration: InputDecoration(
+                                          hintText: 'Search friends…',
+                                          hintStyle: TextStyle(
+                                            color: isDark ? AppColors.textSubDark : const Color(0xFF999999),
+                                            fontSize: 14,
+                                          ),
+                                          prefixIcon: const Padding(
+                                            padding: EdgeInsets.all(12),
+                                            child: AppSvgIcon('search', size: 18),
+                                          ),
+                                          suffixIcon: _searchQuery.isNotEmpty
+                                              ? IconButton(
+                                                  icon: const Icon(Icons.clear, size: 18),
+                                                  onPressed: () => setState(() => _searchQuery = ''),
+                                                )
+                                              : null,
+                                          filled: true,
+                                          fillColor: isDark ? AppColors.cardDark : Colors.white,
+                                          contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(16),
+                                            borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                                          ),
+                                          enabledBorder: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(16),
+                                            borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                                          ),
+                                          focusedBorder: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(16),
+                                            borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                                          ),
+                                        ),
+                                        onChanged: (val) => setState(() => _searchQuery = val),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    TextButton(
+                                      onPressed: () {
+                                        FocusScope.of(context).unfocus();
+                                        setState(() {
+                                          _showSearch = false;
+                                          _searchQuery = '';
+                                        });
+                                      },
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: isDark ? Colors.white : Colors.black,
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                      ),
+                                      child: const Text('Cancel', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
 
                           // 4. Scrollable List of Friends + Requests
                           Expanded(
                             child: RefreshIndicator(
                               onRefresh: _handleRefresh,
-                              color: AppColors.gradientStart,
+                              color: isDark ? Colors.white : Colors.black,
                               child: ListView(
                                 controller: _scrollController,
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.only(left: 16, right: 16, bottom: 180),
                                 children: [
                                   // Friend Requests Section
-                                  if (friendRequests.isNotEmpty)
+                                  if (friendRequests.isNotEmpty && !_showSearch)
                                     FriendRequestsSection(
                                       requests: friendRequests,
                                       onAccept: (req) async {
@@ -386,7 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                                   // Friends List
                                   if (friendsSnap.connectionState == ConnectionState.waiting && !friendsSnap.hasData)
-                                    _buildLoadingSkeletons()
+                                    _buildLoadingSkeletons(isDark)
                                   else if (friends.isEmpty)
                                     _buildEmptyState()
                                   else
@@ -420,23 +456,24 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
 
-                      // Floating Selection / Split Bar
-                      Positioned(
-                        bottom: (MediaQuery.of(context).padding.bottom > 0
-                                ? MediaQuery.of(context).padding.bottom + 6
-                                : 10) +
-                            68 +
-                            14,
-                        left: 0,
-                        right: 0,
-                        child: SelectionBottomBar(
-                          selectedFriends: _selectedFriends,
-                          onCreateSplit: () {
-                            widget.onSplitClick(List.from(_selectedFriends));
-                            _clearSelection();
-                          },
+                      // Floating Selection / Split Bar (hidden when search is active)
+                      if (!_showSearch)
+                        Positioned(
+                          bottom: (MediaQuery.of(context).padding.bottom > 0
+                                  ? MediaQuery.of(context).padding.bottom + 6
+                                  : 10) +
+                              64 +
+                              14,
+                          left: 0,
+                          right: 0,
+                          child: SelectionBottomBar(
+                            selectedFriends: _selectedFriends,
+                            onCreateSplit: () {
+                              widget.onSplitClick(List.from(_selectedFriends));
+                              _clearSelection();
+                            },
+                          ),
                         ),
-                      ),
 
 
                       // Delete Friend Confirmation Dialog
@@ -538,7 +575,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildLoadingSkeletons() {
+  Widget _buildLoadingSkeletons(bool isDark) {
     return Column(
       children: List.generate(
         4,
@@ -546,8 +583,9 @@ class _HomeScreenState extends State<HomeScreen> {
           height: 72,
           margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F0F0),
+            color: isDark ? const Color(0xFF141416) : const Color(0xFFF0F0F0),
             borderRadius: BorderRadius.circular(16),
+            border: isDark ? Border.all(color: AppColors.borderDark, width: 1) : null,
           ),
         ),
       ),

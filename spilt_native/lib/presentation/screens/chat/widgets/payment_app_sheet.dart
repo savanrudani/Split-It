@@ -312,10 +312,10 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1E35) : const Color(0xFFF5F6FF),
+            color: isDark ? const Color(0xFF141416) : const Color(0xFFF5F6FF),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isDark ? const Color(0xFF3A3A60) : const Color(0xFFD0D4E4),
+              color: isDark ? AppColors.borderDark : const Color(0xFFD0D4E4),
             ),
           ),
           child: Row(
@@ -346,11 +346,15 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                 icon: Icon(
                   _copied ? Icons.check : Icons.copy_rounded,
                   size: 15,
-                  color: Colors.white,
+                  color: _copied ? Colors.white : (isDark ? Colors.black : Colors.white),
                 ),
                 label: Text(
                   _copied ? 'Copied!' : 'Copy',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: _copied ? Colors.white : (isDark ? Colors.black : Colors.white),
+                  ),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _copied ? AppColors.positiveGreen : (isDark ? Colors.white : Colors.black),

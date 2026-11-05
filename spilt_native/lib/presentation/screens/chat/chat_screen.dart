@@ -740,12 +740,12 @@ class _ChatScreenState extends State<ChatScreen> {
           bottom: false,
           child: Container(
             height: 56,
-            color: const Color(0xFF141416),
+            color: isDark ? Colors.white : const Color(0xFF141416),
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  icon: Icon(Icons.arrow_back, color: isDark ? Colors.black : Colors.white),
                   onPressed: widget.onBack,
                 ),
                 UserAvatar(
@@ -762,10 +762,10 @@ class _ChatScreenState extends State<ChatScreen> {
                     children: [
                       Text(
                         widget.friend.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: isDark ? Colors.black : Colors.white,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -774,9 +774,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         widget.friend.phone.isNotEmpty
                             ? widget.friend.phone
                             : (widget.friend.upi.isNotEmpty ? widget.friend.upi : ''),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Colors.white70,
+                          color: isDark ? const Color(0xFF666666) : Colors.white70,
                         ),
                       ),
                     ],
@@ -797,14 +797,20 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.15),
+                              color: isDark
+                                  ? Colors.black.withValues(alpha: 0.08)
+                                  : Colors.white.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.black.withValues(alpha: 0.20)
+                                    : Colors.white.withValues(alpha: 0.35),
+                              ),
                             ),
                             child: RichText(
-                              text: const TextSpan(
+                              text: TextSpan(
                                 children: [
-                                  TextSpan(
+                                  const TextSpan(
                                     text: 'S',
                                     style: TextStyle(
                                       color: AppColors.brandRed,
@@ -815,7 +821,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   TextSpan(
                                     text: 'ettle',
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: isDark ? Colors.black : Colors.white,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -903,10 +909,14 @@ class _ChatScreenState extends State<ChatScreen> {
           child: GestureDetector(
             onTap: () {},
             child: Material(
-              color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+              color: isDark ? const Color(0xFF141416) : Colors.white,
               borderRadius: BorderRadius.circular(20),
               elevation: 12,
-              child: Padding(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: isDark ? Border.all(color: AppColors.borderDark) : null,
+                ),
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -929,7 +939,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: Text(
                         'How much did ${widget.friend.name} settle with you?',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF888888)),
+                        style: TextStyle(fontSize: 13, color: isDark ? AppColors.textSubDark : const Color(0xFF888888)),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -948,13 +958,23 @@ class _ChatScreenState extends State<ChatScreen> {
                       controller: _cashAmountController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       autofocus: true,
+                      style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
                       decoration: InputDecoration(
                         hintText: 'Max ₹${owedAmount.toStringAsFixed(2)}',
+                        hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                         filled: true,
-                        fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                        fillColor: isDark ? const Color(0xFF1E1E24) : AppColors.mutedLight,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
+                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
                         ),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
@@ -966,6 +986,8 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: OutlinedButton(
                             onPressed: () => setState(() => _showCashModal = false),
                             style: OutlinedButton.styleFrom(
+                              foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                              side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
@@ -1210,6 +1232,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildRequestMoneyModal() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       color: Colors.black54,
       alignment: Alignment.center,
@@ -1219,35 +1243,70 @@ class _ChatScreenState extends State<ChatScreen> {
           width: 320,
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
+            color: isDark ? const Color(0xFF141416) : Colors.white,
             borderRadius: BorderRadius.circular(24),
+            border: isDark ? Border.all(color: AppColors.borderDark) : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Request Money', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(
+                'Request Money',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
               const SizedBox(height: 14),
               TextField(
                 controller: _requestAmountController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 autofocus: true,
+                style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
                   prefixText: '₹ ',
+                  prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
                   hintText: '0.00',
+                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                   filled: true,
-                  fillColor: const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _requestNoteController,
+                style: TextStyle(color: isDark ? Colors.white : Colors.black),
                 decoration: InputDecoration(
                   hintText: 'Note (optional)',
+                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                   filled: true,
-                  fillColor: const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
@@ -1256,6 +1315,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => setState(() => _showRequestModal = false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                        side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
                       child: const Text('Cancel'),
                     ),
                   ),
@@ -1263,8 +1327,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: _handleSendMoneyRequest,
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.gradientStart),
-                      child: const Text('Send', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isDark ? Colors.white : Colors.black,
+                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Send', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -1277,6 +1345,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildPartialPayModal(double maxAmount) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       color: Colors.black54,
       alignment: Alignment.center,
@@ -1286,30 +1356,55 @@ class _ChatScreenState extends State<ChatScreen> {
           width: 320,
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
+            color: isDark ? const Color(0xFF141416) : Colors.white,
             borderRadius: BorderRadius.circular(24),
+            border: isDark ? Border.all(color: AppColors.borderDark) : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Partial Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(
+                'Partial Payment',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(
                 'Max ₹${maxAmount.toStringAsFixed(2)}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF888888)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? AppColors.textSubDark : const Color(0xFF888888),
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: _partialPayController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 autofocus: true,
+                style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
                   prefixText: '₹ ',
+                  prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
                   hintText: 'Enter amount',
+                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                   filled: true,
-                  fillColor: const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
@@ -1318,6 +1413,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => setState(() => _showPartialModal = false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                        side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
                       child: const Text('Cancel'),
                     ),
                   ),
@@ -1332,8 +1432,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           _openPaymentSheet(amt);
                         }
                       },
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.gradientStart),
-                      child: const Text('Pay', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isDark ? Colors.white : Colors.black,
+                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Pay', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -1344,8 +1448,9 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
-
   Widget _buildSplitDeleteReasonModal() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       color: Colors.black54,
       alignment: Alignment.center,
@@ -1355,8 +1460,9 @@ class _ChatScreenState extends State<ChatScreen> {
           width: 320,
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
+            color: isDark ? const Color(0xFF141416) : Colors.white,
             borderRadius: BorderRadius.circular(24),
+            border: isDark ? Border.all(color: AppColors.borderDark) : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1364,24 +1470,37 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               Text(
                 _splitDeleteTarget?.type == 'moneyRequest' ? 'Request to cancel money request' : 'Request to delete split',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black),
               ),
               const SizedBox(height: 6),
               Text(
                 _splitDeleteTarget?.type == 'moneyRequest'
                     ? 'Explain to ${widget.friend.name} why this money request should be cancelled:'
                     : 'Explain to the creator why this split should be deleted:',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF888888)),
+                style: TextStyle(fontSize: 12, color: isDark ? AppColors.textSubDark : const Color(0xFF888888)),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: _deleteReasonController,
                 maxLines: 2,
+                style: TextStyle(color: isDark ? Colors.white : Colors.black),
                 decoration: InputDecoration(
                   hintText: 'Reason (e.g. wrong amount, duplicate)…',
+                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                   filled: true,
-                  fillColor: const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
@@ -1390,6 +1509,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => setState(() => _showSplitDeleteReasonModal = false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                        side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
                       child: const Text('Cancel'),
                     ),
                   ),
@@ -1420,8 +1544,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           });
                         }
                       },
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.gradientStart),
-                      child: const Text('Send', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isDark ? Colors.white : Colors.black,
+                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Send', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],

@@ -126,7 +126,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                     : '${widget.message.senderName} is asking you',
                 style: TextStyle(
                   fontSize: 11,
-                  color: isDark ? const Color(0xFF6666AA) : const Color(0xFFAAAAAA),
+                  color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
                 ),
               ),
 
@@ -139,7 +139,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                     widget.timeStr,
                     style: TextStyle(
                       fontSize: 10,
-                      color: isDark ? const Color(0xFF6666AA) : const Color(0xFFBBBBBB),
+                      color: isDark ? AppColors.textSubDark : const Color(0xFFBBBBBB),
                     ),
                   ),
                   if (widget.isMe && widget.status != null) ...[
@@ -151,7 +151,7 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
                         fontWeight: FontWeight.bold,
                         color: widget.status == 'seen'
                             ? const Color(0xFF43E97B)
-                            : (isDark ? const Color(0xFF6666AA) : const Color(0xFFAAAAAA)),
+                            : (isDark ? AppColors.textSubDark : AppColors.textSubLight),
                       ),
                     ),
                   ],

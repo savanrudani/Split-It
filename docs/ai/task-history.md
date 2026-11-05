@@ -460,3 +460,63 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   * Physical device testing on phone `a12e2aa9` with both foreground and background notification delivery.
   * Verified and confirmed by user on device.
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261105-01`
+* **Date**: 2026-11-05
+* **User Requirement**:
+  * Lock app orientation strictly to portrait mode so rotating the device with system auto-rotate enabled does not turn the screen horizontal.
+  * Rebuild the floating bottom navigation bar with an animated sliding stadium pill indicator matching user's design reference with zero sharp corners.
+* **Root Causes Identified**:
+  * `AndroidManifest.xml` lacked `android:screenOrientation="portrait"` on MainActivity, and `SystemChrome.setPreferredOrientations` was not configured in `main.dart`.
+  * The bottom navbar rendered static tab buttons without an active background slider, and initial prototypes had subtle border radius clipping issues on fractional-DPI displays.
+* **Implementation Details**:
+  * Added `android:screenOrientation="portrait"` to `MainActivity` in `AndroidManifest.xml` and locked `DeviceOrientation.portraitUp` in `main.dart`.
+  * Re-architected `MainShell` floating navbar with `LayoutBuilder`, `Stack`, and `AnimatedPositioned` using `StadiumBorder()` for both outer container and active indicator with `Curves.easeOutCubic` 260ms animation.
+* **Behavior Before**:
+  * Rotating the device rotated the app into landscape mode.
+  * Bottom navbar had static selected states without sliding pill animation.
+* **Behavior After**:
+  * App is strictly locked to portrait mode.
+  * Bottom navbar features a smooth, mathematically perfect stadium pill sliding between tabs.
+* **Tests Executed**:
+  * Static analysis: `flutter analyze` passed with 0 issues.
+  * Release APK installed and verified on physical device `a12e2aa9` by user.
+* **Related Commits**: `0454424`, `f433aac`.
+* **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261105-02`
+* **Date**: 2026-11-05
+* **User Requirement**:
+  * Home Screen Search: When searching friends, top summary/UPI cards and keyboard consume all screen clearance, leaving no room to see search results.
+  * Dark Mode Skeletons: Loading placeholder cards on Home Screen flashed white on app startup.
+  * Chat Header in Dark Mode: Top bar remained dark; user requested white header with black text in dark mode.
+  * Chat Modals & UPI Copy: Request Money, Partial Pay, Cash settle modals had invisible inputs/text in dark mode; UPI Copy button had white icon and text on a white button.
+* **Root Causes Identified**:
+  * Home screen layout did not conditionally collapse `HomeHeader` and `SummaryBar` when search was active, and floating split bar overlapped keyboard.
+  * Skeletons in `_buildLoadingSkeletons` used hardcoded light colors (`#F0F0F0`).
+  * Chat app bar background was fixed dark in both modes.
+  * Modal input fields used hardcoded `fillColor: Color(0xFFF7F8FC)` with dark text, clashing with dark backgrounds. `PaymentAppSheet` had white text/icon hardcoded on an ElevatedButton that turned white in dark mode.
+* **Implementation Details**:
+  * Collapsed `HomeHeader`, `SummaryBar`, and floating `SelectionBottomBar` when `_showSearch` is active. Added dedicated top search bar under safe area with AutoFocus and Cancel button. Hidden floating navbar when keyboard is open (`viewInsets.bottom == 0`).
+  * Updated home skeletons to theme-aware styling (`0xFF141416` with dark border in dark mode).
+  * Inverted chat top app bar in dark mode to pure white with black typography, black back button, and high-contrast Settle action button.
+  * Re-themed all chat modals (Request Money, Partial Pay, Cash Settle, Split Delete Reason) with dark containers, `0xFF1E1E24` input fills, white text, and high-contrast primary buttons. Fixed UPI Copy button text/icon to be visible in dark mode.
+* **Behavior Before**:
+  * Searching friends left <100dp visible space due to headers, keyboard, and bottom bars.
+  * Dark mode flashed white skeleton cards on launch.
+  * Chat header was dark in dark mode.
+  * Chat modal inputs and UPI copy button had unreadable or invisible text in dark mode.
+* **Behavior After**:
+  * Searching friends collapses all headers and floating bars, providing full screen height for search results.
+  * Skeletons smoothly load with dark placeholder containers.
+  * Chat header is clean white in dark mode.
+  * All chat modals and UPI copy buttons have high-contrast text, borders, and controls in both themes.
+* **Tests Executed**:
+  * Static analysis: `flutter analyze` completed with 0 errors and 0 warnings.
+  * Release APK built and installed on connected phone `a12e2aa9`.
+  * Verified and confirmed by user on device.
+* **Remaining Limitations**: None.
