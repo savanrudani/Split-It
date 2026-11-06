@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
+import '../../core/utils/chat_id.dart';
 
 // ─── FCM HTTP v1 Service Account ─────────────────────────────────────────────
 const String _kSaEmail = 'firebase-adminsdk-fbsvc@spiltapp-b3f9c.iam.gserviceaccount.com';
@@ -42,7 +45,25 @@ ZeMcdfFBjRsqD2HXcP8D8RQm
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
+
   debugPrint('[FCM] Background message received: data=${message.data}, notif=${message.notification?.title}');
+
+  final friendUid = message.data['friendUid'] as String?;
+  final myUid = message.data['recipientUid'] as String? ?? FirebaseAuth.instance.currentUser?.uid;
+  if (myUid != null && myUid.isNotEmpty && friendUid != null && friendUid.isNotEmpty) {
+    try {
+      final cid = getChatId(myUid, friendUid);
+      await FirebaseFirestore.instance.collection('chatReads').doc('${cid}_$myUid').set({
+        'lastDelivered': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('[FCM] Error updating lastDelivered in background: $e');
+    }
+  }
 
   // If the message already has a notification block, Android OS automatically
   // displays it in the notification shade. Skip to avoid showing it twice.
@@ -51,7 +72,6 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // Extract from data payload (supports both old and new sender formats)
   final title = message.data['title'] as String? ?? 'SplitIt';
   final body = message.data['body'] as String? ?? '';
-  final friendUid = message.data['friendUid'] as String?;
 
   if (body.isEmpty && title == 'SplitIt') return;
 
@@ -157,6 +177,16 @@ class FCMService {
       final title = message.notification?.title ?? message.data['title'] as String? ?? 'SplitIt';
       final body = message.notification?.body ?? message.data['body'] as String? ?? '';
       final friendUid = message.data['friendUid'] as String?;
+
+      final myUid = FirebaseAuth.instance.currentUser?.uid;
+      if (myUid != null && friendUid != null && friendUid.isNotEmpty) {
+        try {
+          final cid = getChatId(myUid, friendUid);
+          FirebaseFirestore.instance.collection('chatReads').doc('${cid}_$myUid').set({
+            'lastDelivered': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (_) {}
+      }
 
       debugPrint('[FCM] Foreground message received: title=$title, body=$body');
 
@@ -347,20 +377,33 @@ class FCMService {
         return;
       }
 
-      // 3. Dispatch data payload with high priority.
-      // Using data payload delivers reliably to both old (spilt_flutter) and new (spilt_native)
-      // apps without triggering duplicate notifications.
+      // 3. Dispatch both system notification and data payload with high priority.
+      // Top-level 'notification' ensures Android OS automatically displays the notification
+      // in the status bar even when the app is completely closed / killed.
       final payload = {
         'message': {
           'token': token,
+          'notification': {
+            'title': title,
+            'body': body,
+          },
           'data': {
             'title': title,
             'body': body,
             'friendUid': _currentUid ?? '',
+            'recipientUid': recipientUid,
             ...?data,
           },
           'android': {
             'priority': 'HIGH',
+            'notification': {
+              'channel_id': 'messages',
+              'sound': 'default',
+              'default_sound': true,
+              'default_vibrate_timings': true,
+              'notification_priority': 'PRIORITY_MAX',
+              'visibility': 'PUBLIC',
+            },
           },
         },
       };

@@ -61,7 +61,10 @@ exports.onNewMessage = onDocumentCreated(
       await getMessaging().send({
         token,
         notification: { title: senderName || 'Spilt', body },
-        data: { friendUid: senderUid },
+        data: {
+          friendUid: senderUid,
+          recipientUid: recipientUid,
+        },
         android: {
           priority: 'high',
           notification: { channelId: 'messages', sound: 'default' },

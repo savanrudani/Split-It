@@ -6,6 +6,59 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261106-01`
+* **Date**: 2026-11-06
+* **User Requirement**:
+  - Unify settlement modal over-settlement amount highlights into a single clean orange color with improved line spacing.
+  - Update cash settle input placeholder to 'Enter cash or settle amount' and animate top button collapse/expansion.
+  - Fix bottom bar Settle button: remove red 'S' and restore uniform text styling with settlement SVG icon.
+  - Fix delete request vulnerabilities and approval failure:
+    - Prevent rapid double-clicking when submitting delete requests.
+    - Prevent duplicate delete requests when a request is already pending.
+    - Fix approve delete: ensure cascade deletion of split document, atomic ledger balance reversal, and cleanup across participant chats.
+    - Elevate delete request approved and declined chat messages from plain text bubbles into themed RequestStatusCard.
+  - Fix read receipts and push notifications when the app is closed:
+    - Ensure single grey tick on send, double grey tick on delivery, and double green tick on read.
+    - Fix notifications and delivery receipts not triggering when the app is killed or in background.
+* **Root Causes & Design**:
+  - Over-settle explanation used disjoint colors (green, amber, slate, red) that cluttered typography.
+  - Delete reason modal had no tap guard, allowing duplicate request creations.
+  - approveDeleteRequest queried Firestore splits collection using the chat message ID instead of the underlying splitDocId, causing the split lookup to fail and abort cascade deletion.
+  - Delete approval/decline notifications fell back to default generic MessageBubbles.
+  - markChatAsDelivered was defined but never invoked upon message receipt.
+  - FCM push notifications were dispatched as data-only payloads, which modern Android OEM skins (ColorOS, Realme UI) suppress when apps are closed, and background isolate lacked Firebase initialization to record lastDelivered.
+* **Implementation Details**:
+  1. chat_screen.dart:
+     - Unified over-settle text highlights to Color(0xFFFBBF24) in dark mode and Color(0xFFD97706) in light mode with height: 1.45 line spacing.
+     - Added isBusy double-tap prevention in delete reason modal.
+     - Added pending duplicate checks querying Firestore type == 'deleteRequest' && targetId == msg.id && status == 'pending'.
+     - Fixed approveDeleteRequest: resolves original message, retrieves splitDocId, executes deleteSplitCascade (atomic ledger reversal + cross-chat cascade removal + doc deletion), posts resolution message, and updates request status.
+     - Mapped deleteRequestDeclined and text fallback to RequestStatusCard.
+  2. request_status_card.dart:
+     - Built dedicated status card matching chat card geometry (left border for isMe, right border for !isMe, status icon, timestamp, and read ticks).
+  3. delete_request_card.dart:
+     - Added Approved and Declined status chips when resolved.
+  4. chat_bottom_bar.dart & payment_card.dart:
+     - Standardized Settle button typography and SVG icon display.
+  5. fcm_service.dart & firestore_service.dart:
+     - Initialized Firebase in firebaseMessagingBackgroundHandler and included recipientUid in data payload to reliably record lastDelivered in background.
+     - Added top-level notification, PRIORITY_MAX, and PUBLIC visibility in FCM HTTP v1 payload for heads-up display on closed apps.
+  6. unread_service.dart:
+     - Wired FirestoreService.instance.markChatAsDelivered on incoming message streams.
+* **Behavior Before**:
+  - Over-settle notes had multi-color text, double-tapping sent duplicate delete requests, approving delete failed to remove splits or reverse ledgers, delete status appeared as raw text, and closed apps did not receive notifications or transition ticks to double grey.
+* **Behavior After**:
+  - Over-settle notes are cleanly unified in amber/orange; delete requests cannot be duplicated or spammed; approving delete synchronously cascades doc deletion, cleans chat cards, reverses ledger balances atomically, and displays a themed status card; closed apps display push notification banners and transition ticks to double grey, then double green upon opening.
+* **Tests Performed**:
+  - flutter analyze completed with 0 errors and 0 warnings.
+  - Release APK built for android-arm64.
+  - Installed and verified live across two connected physical devices: OnePlus 12R and Realme.
+  - Confirmed closed-app push notification banner, single-grey to double-grey to double-green tick lifecycle, over-settle calculations, and delete approval cascades.
+* **Related Commit**: 2b2efa9
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261105-08`
 * **Date**: 2026-11-05
 * **User Requirement**:

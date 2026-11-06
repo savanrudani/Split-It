@@ -26,6 +26,7 @@ import 'widgets/payment_app_sheet.dart';
 import 'widgets/payment_card.dart';
 import 'widgets/payment_request_card.dart';
 import 'widgets/pending_payment_card.dart';
+import 'widgets/request_status_card.dart';
 import 'widgets/split_card.dart';
 
 class _ChatItem {
@@ -595,7 +596,24 @@ class _ChatScreenState extends State<ChatScreen> {
                                   user: widget.user,
                                   partner: widget.friend,
                                   onRequestDelete: !isMe
-                                      ? () {
+                                      ? () async {
+                                          final existingPending = await FirebaseFirestore.instance
+                                              .collection('chats')
+                                              .doc(_chatId)
+                                              .collection('messages')
+                                              .where('type', isEqualTo: 'deleteRequest')
+                                              .where('targetMsgId', isEqualTo: msg.id)
+                                              .where('status', isEqualTo: 'pending')
+                                              .limit(1)
+                                              .get();
+                                          if (existingPending.docs.isNotEmpty) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(content: Text('A delete request is already pending for this split.')),
+                                              );
+                                            }
+                                            return;
+                                          }
                                           setState(() {
                                             _splitDeleteTarget = msg;
                                             _showSplitDeleteReasonModal = true;
@@ -650,7 +668,24 @@ class _ChatScreenState extends State<ChatScreen> {
                                   timeStr: timeStr,
                                   status: status,
                                   onRequestDelete: !isMe
-                                      ? () {
+                                      ? () async {
+                                          final existingPending = await FirebaseFirestore.instance
+                                              .collection('chats')
+                                              .doc(_chatId)
+                                              .collection('messages')
+                                              .where('type', isEqualTo: 'deleteRequest')
+                                              .where('targetMsgId', isEqualTo: msg.id)
+                                              .where('status', isEqualTo: 'pending')
+                                              .limit(1)
+                                              .get();
+                                          if (existingPending.docs.isNotEmpty) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(content: Text('A delete request is already pending for this split.')),
+                                              );
+                                            }
+                                            return;
+                                          }
                                           setState(() {
                                             _splitDeleteTarget = msg;
                                             _showSplitDeleteReasonModal = true;
@@ -669,7 +704,27 @@ class _ChatScreenState extends State<ChatScreen> {
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
 
+                              case 'deleteRequestDeclined':
+                                return RequestStatusCard(
+                                  message: msg,
+                                  isMe: isMe,
+                                  timeStr: timeStr,
+                                  status: status,
+                                  onLongPress: () => _showMessageDeleteSheet(msg),
+                                );
+
                               default:
+                                if (msg.text != null &&
+                                    (msg.text!.contains('approved the delete request') ||
+                                     msg.text!.contains('declined the delete request'))) {
+                                  return RequestStatusCard(
+                                    message: msg,
+                                    isMe: isMe,
+                                    timeStr: timeStr,
+                                    status: status,
+                                    onLongPress: () => _showMessageDeleteSheet(msg),
+                                  );
+                                }
                                 return MessageBubble(
                                   message: msg,
                                   isMe: isMe,
@@ -947,59 +1002,55 @@ class _ChatScreenState extends State<ChatScreen> {
     double overSettleExtra,
     double owedAmount,
   ) {
+    final orangeHighlight = isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    final highlightStyle = TextStyle(
+      fontWeight: FontWeight.w700,
+      color: orangeHighlight,
+    );
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF2E2210) : const Color(0xFFFFF9E6),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isDark ? const Color(0xFF8A6510) : const Color(0xFFFFD166),
+          width: 1,
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('💡 ', style: TextStyle(fontSize: 14)),
+          const Text('💡', style: TextStyle(fontSize: 15)),
+          const SizedBox(width: 8),
           Expanded(
             child: RichText(
               text: TextSpan(
                 style: TextStyle(
-                  fontSize: 12,
-                  height: 1.35,
+                  fontSize: 12.5,
+                  height: 1.45,
                   color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
                 ),
                 children: [
                   const TextSpan(text: 'Settling '),
                   TextSpan(
                     text: Formatters.currency(enteredCashAmt),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A),
-                    ),
+                    style: highlightStyle,
                   ),
                   const TextSpan(text: ' is '),
                   TextSpan(
                     text: Formatters.currency(overSettleExtra),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-                    ),
+                    style: highlightStyle,
                   ),
                   const TextSpan(text: ' more than pending ('),
                   TextSpan(
                     text: Formatters.currency(owedAmount),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    ),
+                    style: highlightStyle,
                   ),
                   TextSpan(text: '). You will now owe ${widget.friend.name} '),
                   TextSpan(
                     text: Formatters.currency(overSettleExtra),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
-                    ),
+                    style: highlightStyle,
                   ),
                   const TextSpan(text: '.'),
                 ],
@@ -1098,53 +1149,70 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        // When over-settling and keyboard is open, replace "Settle All" with the over-settle message
-                        // so the dialog height does not expand and push Cancel/Settle behind the keyboard.
-                        if (isOverSettle && isKeyboardOpen) ...[
-                          _buildOverSettleNote(isDark, enteredCashAmt, overSettleExtra, owedAmount),
-                        ] else ...[
-                          SizedBox(
-                            height: 44,
-                            child: ElevatedButton.icon(
-                              icon: const Icon(Icons.check_circle_outline, size: 18),
-                              label: Text(
-                                'Settle All (${Formatters.currency(owedAmount)})',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF27AE60),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              onPressed: () async {
-                                final amt = owedAmount;
-                                if (amt <= 0) return;
+                        // Smoothly animated "Settle All" button: collapses when over-settling with keyboard open
+                        // to keep Cancel & Settle visible above keyboard; smoothly expands down when keyboard closes.
+                        ClipRect(
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeInOutCubic,
+                            child: (isOverSettle && isKeyboardOpen)
+                                ? const SizedBox(width: double.infinity, height: 0)
+                                : Padding(
+                                    padding: EdgeInsets.only(bottom: isOverSettle ? 10.0 : 0.0),
+                                    child: SizedBox(
+                                      height: 44,
+                                      child: OverflowBox(
+                                        minHeight: 44,
+                                        maxHeight: 44,
+                                        alignment: Alignment.topCenter,
+                                        child: ElevatedButton.icon(
+                                          icon: const Icon(Icons.check_circle_outline, size: 18),
+                                          label: Text(
+                                            'Settle All (${Formatters.currency(owedAmount)})',
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                          ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFF27AE60),
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          ),
+                                          onPressed: () async {
+                                            final amt = owedAmount;
+                                            if (amt <= 0) return;
 
-                                setState(() => _showCashModal = false);
-                                _cashAmountController.clear();
+                                            setState(() => _showCashModal = false);
+                                            _cashAmountController.clear();
 
-                                await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
-                                await FirestoreService.instance.addMessage(_chatId, {
-                                  'type': 'payment',
-                                  'method': 'cash',
-                                  'senderUid': widget.user.uid,
-                                  'senderName': widget.user.name,
-                                  'confirmedByUid': widget.user.uid,
-                                  'confirmedByName': widget.user.name,
-                                  'amount': amt,
-                                  'text': 'Settled: ${Formatters.currency(amt)}',
-                                  'createdAt': DateTime.now(),
-                                });
-                                _scrollToBottom(true);
-                              },
-                            ),
+                                            await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
+                                            await FirestoreService.instance.addMessage(_chatId, {
+                                              'type': 'payment',
+                                              'method': 'cash',
+                                              'senderUid': widget.user.uid,
+                                              'senderName': widget.user.name,
+                                              'confirmedByUid': widget.user.uid,
+                                              'confirmedByName': widget.user.name,
+                                              'amount': amt,
+                                              'text': 'Settled: ${Formatters.currency(amt)}',
+                                              'createdAt': DateTime.now(),
+                                            });
+                                            _scrollToBottom(true);
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                           ),
-                          // When keyboard is dismissed, show both Settle All and the over-settle note
-                          if (isOverSettle && !isKeyboardOpen) ...[
-                            const SizedBox(height: 10),
-                            _buildOverSettleNote(isDark, enteredCashAmt, overSettleExtra, owedAmount),
-                          ],
-                        ],
+                        ),
+                        // Smoothly animated over-settle explanation note
+                        ClipRect(
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeInOutCubic,
+                            child: isOverSettle
+                                ? _buildOverSettleNote(isDark, enteredCashAmt, overSettleExtra, owedAmount)
+                                : const SizedBox(width: double.infinity, height: 0),
+                          ),
+                        ),
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -1529,8 +1597,25 @@ class _ChatScreenState extends State<ChatScreen> {
               _buildSheetAction(
                 label: 'Request to delete split',
                 isDark: isDark,
-                onTap: () {
+                onTap: () async {
                   Navigator.of(ctx).pop();
+                  final existingPending = await FirebaseFirestore.instance
+                      .collection('chats')
+                      .doc(_chatId)
+                      .collection('messages')
+                      .where('type', isEqualTo: 'deleteRequest')
+                      .where('targetMsgId', isEqualTo: msg.id)
+                      .where('status', isEqualTo: 'pending')
+                      .limit(1)
+                      .get();
+                  if (existingPending.docs.isNotEmpty) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('A delete request is already pending for this split.')),
+                      );
+                    }
+                    return;
+                  }
                   setState(() {
                     _splitDeleteTarget = msg;
                     _showSplitDeleteReasonModal = true;
@@ -1619,8 +1704,25 @@ class _ChatScreenState extends State<ChatScreen> {
               _buildSheetAction(
                 label: 'Request to delete request',
                 isDark: isDark,
-                onTap: () {
+                onTap: () async {
                   Navigator.of(ctx).pop();
+                  final existingPending = await FirebaseFirestore.instance
+                      .collection('chats')
+                      .doc(_chatId)
+                      .collection('messages')
+                      .where('type', isEqualTo: 'deleteRequest')
+                      .where('targetMsgId', isEqualTo: msg.id)
+                      .where('status', isEqualTo: 'pending')
+                      .limit(1)
+                      .get();
+                  if (existingPending.docs.isNotEmpty) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('A delete request is already pending for this request.')),
+                      );
+                    }
+                    return;
+                  }
                   setState(() {
                     _splitDeleteTarget = msg;
                     _showSplitDeleteReasonModal = true;
@@ -1667,17 +1769,112 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Future<void> _approveDeleteRequest(MessageModel msg) async {
-    await FirestoreService.instance.deleteMessage(_chatId, msg.targetMsgId ?? '');
-    await FirestoreService.instance.updateMessage(_chatId, msg.id, {
-      'status': 'approved',
-    });
+  Future<void> _approveDeleteRequest(MessageModel reqMsg) async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+    try {
+      final targetId = reqMsg.targetMsgId ?? '';
+      MessageModel? targetMsg;
+      if (targetId.isNotEmpty) {
+        final doc = await FirebaseFirestore.instance
+            .collection('chats')
+            .doc(_chatId)
+            .collection('messages')
+            .doc(targetId)
+            .get();
+        if (doc.exists) {
+          targetMsg = MessageModel.fromFirestore(doc);
+        }
+      }
+
+      final targetType = reqMsg.targetType ?? targetMsg?.type ?? 'split';
+
+      if (targetType == 'split') {
+        DocumentSnapshot? splitDoc;
+        final splitDocId = targetMsg?.splitDocId ?? reqMsg.splitDocId;
+        if (splitDocId != null && splitDocId.isNotEmpty) {
+          final doc = await FirebaseFirestore.instance.collection('splits').doc(splitDocId).get();
+          if (doc.exists) splitDoc = doc;
+        }
+        final splitName = targetMsg?.splitName ?? reqMsg.splitName ?? reqMsg.targetLabel;
+        if (splitDoc == null && splitName != null && splitName.isNotEmpty) {
+          final snap = await FirebaseFirestore.instance
+              .collection('splits')
+              .where('createdBy', isEqualTo: widget.user.uid)
+              .where('splitName', isEqualTo: splitName)
+              .limit(1)
+              .get();
+          if (snap.docs.isNotEmpty) splitDoc = snap.docs.first;
+        }
+
+        if (splitDoc != null) {
+          await FirestoreService.instance.deleteSplitCascade(
+            split: SplitModel.fromFirestore(splitDoc),
+            creatorUid: widget.user.uid,
+          );
+        } else if (targetMsg != null) {
+          final friendShare = targetMsg.friendShare ?? targetMsg.myShare ?? 0.0;
+          if (friendShare > 0) {
+            await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -friendShare);
+          }
+          await FirestoreService.instance.deleteMessage(_chatId, targetId);
+        } else if (targetId.isNotEmpty) {
+          await FirestoreService.instance.deleteMessage(_chatId, targetId);
+        }
+      } else if (targetType == 'moneyRequest') {
+        if (targetMsg != null) {
+          final amt = targetMsg.amount ?? 0.0;
+          if (amt > 0) {
+            await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
+          }
+        }
+        if (targetId.isNotEmpty) {
+          await FirestoreService.instance.deleteMessage(_chatId, targetId);
+        }
+      }
+
+      await FirestoreService.instance.addMessage(_chatId, {
+        'type': 'deleteRequestDeclined',
+        'senderUid': widget.user.uid,
+        'senderName': widget.user.name,
+        'targetLabel': reqMsg.targetLabel ?? 'item',
+        'approved': true,
+        'text': '${widget.user.name} approved delete of "${reqMsg.targetLabel ?? 'item'}"',
+        'createdAt': DateTime.now(),
+      });
+
+      await FirestoreService.instance.updateMessage(_chatId, reqMsg.id, {
+        'status': 'approved',
+      });
+    } catch (e) {
+      debugPrint('Error approving delete request: $e');
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
-  Future<void> _declineDeleteRequest(MessageModel msg) async {
-    await FirestoreService.instance.updateMessage(_chatId, msg.id, {
-      'status': 'declined',
-    });
+  Future<void> _declineDeleteRequest(MessageModel reqMsg) async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+    try {
+      await FirestoreService.instance.addMessage(_chatId, {
+        'type': 'deleteRequestDeclined',
+        'senderUid': widget.user.uid,
+        'senderName': widget.user.name,
+        'targetLabel': reqMsg.targetLabel ?? 'item',
+        'approved': false,
+        'text': '${widget.user.name} declined delete of "${reqMsg.targetLabel ?? 'item'}"',
+        'createdAt': DateTime.now(),
+      });
+
+      await FirestoreService.instance.updateMessage(_chatId, reqMsg.id, {
+        'status': 'declined',
+      });
+    } catch (e) {
+      debugPrint('Error declining delete request: $e');
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 
   Widget _buildRequestMoneyModal() {
@@ -2022,36 +2219,84 @@ class _ChatScreenState extends State<ChatScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () async {
-                        final reason = _deleteReasonController.text.trim();
-                        if (reason.isNotEmpty && _splitDeleteTarget != null) {
-                          final isMoneyReq = _splitDeleteTarget!.type == 'moneyRequest';
-                          await FirestoreService.instance.addMessage(_chatId, {
-                            'type': 'deleteRequest',
-                            'senderUid': widget.user.uid,
-                            'senderName': widget.user.name,
-                            'targetMsgId': _splitDeleteTarget!.id,
-                            'targetType': isMoneyReq ? 'moneyRequest' : 'split',
-                            'targetLabel': isMoneyReq
-                                ? '₹${(_splitDeleteTarget!.amount ?? 0).toStringAsFixed(2)} request'
-                                : (_splitDeleteTarget!.splitName ?? 'split'),
-                            'reason': reason,
-                            'status': 'pending',
-                            'createdAt': DateTime.now(),
-                          });
-                          setState(() {
-                            _showSplitDeleteReasonModal = false;
-                            _splitDeleteTarget = null;
-                            _deleteReasonController.clear();
-                          });
-                        }
-                      },
+                      onPressed: _isBusy
+                          ? null
+                          : () async {
+                              final reason = _deleteReasonController.text.trim();
+                              if (reason.isEmpty || _splitDeleteTarget == null || _isBusy) return;
+
+                              setState(() => _isBusy = true);
+                              try {
+                                final targetId = _splitDeleteTarget!.id;
+                                // Verify no duplicate pending delete request already exists
+                                final existingPending = await FirebaseFirestore.instance
+                                    .collection('chats')
+                                    .doc(_chatId)
+                                    .collection('messages')
+                                    .where('type', isEqualTo: 'deleteRequest')
+                                    .where('targetMsgId', isEqualTo: targetId)
+                                    .where('status', isEqualTo: 'pending')
+                                    .limit(1)
+                                    .get();
+
+                                if (existingPending.docs.isNotEmpty) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('A delete request is already pending for this item.')),
+                                    );
+                                    setState(() {
+                                      _showSplitDeleteReasonModal = false;
+                                      _splitDeleteTarget = null;
+                                      _deleteReasonController.clear();
+                                    });
+                                  }
+                                  return;
+                                }
+
+                                final isMoneyReq = _splitDeleteTarget!.type == 'moneyRequest';
+                                await FirestoreService.instance.addMessage(_chatId, {
+                                  'type': 'deleteRequest',
+                                  'senderUid': widget.user.uid,
+                                  'senderName': widget.user.name,
+                                  'targetMsgId': targetId,
+                                  'targetType': isMoneyReq ? 'moneyRequest' : 'split',
+                                  'targetLabel': isMoneyReq
+                                      ? '₹${(_splitDeleteTarget!.amount ?? 0).toStringAsFixed(2)} request'
+                                      : (_splitDeleteTarget!.splitName ?? 'split'),
+                                  if (_splitDeleteTarget!.splitDocId != null)
+                                    'splitDocId': _splitDeleteTarget!.splitDocId,
+                                  if (_splitDeleteTarget!.splitName != null)
+                                    'splitName': _splitDeleteTarget!.splitName,
+                                  'reason': reason,
+                                  'status': 'pending',
+                                  'createdAt': DateTime.now(),
+                                });
+
+                                if (mounted) {
+                                  setState(() {
+                                    _showSplitDeleteReasonModal = false;
+                                    _splitDeleteTarget = null;
+                                    _deleteReasonController.clear();
+                                  });
+                                }
+                              } catch (e) {
+                                debugPrint('Error sending delete request: $e');
+                              } finally {
+                                if (mounted) setState(() => _isBusy = false);
+                              }
+                            },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isDark ? Colors.white : Colors.black,
                         foregroundColor: isDark ? Colors.black : Colors.white,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Send', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: _isBusy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Send', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],

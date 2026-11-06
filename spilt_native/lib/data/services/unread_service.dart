@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/utils/chat_id.dart';
 import '../models/friend_model.dart';
+import 'firestore_service.dart';
 
 class UnreadState {
   final Map<String, bool> unread;
@@ -117,7 +118,13 @@ class UnreadService {
       // 2. Listen to latest message
       final msgSub = msgsRef.snapshots().listen((snap) {
         if (snap.docs.isNotEmpty) {
-          latestMsgDataMap[friend.uid] = snap.docs.first.data();
+          final data = snap.docs.first.data();
+          latestMsgDataMap[friend.uid] = data;
+          final senderUid = data['senderUid'] as String? ?? '';
+          if (senderUid == friend.uid) {
+            // Recipient client received friend's message -> mark as delivered in chatReads
+            FirestoreService.instance.markChatAsDelivered(myUid, friend.uid);
+          }
         } else {
           latestMsgDataMap[friend.uid] = null;
         }

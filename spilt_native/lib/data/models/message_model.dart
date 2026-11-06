@@ -67,6 +67,7 @@ class MessageModel {
   final String? targetType;
   final String? targetLabel;
   final String? reason;
+  final bool? approved;
   final DateTime? createdAt;
 
   MessageModel({
@@ -101,6 +102,7 @@ class MessageModel {
     this.targetType,
     this.targetLabel,
     this.reason,
+    this.approved,
     this.createdAt,
   });
 
@@ -193,6 +195,9 @@ class MessageModel {
         targetType: data['targetType']?.toString(),
         targetLabel: data['targetLabel']?.toString(),
         reason: data['reason']?.toString(),
+        approved: data['approved'] == true || data['approved'] == 'true'
+            ? true
+            : (data['approved'] == false || data['approved'] == 'false' ? false : null),
         createdAt: parseDate(data['createdAt']),
       );
     } catch (e) {
@@ -238,6 +243,7 @@ class MessageModel {
       if (targetType != null) 'targetType': targetType,
       if (targetLabel != null) 'targetLabel': targetLabel,
       if (reason != null) 'reason': reason,
+      if (approved != null) 'approved': approved,
       'createdAt': FieldValue.serverTimestamp(),
     };
   }

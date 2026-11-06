@@ -81,7 +81,7 @@ class PaymentCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               isCash
-                  ? const AppSvgIcon('settlement', size: 20)
+                  ? const AppSvgIcon('settlement', size: 15, color: Color(0xFFF0A500))
                   : const AppSvgIcon('pay', size: 18),
               const SizedBox(width: 8),
               Flexible(

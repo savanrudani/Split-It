@@ -492,6 +492,7 @@ class FirestoreService {
         body: body,
         data: {
           'friendUid': senderUid,
+          'recipientUid': recipientUid,
           'msgId': msgId,
           'type': type,
         },

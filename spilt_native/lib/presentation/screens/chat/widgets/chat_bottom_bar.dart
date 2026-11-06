@@ -112,28 +112,8 @@ class ChatBottomBar extends StatelessWidget {
                     ? _buildActionButton(
                         isDark: isDark,
                         enabled: !isBusy,
-                        customLabel: RichText(
-                          text: TextSpan(
-                            children: [
-                              const TextSpan(
-                                text: 'S',
-                                style: TextStyle(
-                                  color: AppColors.brandRed,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              TextSpan(
-                                text: 'ettle',
-                                style: TextStyle(
-                                  color: isDark ? Colors.white : Colors.black,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        icon: const AppSvgIcon('settlement', size: 16),
+                        label: 'Settle',
                         onTap: !isBusy ? onSettleTap : null,
                       )
                     : _buildActionButton(
