@@ -1,47 +1,10 @@
-import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:http/http.dart' as http;
 import '../../core/utils/chat_id.dart';
-
-// ─── FCM HTTP v1 Service Account ─────────────────────────────────────────────
-const String _kSaEmail = 'firebase-adminsdk-fbsvc@spiltapp-b3f9c.iam.gserviceaccount.com';
-const String _kSaProjectId = 'spiltapp-b3f9c';
-const String _kSaPrivateKey = '''
------BEGIN PRIVATE KEY-----
-MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDYhX2pDjUfctoW
-qMlU6BnLo/lVPAa4drsRqrDHCFa6kI2zdl3sC0wFM+KSIXeRCdMZDA7xZZ/HIVxG
-a8GEYEe7oaw+8pyg4p4kQx8s1SUDPmBrJRsmJrMshH4iYWc2XZBGlqI8TIiuqM9C
-cWtDslouGdiTnZjBMMo3g9IhCObg/zzgv/q/PG6xuScY582qTIp2AqH1NRtsbJH1
-oLmyGcDqGJddweOZdWNPMRWUl91gOZTr9gdO2P7uVJ9UqNyuaYoYiVxryKCQW1qL
-2Z+yZ62VZKr+p16r6SVVap8xfWpEPRzCDp8GEQzRa0d2ONU0y7Hh4aBWWk+whaR4
-O8IdXECzAgMBAAECggEAPFejqDA59NxE1GjQx1VyDvNRYwQ6GUGZq/hGkQmNZiww
-GZJE5apWUuLdY31pPaYfy0y1g2gfidcNyOByC6rrguqxPs/Nf/b4PMHqF8wFJyzE
-oUezk8PYTnFUV8+OfLPBqDKF30kzFH4eWPWT/8deY5e3aJhUwI6Q5LzbnHJHKe/k
-yk7xKeVDXyHZ60vgZaHS8Lq7cSRnPvu3SJTDuM5J1kELqIi43AMWbK8iQZncPZTf
-uu3PdIVyymrEVTybw+6sl8v01VvZ6/cr9kFoIPWUuhdVSyARkkQoVcdRnmLBx6e3
-7UJwKoBZR7S54SpPV1gtzutHhXLQlyJD1TDNTObQ5QKBgQD3h8yVS39hn+CCvjBw
-PS52mHbrw+ntkeE20TVYreK2bU+U3MAzWmvbfT+1Ym4BVMY3zCYnsqOpnWGTU5BV
-npijmYjU7x1ejklaXUuLpzqMWQHE4HgwekEHTbVsh1cERZxRDATrar8IYQuzV+7K
-/xoKZ8FCfICrWzcZPMBM6nHI/QKBgQDf7hLSNquwK+Da1WAcay/piuV9jfp2Bmba
-m+aAJUWvmvwg2RftP6z7aIv52I5Q+ehd/TD3Ot3jcWc7Lta1CqNKhgfQ3V1UnDhH
-twFQiirtOeP9gvond+5YKAxU2PHtHNVK4YSq042scbDX+sT0lJrTmxr/zHW9kC8k
-EsNcgaL3bwKBgAFUWWTz4ttDYJFTNC9mJLm+V+UsSDVeczc4KHExfeY88BB8nwun
-kKy9H3p57N1U9zuVfR75dqeSkNOZv0y2bVtzl6iNIDtByGMT3TQC0e2vDLNiAUNB
-ZNgFMtRCZdVACnbk+aHKEPyaiNWNw1qTxDAKHp+cy5QgCUu5Z88B81qBAoGBAJ3o
-3d7dbK78EkFfLLp9n7jaGME0SMXH9+n6/E2revu9mER1sti8CXj0nZjfbGSQBpuY
-+1msamKESt7CReg/Cy13XLWeFL2guFNiKwwnkuPc6fiQz2TbvvjtrNx8bAXgSkzW
-wV5Rdtt/BM0ZaqBq1s+X1i9CeFjn/0Y58Qgf5tMDAoGBAMVwDKVSJEydyPMLqjDT
-LSaiJ1RR3RFpEeoID+M8Qfza3zm1bkIw1AP8vQG5uyzjMSrmMwUPY6KmFhNLnlSu
-VOHuWZfciOrMYYLNIA7NKNeWOcqO0lJOn0XTVvqyXKeEfFflxUDJzMhsndCyBsdW
-ZeMcdfFBjRsqD2HXcP8D8RQm
------END PRIVATE KEY-----
-''';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -111,10 +74,6 @@ class FCMService {
   String? _currentUid;
   String? _pendingFriendUid;
   void Function(String friendUid)? onNotificationTap;
-
-  // Cached OAuth2 access token
-  String? _accessToken;
-  int _tokenExpiry = 0;
 
   String? consumePendingFriendUid() {
     final uid = _pendingFriendUid;
@@ -293,133 +252,4 @@ class FCMService {
     } catch (_) {}
   }
 
-  // ─── Direct FCM HTTP v1 Dispatch ───────────────────────────────────────────
-
-  /// Generates or reuses a valid Google OAuth2 Bearer Access Token for FCM HTTP v1
-  Future<String?> _getAccessToken() async {
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    if (_accessToken != null && now < _tokenExpiry - 60) return _accessToken;
-
-    try {
-      final jwt = JWT(
-        {
-          'iss': _kSaEmail,
-          'scope': 'https://www.googleapis.com/auth/firebase.messaging',
-          'aud': 'https://oauth2.googleapis.com/token',
-          'iat': now,
-          'exp': now + 3600,
-        },
-      );
-      final token = jwt.sign(RSAPrivateKey(_kSaPrivateKey), algorithm: JWTAlgorithm.RS256);
-
-      final res = await http.post(
-        Uri.parse('https://oauth2.googleapis.com/token'),
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=$token',
-      );
-
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        _accessToken = data['access_token'] as String?;
-        _tokenExpiry = now + ((data['expires_in'] as num?)?.toInt() ?? 3600);
-        return _accessToken;
-      } else {
-        debugPrint('[FCM] Failed to get OAuth2 token: ${res.statusCode} ${res.body}');
-        return null;
-      }
-    } catch (e) {
-      debugPrint('[FCM] _getAccessToken exception: $e');
-      return null;
-    }
-  }
-
-  /// Sends a direct FCM HTTP v1 push notification to a recipient UID
-  Future<void> sendNotificationToUser({
-    required String recipientUid,
-    required String title,
-    required String body,
-    Map<String, String>? data,
-  }) async {
-    try {
-      final firestore = FirebaseFirestore.instance;
-
-      // 1. Look up recipient's FCM token from subcollection first
-      String? token;
-      final tokenSnap = await firestore
-          .collection('users')
-          .doc(recipientUid)
-          .collection('tokens')
-          .doc('fcm')
-          .get();
-
-      if (tokenSnap.exists) {
-        token = tokenSnap.data()?['token'] as String?;
-      }
-
-      // Fallback: check fcmTokens array on user document
-      if (token == null || token.isEmpty) {
-        final userDoc = await firestore.collection('users').doc(recipientUid).get();
-        final rawTokens = userDoc.data()?['fcmTokens'];
-        if (rawTokens is List && rawTokens.isNotEmpty) {
-          token = rawTokens.last as String?;
-        }
-      }
-
-      if (token == null || token.isEmpty) {
-        debugPrint('[FCM] No push token found for user $recipientUid — skipping');
-        return;
-      }
-
-      // 2. Obtain Google OAuth2 access token
-      final accessToken = await _getAccessToken();
-      if (accessToken == null) {
-        debugPrint('[FCM] Unable to authenticate with Google FCM v1');
-        return;
-      }
-
-      // 3. Dispatch both system notification and data payload with high priority.
-      // Top-level 'notification' ensures Android OS automatically displays the notification
-      // in the status bar even when the app is completely closed / killed.
-      final payload = {
-        'message': {
-          'token': token,
-          'notification': {
-            'title': title,
-            'body': body,
-          },
-          'data': {
-            'title': title,
-            'body': body,
-            'friendUid': _currentUid ?? '',
-            'recipientUid': recipientUid,
-            ...?data,
-          },
-          'android': {
-            'priority': 'HIGH',
-            'notification': {
-              'channel_id': 'messages',
-              'sound': 'default',
-              'default_sound': true,
-              'default_vibrate_timings': true,
-              'notification_priority': 'PRIORITY_MAX',
-              'visibility': 'PUBLIC',
-            },
-          },
-        },
-      };
-
-      final res = await http.post(
-        Uri.parse('https://fcm.googleapis.com/v1/projects/$_kSaProjectId/messages:send'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $accessToken',
-        },
-        body: jsonEncode(payload),
-      );
-
-      debugPrint('[FCM] Dispatched to $recipientUid: status ${res.statusCode}');
-    } catch (e) {
-      debugPrint('[FCM] sendNotificationToUser error: $e');
-    }
-  }
 }

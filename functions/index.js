@@ -10,6 +10,8 @@ initializeApp();
  * Path: chats/{chatId}/messages/{msgId}
  *
  * Sends an FCM notification to the recipient's device token.
+ * The Flutter app never holds admin credentials — all FCM dispatch
+ * happens here on the server using Google's auto-managed service account.
  */
 exports.onNewMessage = onDocumentCreated(
   'chats/{chatId}/messages/{msgId}',
@@ -17,7 +19,7 @@ exports.onNewMessage = onDocumentCreated(
     const data = event.data?.data();
     if (!data) return;
 
-    const { senderUid, senderName, type, text } = data;
+    const { senderUid, senderName, type, text, amount } = data;
     if (!senderUid) return;
 
     // Derive recipient UID from chatId (format: uid1_uid2, sorted)
@@ -48,19 +50,19 @@ exports.onNewMessage = onDocumentCreated(
     // Build notification body based on message type
     let body;
     switch (type) {
-      case 'text':         body = text || 'New message'; break;
-      case 'split':        body = '🧾 Created a split'; break;
-      case 'pendingPayment': body = '💳 Sent a payment'; break;
-      case 'payment':      body = '✅ Payment confirmed'; break;
-      case 'moneyRequest': body = '📩 Requested money'; break;
-      case 'paymentRequest': body = '🔔 Payment reminder'; break;
-      default:             body = 'New message';
+      case 'text':           body = text || 'New message'; break;
+      case 'split':          body = '\uD83E\uDDFE Created a split'; break;
+      case 'pendingPayment': body = '\uD83D\uDCB3 Sent a payment'; break;
+      case 'payment':        body = '\u2705 Payment confirmed'; break;
+      case 'moneyRequest':   body = amount ? `\uD83D\uDCE9 Requested \u20B9${amount}` : '\uD83D\uDCE9 Requested money'; break;
+      case 'paymentRequest': body = '\uD83D\uDD14 Payment reminder'; break;
+      default:               body = text || 'New message';
     }
 
     try {
       await getMessaging().send({
         token,
-        notification: { title: senderName || 'Spilt', body },
+        notification: { title: senderName || 'SplitIt', body },
         data: {
           friendUid: senderUid,
           recipientUid: recipientUid,

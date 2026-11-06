@@ -8,7 +8,6 @@ import '../models/message_model.dart';
 import '../models/split_model.dart';
 import '../models/expense_model.dart';
 import '../models/user_model.dart';
-import 'fcm_service.dart';
 
 class FirestoreService {
   static final FirestoreService instance = FirestoreService._();
@@ -433,71 +432,15 @@ class FirestoreService {
     } catch (_) {}
   }
 
-  /// Add message to chat
+  /// Add message to chat.
+  /// FCM notification is sent server-side by the Cloud Function
+  /// (functions/index.js → onNewMessage) which triggers on this write.
   Future<DocumentReference> addMessage(String cid, Map<String, dynamic> data) async {
-    final ref = await _db
+    return _db
         .collection('chats')
         .doc(cid)
         .collection('messages')
         .add(data);
-
-    // Asynchronously dispatch FCM push notification to recipient
-    _sendNotificationForMessage(cid, data, ref.id);
-
-    return ref;
-  }
-
-  void _sendNotificationForMessage(String cid, Map<String, dynamic> data, String msgId) {
-    try {
-      final senderUid = data['senderUid'] as String?;
-      final senderName = data['senderName'] as String? ?? 'SplitIt';
-      final type = data['type'] as String? ?? 'text';
-      final text = data['text'] as String?;
-
-      if (senderUid == null || senderUid.isEmpty) return;
-
-      final parts = cid.split('_');
-      if (parts.length != 2) return;
-      final recipientUid = parts[0] == senderUid ? parts[1] : parts[0];
-      if (recipientUid.isEmpty) return;
-
-      String body;
-      switch (type) {
-        case 'text':
-          body = text?.isNotEmpty == true ? text! : 'New message';
-          break;
-        case 'split':
-          body = '🧾 Created a split';
-          break;
-        case 'pendingPayment':
-          body = '💳 Sent a payment';
-          break;
-        case 'payment':
-          body = '✅ Payment confirmed';
-          break;
-        case 'moneyRequest':
-          final amount = data['amount'];
-          body = amount != null ? '📩 Requested ₹$amount' : '📩 Requested money';
-          break;
-        case 'paymentRequest':
-          body = '🔔 Payment reminder';
-          break;
-        default:
-          body = text?.isNotEmpty == true ? text! : 'New message';
-      }
-
-      FCMService.instance.sendNotificationToUser(
-        recipientUid: recipientUid,
-        title: senderName,
-        body: body,
-        data: {
-          'friendUid': senderUid,
-          'recipientUid': recipientUid,
-          'msgId': msgId,
-          'type': type,
-        },
-      );
-    } catch (_) {}
   }
 
   /// Update message in chat
