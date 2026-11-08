@@ -22,6 +22,8 @@ class AuthService {
   UserModel? _cachedUser;
   UserModel? get cachedUser => _cachedUser;
 
+  bool isSigningIn = false;
+
   /// Stream of current user's profile document
   Stream<UserModel?> userStream(String uid) {
     return _db.collection('users').doc(uid).snapshots().map((doc) {
@@ -56,12 +58,9 @@ class AuthService {
   /// If native fails (e.g. package name mismatch or missing client), seamlessly falls back
   /// to Firebase Auth Web Provider (Chrome Custom Tabs) which uses the authorized web domain.
   Future<UserCredential?> signInWithGoogle() async {
+    isSigningIn = true;
     try {
       // 1. Try native Google Play Services
-      try {
-        await _googleSignIn.signOut();
-      } catch (_) {}
-
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser != null) {
         final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
@@ -76,6 +75,7 @@ class AuthService {
         }
       } else {
         // User explicitly cancelled account picker
+        isSigningIn = false;
         return null;
       }
     } catch (nativeError) {
@@ -89,6 +89,7 @@ class AuthService {
       googleProvider.addScope('profile');
       return await _auth.signInWithProvider(googleProvider);
     } catch (e) {
+      isSigningIn = false;
       debugPrint('signInWithProvider error: $e');
       rethrow;
     }
@@ -127,6 +128,7 @@ class AuthService {
         UpiEntry(id: upi, label: 'Primary', active: true),
       ],
     );
+    isSigningIn = false;
   }
 
   /// Update user profile (name, phone, upi, etc.)
@@ -136,6 +138,7 @@ class AuthService {
 
   /// Sign out
   Future<void> signOut() async {
+    isSigningIn = false;
     _cachedUser = null;
     FirestoreService.instance.clearCache();
     try {

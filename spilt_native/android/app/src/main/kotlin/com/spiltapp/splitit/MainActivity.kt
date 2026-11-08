@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "com.spiltapp/share"
+        private const val PHONE_HINT_REQ_CODE = 10091
 
         // Known UPI apps: display name -> package name
         val KNOWN_UPI_APPS = listOf(
@@ -53,6 +54,12 @@ class MainActivity : FlutterActivity() {
                     "getInstalledUPIApps" -> {
                         getInstalledUPIApps(result)
                     }
+                    "getDevicePhoneNumbers" -> {
+                        getDevicePhoneNumbers(result)
+                    }
+                    "requestPhoneNumberHint" -> {
+                        requestPhoneNumberHint(result)
+                    }
                     "playClickSound" -> {
                         playMechanicalClick()
                         result.success(true)
@@ -79,6 +86,93 @@ class MainActivity : FlutterActivity() {
             result.success(arr.toString())
         } catch (e: Exception) {
             result.error("UPI_APPS_ERROR", e.message, null)
+        }
+    }
+
+    /** Returns phone numbers directly from hardware SIM cards via SubscriptionManager / TelephonyManager */
+    private fun getDevicePhoneNumbers(result: MethodChannel.Result) {
+        val numbers = mutableListOf<String>()
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP_MR1) {
+                val sm = getSystemService(android.content.Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? android.telephony.SubscriptionManager
+                if (checkSelfPermission(android.Manifest.permission.READ_PHONE_NUMBERS) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    sm?.activeSubscriptionInfoList?.forEach { info ->
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                            val num = sm.getPhoneNumber(info.subscriptionId)
+                            if (!num.isNullOrBlank() && !numbers.contains(num)) numbers.add(num)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val num = info.number
+                            if (!num.isNullOrBlank() && !numbers.contains(num)) numbers.add(num)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        try {
+            val tm = getSystemService(android.content.Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+            if (checkSelfPermission(android.Manifest.permission.READ_PHONE_NUMBERS) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                @Suppress("DEPRECATION")
+                val line1 = tm?.line1Number
+                if (!line1.isNullOrBlank() && !numbers.contains(line1)) {
+                    numbers.add(line1)
+                }
+            }
+        } catch (_: Exception) {}
+
+        result.success(numbers)
+    }
+
+    private var phoneHintResult: MethodChannel.Result? = null
+
+    /** Launches Google Play Services Phone Number Hint bottom sheet (same as Blinkit, Porter, Zomato) */
+    private fun requestPhoneNumberHint(result: MethodChannel.Result) {
+        try {
+            phoneHintResult = result
+            val request = com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest.builder().build()
+            com.google.android.gms.auth.api.identity.Identity.getSignInClient(this)
+                .getPhoneNumberHintIntent(request)
+                .addOnSuccessListener { pendingIntent ->
+                    try {
+                        startIntentSenderForResult(
+                            pendingIntent.intentSender,
+                            PHONE_HINT_REQ_CODE,
+                            null, 0, 0, 0
+                        )
+                    } catch (e: Exception) {
+                        phoneHintResult?.error("HINT_INTENT_FAIL", e.message, null)
+                        phoneHintResult = null
+                    }
+                }
+                .addOnFailureListener { _ ->
+                    // No phone number found or feature unavailable
+                    phoneHintResult?.success(null)
+                    phoneHintResult = null
+                }
+        } catch (e: Exception) {
+            phoneHintResult?.error("HINT_ERROR", e.message, null)
+            phoneHintResult = null
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PHONE_HINT_REQ_CODE) {
+            if (resultCode == RESULT_OK && data != null) {
+                try {
+                    val phoneNumber = com.google.android.gms.auth.api.identity.Identity.getSignInClient(this)
+                        .getPhoneNumberFromIntent(data)
+                    phoneHintResult?.success(phoneNumber)
+                } catch (e: Exception) {
+                    phoneHintResult?.success(null)
+                }
+            } else {
+                phoneHintResult?.success(null)
+            }
+            phoneHintResult = null
         }
     }
 
@@ -130,7 +224,7 @@ class MainActivity : FlutterActivity() {
                 val decay = Math.exp(-t * 380.0)
                 val wave1 = Math.sin(2.0 * Math.PI * 2600.0 * t)
                 val wave2 = Math.sin(2.0 * Math.PI * 1300.0 * t)
-                val sample = (decay * (0.75 * wave1 + 0.25 * wave2) * Short.MAX_VALUE * 0.95).toInt()
+                val sample = (decay * (0.75 * wave1 + 0.25 * wave2) * Short.MAX_VALUE * 0.38).toInt()
                 buffer[i] = sample.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
             }
 
@@ -143,7 +237,7 @@ class MainActivity : FlutterActivity() {
                 android.media.AudioTrack.MODE_STATIC
             )
             audioTrack.write(buffer, 0, numSamples)
-            audioTrack.setVolume(1.0f)
+            audioTrack.setVolume(0.40f)
             audioTrack.play()
 
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({

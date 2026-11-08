@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/user_model.dart';
 import 'data/services/auth_service.dart';
@@ -79,11 +80,12 @@ class AuthGate extends StatelessWidget {
           if (authSnapshot.connectionState == ConnectionState.waiting &&
               FirebaseAuth.instance.currentUser == null) {
             return const Scaffold(
-              backgroundColor: Color(0xFF000000),
+              backgroundColor: AppColors.bgDark,
               body: SizedBox(),
             );
           }
           return LoginScreen(
+            key: const ValueKey('login_screen'),
             onLoginSuccess: () {},
           );
         }
@@ -96,28 +98,45 @@ class AuthGate extends StatelessWidget {
               : null,
           builder: (context, userSnapshot) {
             final user = userSnapshot.data;
-            if (user == null || user.phone.isEmpty || user.upi.isEmpty) {
-              if (userSnapshot.connectionState == ConnectionState.waiting &&
-                  AuthService.instance.cachedUser?.uid != firebaseUser.uid) {
-                return const Scaffold(
-                  backgroundColor: Color(0xFF000000),
-                  body: SizedBox(),
-                );
-              }
-              return LoginScreen(
-                onLoginSuccess: () {},
+            if (user != null && user.phone.isNotEmpty) {
+              AuthService.instance.isSigningIn = false;
+
+              // Register FCM token
+              FCMService.instance.registerToken(user.uid);
+
+              return MainShell(
+                user: user,
+                onLogout: () async {
+                  FCMService.instance.deleteToken(user.uid).catchError((_) {});
+                  await AuthService.instance.signOut();
+                },
               );
             }
 
-            // Register FCM token
-            FCMService.instance.registerToken(user.uid);
+            // On cold start for an authenticated user waiting for profile stream
+            if (userSnapshot.connectionState == ConnectionState.waiting &&
+                user == null &&
+                AuthService.instance.cachedUser?.uid != firebaseUser.uid &&
+                !AuthService.instance.isSigningIn) {
+              return const Scaffold(
+                backgroundColor: AppColors.bgDark,
+                body: Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppColors.brandRed,
+                    ),
+                  ),
+                ),
+              );
+            }
 
-            return MainShell(
-              user: user,
-              onLogout: () async {
-                FCMService.instance.deleteToken(user.uid).catchError((_) {});
-                await AuthService.instance.signOut();
-              },
+            return LoginScreen(
+              key: const ValueKey('login_screen'),
+              onLoginSuccess: () {},
+              initialFirebaseUser: firebaseUser,
             );
           },
         );

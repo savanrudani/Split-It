@@ -6,6 +6,46 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261108-01`
+* **Date**: 2026-11-08
+* **User Requirement**:
+  - Redesign Login and Profile Setup screen into a clean white theme with dark status bar icons (network, battery, clock) and solid black 'Get Started' button.
+  - Implement hardware SIM and Google Play Services Phone Number Hint detection with direct number pre-fill and manual fallback.
+  - Provide a 'Skip for now' option for UPI ID with confirmation modal, and ensure only ONE single 'Enter UPI' button appears when skipped.
+  - Implement granular input field shaking on validation errors: shake and highlight red ONLY the specific invalid/missing field (Name, Phone, or UPI ID) with haptic feedback rather than shaking the whole screen.
+  - Display dynamic security pop-up callout ('100% Safe to Share') above the UPI input field when focused or auto-advanced from phone input.
+  - Fix typing cursor visibility across themes by styling with brand red cursor and selection handles.
+  - Adjust splash screen mechanical click audio volume to avoid loudness spikes and refine click ripple canvas rendering.
+  - Permanently delete tester accounts 1, 2, and 3 from Firebase Auth and Firestore.
+* **Root Causes & Design**:
+  - Full-screen shaking occurred because the entire form card was wrapped in an AnimatedBuilder with horizontal sinusoidal offset.
+  - Skipping UPI displayed two conflicting actions (`+ Add UPI ID` in the label and `Enter UPI` in the info banner).
+  - Splash synthesized audio played at 1.0f volume with 0.95 amplitude, causing harsh clipping on high-gain smartphone speakers.
+  - Cursors lacked high-contrast theme definitions in ThemeData.
+* **Implementation Details**:
+  - `login_screen.dart`:
+    - Converted layout to high-contrast white theme; configured `AnnotatedRegion<SystemUiOverlayStyle>` with `statusBarIconBrightness: Brightness.dark`.
+    - Added `_buildShakableField` helper that binds sinusoidal horizontal translation specifically to `_errorField == field`.
+    - Removed duplicate `+ Add UPI ID` button from header; unified into single `[Enter UPI]` button in skipped state container.
+    - Added dynamic UPI safety helper card above the UPI input field.
+    - Restricted mobile number input to 10 digits via `LengthLimitingTextInputFormatter(10)` and `FilteringTextInputFormatter.digitsOnly`.
+    - Styled 'Get Started' button in solid obsidian black (`#111827`) with white text.
+  - `app_theme.dart`: Added `TextSelectionThemeData` with `cursorColor: AppColors.brandRed` and `selectionColor: Color(0x33FF2040)` to both light and dark themes.
+  - `MainActivity.kt`: Added `getDevicePhoneNumbers` via `SubscriptionManager` / `TelephonyManager`, and `requestPhoneNumberHint` via Google Play Services Identity API. Attenuated mechanical click volume to `0.40f` and amplitude to `0.38`.
+  - `splash_screen.dart`: Added `clickRippleProgress` animation expanding outward from red button center with `FilterQuality.medium` and anti-aliasing.
+* **Behavior Before**:
+  - Entire screen shook on validation error; duplicate buttons rendered when UPI skipped; login was dark card on black background; splash click audio was excessively loud; cursor lacked contrast.
+* **Behavior After**:
+  - Clean white profile setup screen; only the invalid field shakes with red border; single 'Enter UPI' button; balanced splash click sound with smooth ripple; red high-visibility cursor.
+* **Tests Performed**:
+  - `flutter analyze` completed with `No issues found!`.
+  - Release APK built for `android-arm64`.
+  - Installed and verified live on OnePlus 12R (`a12e2aa9`): verified status bar icons, UPI skip toggle, single button state, and granular field error shaking.
+* **Related Commit**: 5b781e1
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261106-01`
 * **Date**: 2026-11-06
 * **User Requirement**:

@@ -19,6 +19,11 @@ class AppTheme {
     ),
     cardColor: AppColors.cardLight,
     dividerColor: AppColors.borderLight,
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: AppColors.brandRed,
+      selectionColor: Color(0x33FF2040),
+      selectionHandleColor: AppColors.brandRed,
+    ),
     appBarTheme: const AppBarTheme(
       elevation: 0,
       backgroundColor: Colors.transparent,
@@ -42,6 +47,11 @@ class AppTheme {
     ),
     cardColor: AppColors.cardDark,
     dividerColor: AppColors.borderDark,
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: AppColors.brandRed,
+      selectionColor: Color(0x33FF2040),
+      selectionHandleColor: AppColors.brandRed,
+    ),
     appBarTheme: const AppBarTheme(
       elevation: 0,
       backgroundColor: Colors.transparent,

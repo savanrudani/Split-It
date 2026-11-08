@@ -76,7 +76,7 @@ class _SplashScreenState extends State<SplashScreen>
       if (currentUser != null) {
         // Pre-warm user profile and friends list in memory while splash animates!
         final userDoc = await AuthService.instance.getUser(currentUser.uid);
-        if (userDoc != null && userDoc.phone.isNotEmpty && userDoc.upi.isNotEmpty) {
+        if (userDoc != null && userDoc.phone.isNotEmpty) {
           await FirestoreService.instance.prewarmFriends(userDoc.uid);
           FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
         }
@@ -111,13 +111,10 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _triggerClickAudioAndHaptics() {
-    // 1. Synthesized native mechanical click through Android AudioTrack
+    // 1. Synthesized gentle native mechanical click through Android AudioTrack
     _platformChannel.invokeMethod('playClickSound').catchError((_) {});
 
-    // 2. Standard system click sound
-    SystemSound.play(SystemSoundType.click).catchError((_) {});
-
-    // 3. Tactile haptic feedback
+    // 2. Tactile haptic feedback
     HapticFeedback.mediumImpact().catchError((_) {});
   }
 
@@ -151,6 +148,7 @@ class _SplashScreenState extends State<SplashScreen>
           double redScale = 1.0;
           double redPressOffset = 0.0;
           double clickFlashProgress = 0.0;
+          double clickRippleProgress = 0.0;
 
           if (t >= 0.58 && t <= 0.72) {
             final clickProgress = (t - 0.58) / 0.14;
@@ -168,6 +166,11 @@ class _SplashScreenState extends State<SplashScreen>
               redPressOffset = 4.0 * (1.0 - upFrac);
               clickFlashProgress = 1.0 - upFrac;
             }
+          }
+
+          // Smooth outward ripple expanding from the moment the mechanical click happens
+          if (t >= 0.61 && t <= 0.75) {
+            clickRippleProgress = ((t - 0.61) / 0.14).clamp(0.0, 1.0);
           }
 
           // Phase 3: Resting Pause (0.72 to 0.85 = 1220ms to 1450ms)
@@ -203,6 +206,7 @@ class _SplashScreenState extends State<SplashScreen>
                           redScale: redScale,
                           redPressOffset: redPressOffset,
                           clickFlashProgress: clickFlashProgress,
+                          clickRippleProgress: clickRippleProgress,
                         ),
                       ),
                     ),
@@ -259,12 +263,14 @@ class _LogoPainter extends CustomPainter {
   final double redScale;
   final double redPressOffset;
   final double clickFlashProgress;
+  final double clickRippleProgress;
 
   _LogoPainter({
     required this.flyProgress,
     required this.redScale,
     required this.redPressOffset,
     required this.clickFlashProgress,
+    required this.clickRippleProgress,
   });
 
   // Cached paths
@@ -277,21 +283,25 @@ class _LogoPainter extends CustomPainter {
   static final Offset _topRightCenter = _topRightPanelPath.getBounds().center;
   static final Offset _bottomRightCenter = _bottomRightPanelPath.getBounds().center;
 
-  // Paints
+  // Paints with anti-aliasing and high rendering fidelity
   static final Paint _whitePaint = Paint()
     ..color = const Color(0xFFFFFFFF)
     ..style = PaintingStyle.fill
-    ..isAntiAlias = true;
+    ..isAntiAlias = true
+    ..filterQuality = FilterQuality.medium;
 
   static final Paint _redPaint = Paint()
     ..color = const Color(0xFFFF2040)
     ..style = PaintingStyle.fill
-    ..isAntiAlias = true;
+    ..isAntiAlias = true
+    ..filterQuality = FilterQuality.medium;
 
   static final Paint _clickRipplePaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 6.0
-    ..isAntiAlias = true;
+    ..strokeWidth = 5.0
+    ..strokeCap = StrokeCap.round
+    ..isAntiAlias = true
+    ..filterQuality = FilterQuality.medium;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -354,17 +364,17 @@ class _LogoPainter extends CustomPainter {
       _redPaint.color = const Color(0xFFFF2040);
     }
     canvas.drawPath(_bottomRightPanelPath, _redPaint);
+    canvas.restore();
 
-    // Click ripple radiating from the bright red button on click
-    if (clickFlashProgress > 0.01) {
-      _clickRipplePaint.color = Color.fromRGBO(
-        255, 32, 64, (0.55 * clickFlashProgress).clamp(0.0, 1.0),
-      );
-      final rippleRadius = 140.0 + (90.0 * (1.0 - clickFlashProgress));
+    // 4. Click ripple radiating cleanly outward from the red button center (outside panel scale transform)
+    if (clickRippleProgress > 0.0 && clickRippleProgress < 1.0 && flyProgress > 0.95) {
+      final rippleCurve = Curves.easeOutCubic.transform(clickRippleProgress);
+      final rippleAlpha = (0.75 * (1.0 - rippleCurve)).clamp(0.0, 1.0);
+      _clickRipplePaint.color = Color.fromRGBO(255, 32, 64, rippleAlpha);
+      _clickRipplePaint.strokeWidth = 6.0 * (1.0 - rippleCurve * 0.4);
+      final rippleRadius = 75.0 + (165.0 * rippleCurve);
       canvas.drawCircle(_bottomRightCenter, rippleRadius, _clickRipplePaint);
     }
-
-    canvas.restore();
 
     canvas.restore();
   }
@@ -374,7 +384,8 @@ class _LogoPainter extends CustomPainter {
     return oldDelegate.flyProgress != flyProgress ||
         oldDelegate.redScale != redScale ||
         oldDelegate.redPressOffset != redPressOffset ||
-        oldDelegate.clickFlashProgress != clickFlashProgress;
+        oldDelegate.clickFlashProgress != clickFlashProgress ||
+        oldDelegate.clickRippleProgress != clickRippleProgress;
   }
 
   // Exact SVG path definitions extracted directly from main logo.svg
