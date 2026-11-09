@@ -116,10 +116,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final selectionMode = _selectedFriends.isNotEmpty;
 
     return StreamBuilder<List<FriendModel>>(
-      initialData: FirestoreService.instance.cachedFriends,
+      initialData: FirestoreService.instance.cachedHomeFriends ?? FirestoreService.instance.cachedFriends,
       stream: _friendsStream,
       builder: (context, friendsSnap) {
-        final friends = friendsSnap.data ?? [];
+        final friends = friendsSnap.data ?? FirestoreService.instance.cachedHomeFriends ?? [];
         final friendUids = friends.map((f) => f.uid).toList()..sort();
         final currentKey = friendUids.join(',');
 
@@ -144,21 +144,13 @@ class _HomeScreenState extends State<HomeScreen> {
             }
 
             return StreamBuilder<UnreadState>(
-              initialData: const UnreadState(),
+              initialData: UnreadService.instance.cachedState,
               stream: _unreadStream,
               builder: (context, unreadSnap) {
-                final unreadState = unreadSnap.data ?? const UnreadState();
+                final unreadState = unreadSnap.data ?? UnreadService.instance.cachedState;
 
-                // Sort friends: unread first -> latest message timestamp descending -> alphabetical
-                final sortedFriends = List<FriendModel>.from(friends)..sort((a, b) {
-                  final aUnread = (unreadState.unread[a.uid] ?? false) ? 1 : 0;
-                  final bUnread = (unreadState.unread[b.uid] ?? false) ? 1 : 0;
-                  if (bUnread != aUnread) return bUnread - aUnread;
-                  final aLast = unreadState.lastMsgSeconds[a.uid] ?? 0;
-                  final bLast = unreadState.lastMsgSeconds[b.uid] ?? 0;
-                  if (bLast != aLast) return bLast - aLast;
-                  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-                });
+                // Pre-sorted in memory: unread first -> latest message timestamp descending -> alphabetical
+                final sortedFriends = FirestoreService.instance.sortHomeFriends(friends, unreadState);
 
                 // Filter friends by search
                 final filteredFriends = sortedFriends.where((f) {

@@ -154,10 +154,15 @@ class _SplitModalState extends State<SplitModal> {
       _step = _selectedFriends.isNotEmpty ? 'form' : 'friends';
     }
     _initParticipantControllers();
-    _loadSplitFrequencies();
+    _recentSplitsCount = Map.from(FirestoreService.instance.cachedRecentSplitsCount);
+    _totalSplitsCount = Map.from(FirestoreService.instance.cachedTotalSplitsCount);
+    if (_recentSplitsCount.isEmpty && _totalSplitsCount.isEmpty) {
+      _loadSplitFrequencies();
+    }
   }
 
   Future<void> _loadSplitFrequencies() async {
+    if (_recentSplitsCount.isNotEmpty || _totalSplitsCount.isNotEmpty) return;
     try {
       final snap = await FirebaseFirestore.instance
           .collection('splits')

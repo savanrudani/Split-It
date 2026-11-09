@@ -8,7 +8,10 @@ import '../models/message_model.dart';
 import '../models/split_model.dart';
 import '../models/expense_model.dart';
 import '../models/user_model.dart';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'fcm_service.dart';
+import 'unread_service.dart';
 
 class FirestoreService {
   static final FirestoreService instance = FirestoreService._();
@@ -32,13 +35,187 @@ class FirestoreService {
   List<FriendModel>? _cachedFriends;
   List<FriendModel>? get cachedFriends => _cachedFriends;
 
+  // Separate In-Memory Pre-Sorted Caches
+  List<FriendModel>? _cachedHomeFriends;
+  List<FriendModel>? get cachedHomeFriends => _cachedHomeFriends;
+
+  List<FriendModel>? _cachedSplitFriends;
+  List<FriendModel>? get cachedSplitFriends => _cachedSplitFriends;
+
+  Map<String, int> _cachedRecentSplitsCount = {};
+  Map<String, int> get cachedRecentSplitsCount => _cachedRecentSplitsCount;
+
+  Map<String, int> _cachedTotalSplitsCount = {};
+  Map<String, int> get cachedTotalSplitsCount => _cachedTotalSplitsCount;
+
+  /// Sort Home friends: Unread first -> Latest message timestamp descending -> Alphabetical
+  List<FriendModel> sortHomeFriends(List<FriendModel> friends, [UnreadState? unreadState]) {
+    final state = unreadState ?? UnreadService.instance.cachedState;
+    final list = List<FriendModel>.from(friends);
+    list.sort((a, b) {
+      final aUnread = (state.unread[a.uid] ?? false) ? 1 : 0;
+      final bUnread = (state.unread[b.uid] ?? false) ? 1 : 0;
+      if (bUnread != aUnread) return bUnread - aUnread;
+      final aLast = state.lastMsgSeconds[a.uid] ?? 0;
+      final bLast = state.lastMsgSeconds[b.uid] ?? 0;
+      if (bLast != aLast) return bLast - aLast;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return list;
+  }
+
+  /// Sort Split friends: Recent splits count descending -> All-time splits count descending -> Alphabetical
+  List<FriendModel> sortSplitFriends(
+    List<FriendModel> friends, [
+    Map<String, int>? recentCounts,
+    Map<String, int>? totalCounts,
+  ]) {
+    final recent = recentCounts ?? _cachedRecentSplitsCount;
+    final total = totalCounts ?? _cachedTotalSplitsCount;
+    final list = List<FriendModel>.from(friends);
+    list.sort((a, b) {
+      final aRecent = recent[a.uid] ?? 0;
+      final bRecent = recent[b.uid] ?? 0;
+      if (bRecent != aRecent) {
+        return bRecent.compareTo(aRecent);
+      }
+      final aTotal = total[a.uid] ?? 0;
+      final bTotal = total[b.uid] ?? 0;
+      if (bTotal != aTotal) {
+        return bTotal.compareTo(aTotal);
+      }
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return list;
+  }
+
+  /// Re-sorts cached Home friends in memory (called automatically when a notification or message arrives)
+  void reSortHomeFriends() {
+    if (_cachedFriends != null && _cachedFriends!.isNotEmpty) {
+      _cachedHomeFriends = sortHomeFriends(_cachedFriends!);
+    }
+  }
+
+  /// Re-sorts cached Split friends in memory
+  void reSortSplitFriends() {
+    if (_cachedFriends != null && _cachedFriends!.isNotEmpty) {
+      _cachedSplitFriends = sortSplitFriends(_cachedFriends!);
+    }
+  }
+
+  /// Load cached split frequencies from persistent storage
+  Future<void> loadSplitFrequenciesFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final recentStr = prefs.getString('cached_recent_splits');
+      final totalStr = prefs.getString('cached_total_splits');
+      if (recentStr != null) {
+        final decoded = jsonDecode(recentStr) as Map<String, dynamic>;
+        _cachedRecentSplitsCount = decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+      }
+      if (totalStr != null) {
+        final decoded = jsonDecode(totalStr) as Map<String, dynamic>;
+        _cachedTotalSplitsCount = decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+      }
+      if (_cachedFriends != null && _cachedFriends!.isNotEmpty) {
+        _cachedSplitFriends = sortSplitFriends(_cachedFriends!);
+      }
+    } catch (_) {}
+  }
+
+  /// Load cached enriched friends from persistent storage on startup
+  Future<void> loadFriendsFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final str = prefs.getString('cached_enriched_friends');
+      if (str != null) {
+        final decoded = jsonDecode(str) as List<dynamic>;
+        final friends = decoded
+            .map((e) => FriendModel.fromJsonMap(e as Map<String, dynamic>))
+            .toList();
+        if (friends.isNotEmpty) {
+          _cachedFriends = friends;
+          _cachedHomeFriends = sortHomeFriends(friends);
+          _cachedSplitFriends = sortSplitFriends(friends);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _saveFriendsToPrefs(List<FriendModel> friends) {
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final jsonList = friends.map((f) => f.toJsonMap()).toList();
+        await prefs.setString('cached_enriched_friends', jsonEncode(jsonList));
+      } catch (_) {}
+    }());
+  }
+
+  /// Pre-warms split frequencies when the app starts so Create Split displays immediately
+  Future<void> prewarmSplitFrequencies(String uid) async {
+    await loadSplitFrequenciesFromPrefs();
+
+    try {
+      final snap = await _db
+          .collection('splits')
+          .where('participants', arrayContains: uid)
+          .get();
+
+      final now = DateTime.now();
+      final Map<String, int> recent = {};
+      final Map<String, int> total = {};
+
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final participants = List<String>.from(data['participants'] ?? []);
+        final ts = data['createdAt'];
+        DateTime? dt;
+        if (ts is Timestamp) {
+          dt = ts.toDate();
+        } else if (ts is String) {
+          dt = DateTime.tryParse(ts);
+        }
+
+        final isRecent = dt != null && now.difference(dt).inDays <= 30;
+
+        for (final p in participants) {
+          if (p == uid || p == 'me') continue;
+          total[p] = (total[p] ?? 0) + 1;
+          if (isRecent) {
+            recent[p] = (recent[p] ?? 0) + 1;
+          }
+        }
+      }
+
+      _cachedRecentSplitsCount = recent;
+      _cachedTotalSplitsCount = total;
+      if (_cachedFriends != null && _cachedFriends!.isNotEmpty) {
+        _cachedSplitFriends = sortSplitFriends(_cachedFriends!, recent, total);
+      }
+
+      unawaited(() async {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('cached_recent_splits', jsonEncode(recent));
+          await prefs.setString('cached_total_splits', jsonEncode(total));
+        } catch (_) {}
+      }());
+    } catch (_) {}
+  }
+
   /// Clear in-memory caches upon sign-out
   void clearCache() {
     _cachedFriends = null;
+    _cachedHomeFriends = null;
+    _cachedSplitFriends = null;
+    _cachedRecentSplitsCount = {};
+    _cachedTotalSplitsCount = {};
   }
 
   /// Pre-warm and cache friends during startup so Home renders instantly on frame 0
   Future<List<FriendModel>> prewarmFriends(String uid) async {
+    await loadFriendsFromPrefs();
     try {
       final snap = await _db
           .collection('users')
@@ -53,8 +230,27 @@ class FirestoreService {
       }
 
       list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      // Store cached friends immediately so frame 0 has real data!
-      _cachedFriends = list;
+      // Merge with existing cached friends so already-enriched profiles are never downgraded on Frame 0
+      final existingMap = {for (final f in (_cachedFriends ?? <FriendModel>[])) f.uid: f};
+      final merged = list.map((f) {
+        final cached = existingMap[f.uid];
+        if (cached != null) {
+          return f.copyWith(
+            name: cached.name,
+            phone: cached.phone,
+            photo: cached.photo,
+            upi: cached.upi,
+            upiIds: cached.upiIds,
+          );
+        }
+        return f;
+      }).toList();
+
+      merged.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _cachedFriends = merged;
+      _cachedHomeFriends = sortHomeFriends(merged);
+      _cachedSplitFriends = sortSplitFriends(merged);
+
 
       // In the background, enrich any updated UPIs/names/photos without blocking startup
       unawaited(() async {
@@ -68,11 +264,34 @@ class FirestoreService {
                 final upiList = rawUpiIds
                     .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
                     .toList();
-                return f.copyWith(
-                  name: data['name'] as String? ?? f.name,
-                  phone: data['phone'] as String? ?? f.phone,
-                  photo: data['photo'] as String? ?? f.photo,
-                  upi: data['upi'] as String? ?? f.upi,
+                final updatedName = data['name'] as String? ?? f.name;
+            final updatedPhone = data['phone'] as String? ?? f.phone;
+            final updatedPhoto = data['photo'] as String? ?? f.photo;
+            final updatedUpi = data['upi'] as String? ?? f.upi;
+
+            if (updatedName != f.name ||
+                updatedPhone != f.phone ||
+                updatedPhoto != f.photo ||
+                updatedUpi != f.upi) {
+              unawaited(_db
+                  .collection('users')
+                  .doc(uid)
+                  .collection('friends')
+                  .doc(f.uid)
+                  .update({
+                'name': updatedName,
+                'phone': updatedPhone,
+                'photo': updatedPhoto,
+                'upi': updatedUpi,
+                'upiIds': rawUpiIds,
+              }).catchError((_) {}));
+            }
+
+            return f.copyWith(
+                  name: updatedName,
+                  phone: updatedPhone,
+                  photo: updatedPhoto,
+                  upi: updatedUpi,
                   upiIds: upiList.isNotEmpty ? upiList : f.upiIds,
                 );
               }
@@ -82,12 +301,16 @@ class FirestoreService {
 
           enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
           _cachedFriends = enriched;
+          _cachedHomeFriends = sortHomeFriends(enriched);
+          _cachedSplitFriends = sortSplitFriends(enriched);
+      _saveFriendsToPrefs(enriched);
+          _saveFriendsToPrefs(enriched);
         } catch (_) {}
       }());
 
-      return list;
+      return merged;
     } catch (_) {
-      return [];
+      return _cachedFriends ?? [];
     }
   }
 
@@ -115,11 +338,34 @@ class FirestoreService {
             final upiList = rawUpiIds
                 .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
                 .toList();
+            final updatedName = data['name'] as String? ?? f.name;
+            final updatedPhone = data['phone'] as String? ?? f.phone;
+            final updatedPhoto = data['photo'] as String? ?? f.photo;
+            final updatedUpi = data['upi'] as String? ?? f.upi;
+
+            if (updatedName != f.name ||
+                updatedPhone != f.phone ||
+                updatedPhoto != f.photo ||
+                updatedUpi != f.upi) {
+              unawaited(_db
+                  .collection('users')
+                  .doc(uid)
+                  .collection('friends')
+                  .doc(f.uid)
+                  .update({
+                'name': updatedName,
+                'phone': updatedPhone,
+                'photo': updatedPhoto,
+                'upi': updatedUpi,
+                'upiIds': rawUpiIds,
+              }).catchError((_) {}));
+            }
+
             return f.copyWith(
-              name: data['name'] as String? ?? f.name,
-              phone: data['phone'] as String? ?? f.phone,
-              photo: data['photo'] as String? ?? f.photo,
-              upi: data['upi'] as String? ?? f.upi,
+              name: updatedName,
+              phone: updatedPhone,
+              photo: updatedPhoto,
+              upi: updatedUpi,
               upiIds: upiList.isNotEmpty ? upiList : f.upiIds,
             );
           }
@@ -129,6 +375,9 @@ class FirestoreService {
 
       enriched.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _cachedFriends = enriched;
+      _cachedHomeFriends = sortHomeFriends(enriched);
+      _cachedSplitFriends = sortSplitFriends(enriched);
+      _saveFriendsToPrefs(enriched);
       return enriched;
     });
   }

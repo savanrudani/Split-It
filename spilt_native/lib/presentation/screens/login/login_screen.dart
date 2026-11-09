@@ -125,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen>
 
     _animController.forward();
 
-    final user = widget.initialFirebaseUser ?? FirebaseAuth.instance.currentUser;
+    final user = widget.initialFirebaseUser;
     if (user != null) {
       _populateUserData(user);
     }
@@ -390,7 +390,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void didUpdateWidget(covariant LoginScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialFirebaseUser != null && !_needsProfile) {
+    if (widget.initialFirebaseUser != null && !_needsProfile && !_loading) {
       setState(() {
         _populateUserData(widget.initialFirebaseUser!);
       });

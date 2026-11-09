@@ -8,6 +8,8 @@ import 'core/theme/app_theme.dart';
 import 'data/models/user_model.dart';
 import 'data/services/auth_service.dart';
 import 'data/services/fcm_service.dart';
+import 'data/services/firestore_service.dart';
+import 'data/services/unread_service.dart';
 import 'presentation/screens/login/login_screen.dart';
 import 'presentation/screens/splash/splash_screen.dart';
 import 'presentation/navigation/main_shell.dart';
@@ -15,6 +17,9 @@ import 'presentation/navigation/main_shell.dart';
 Future<void> _initializeApp() async {
   await Firebase.initializeApp();
   await ThemeController.instance.init();
+  await UnreadService.instance.loadFromPrefs();
+  await FirestoreService.instance.loadFriendsFromPrefs();
+  await FirestoreService.instance.loadSplitFrequenciesFromPrefs();
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   await FCMService.instance.init();
 }
@@ -113,11 +118,19 @@ class AuthGate extends StatelessWidget {
               );
             }
 
-            // On cold start for an authenticated user waiting for profile stream
-            if (userSnapshot.connectionState == ConnectionState.waiting &&
-                user == null &&
-                AuthService.instance.cachedUser?.uid != firebaseUser.uid &&
-                !AuthService.instance.isSigningIn) {
+            // While waiting for profile stream from Firestore
+            if (userSnapshot.connectionState == ConnectionState.waiting && user == null) {
+              // If user is actively signing in on LoginScreen, preserve LoginScreen in its
+              // loading state ("Connecting to Google…") WITHOUT passing initialFirebaseUser,
+              // so it does NOT prematurely flash the "Complete Your Profile" card!
+              if (AuthService.instance.isSigningIn) {
+                return LoginScreen(
+                  key: const ValueKey('login_screen'),
+                  onLoginSuccess: () {},
+                );
+              }
+
+              // On cold start for an authenticated user waiting for profile stream
               return const Scaffold(
                 backgroundColor: AppColors.bgDark,
                 body: Center(
@@ -133,6 +146,8 @@ class AuthGate extends StatelessWidget {
               );
             }
 
+            // Once Firestore has confirmed the user document does not exist or has empty phone,
+            // this is an actual new user who needs to complete their profile.
             return LoginScreen(
               key: const ValueKey('login_screen'),
               onLoginSuccess: () {},

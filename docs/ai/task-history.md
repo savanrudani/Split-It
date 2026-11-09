@@ -6,6 +6,52 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261109-01`
+* **Date**: 2026-11-09
+* **User Requirement**:
+  - Eliminate existing user login flash: prevent "Complete Your Details" profile setup screen from briefly flashing for existing authenticated users during Google Sign-In.
+  - Eliminate friends list shuffling at startup on Home screen: store and memoize the pre-sorted list in persistent storage and device memory so it renders directly without visible re-sorting.
+  - Automatically re-sort the Home friends list whenever an FCM notification or chat message arrives.
+  - Eliminate Create Split friend selection list jump: pre-sort by split frequency during app startup and store in memory so the modal renders immediately on Frame 0 in split frequency order.
+  - Fix stale friend name display bug: resolve why friend names (e.g. `darshit poshiya111`) briefly rendered their outdated profile name from months ago before flipping to the updated name (`Darshit Poshiya`).
+* **Root Causes & Design**:
+  - `LoginScreen` flashed for existing users because `AuthGate` passed `initialFirebaseUser` to `LoginScreen` while Firestore was still retrieving `users/{uid}` in `ConnectionState.waiting`, prematurely switching `_stage` to `LoginStage.profileSetup`.
+  - Home friends list shuffled on startup because `StreamBuilder<UnreadState>` started with `initialData: const UnreadState()` where all timestamps were `0`, collapsing the sort order to alphabetical. When Firestore emitted real timestamps ~200ms later, the list re-sorted and jumped.
+  - Create Split modal list jumped because split history frequencies were queried asynchronously after modal mount, triggering a `setState()` re-sort after initial render.
+  - Stale friend names occurred because when friends originally joined, their Google profile names were denormalized into `users/{myUid}/friends/{friendUid}`. When a friend later changed their profile name, only `users/{friendUid}` was updated. Enrichment retrieved the updated name in memory but never persisted it back to `users/{myUid}/friends/{friendUid}` in Firestore or local storage.
+* **Implementation Details**:
+  - `main.dart`:
+    - Updated `AuthGate` to preserve `LoginScreen` in its clean Google spinner state without passing `initialFirebaseUser` while `ConnectionState.waiting`. Only passes `initialFirebaseUser` after Firestore explicitly confirms the profile does not exist or has an empty phone.
+    - Loaded `UnreadService.loadFromPrefs()`, `FirestoreService.loadFriendsFromPrefs()`, and `FirestoreService.loadSplitFrequenciesFromPrefs()` in `_initializeApp()` during splash screen.
+  - `unread_service.dart`:
+    - Added in-memory cached state `_cachedState` and SharedPreferences persistence (`unread_map_cache`, `last_msg_map_cache`).
+    - Added `updateFromNotification(friendUid)` to immediately update unread timestamp maps and re-sort Home friends in memory when a notification or message arrives.
+  - `firestore_service.dart`:
+    - Added separated in-memory caches: `_cachedHomeFriends`, `_cachedSplitFriends`, `_cachedRecentSplitsCount`, and `_cachedTotalSplitsCount`.
+    - Added persistent storage methods `loadFriendsFromPrefs()`, `_saveFriendsToPrefs()`, and `loadSplitFrequenciesFromPrefs()`.
+    - Added self-healing database sync in `friendsStream` and `prewarmFriends`: automatically updates `users/{uid}/friends/{f.uid}` in Cloud Firestore whenever the friend's current profile differs from the stored subcollection document.
+    - Merged cached friends in `prewarmFriends` to prevent downgrading already-enriched profiles.
+  - `friend_model.dart`: Added `toJsonMap()` and `fromJsonMap()` for clean persistent storage serialization without server timestamp conflicts.
+  - `auth_service.dart`: Updated `updateProfile()` to propagate profile updates to all friends' subcollections in the background.
+  - `fcm_service.dart`: Hooked background and foreground notifications to update timestamps in `SharedPreferences` and trigger in-memory re-sorting.
+  - `home_screen.dart`: Memoized initial data with `cachedHomeFriends` and `UnreadService.instance.cachedState`.
+  - `main_shell.dart`: Pre-warmed friends and split frequencies in `initState()`, passing `cachedSplitFriends` to `SplitModal`.
+  - `split_modal.dart`: Initialized split counts from in-memory cache directly on Frame 0.
+* **Behavior Before**:
+  - Existing users saw profile setup card flash for ~100ms on login; Home friends list opened alphabetically and shuffled 200ms later; Create Split modal jumped 300ms after opening; stale friend names flashed old initial names.
+* **Behavior After**:
+  - Seamless login transition without profile setup flash; Home friends list renders directly with zero shuffle; Create Split modal renders instantly in split frequency order on Frame 0; stale friend names are permanently healed in Firestore and loaded from local cache.
+* **Tests Performed**:
+  - `flutter analyze` completed with `No issues found!`.
+  - Release APK built for `android-arm64`.
+  - Physical device testing on OnePlus 12R (`a12e2aa9`): verified zero list shuffle, zero modal jump, zero profile setup flash, and permanent correction of friend names.
+* **Related Commit**: 9dc3632
+* **Remaining Limitations**: None.
+
+---
+
+## Task Audit Log
+
 ### Task ID: `TASK-20261108-01`
 * **Date**: 2026-11-08
 * **User Requirement**:

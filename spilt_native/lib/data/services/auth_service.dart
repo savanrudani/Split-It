@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -134,6 +135,26 @@ class AuthService {
   /// Update user profile (name, phone, upi, etc.)
   Future<void> updateProfile(String uid, Map<String, dynamic> updates) async {
     await _db.collection('users').doc(uid).update(updates);
+
+    // Propagate profile updates to all friends' subcollections so their lists stay in sync
+    unawaited(() async {
+      try {
+        final friendsSnap = await _db.collection('users').doc(uid).collection('friends').get();
+        final batch = _db.batch();
+        for (final doc in friendsSnap.docs) {
+          final friendUid = doc.id;
+          final ref = _db.collection('users').doc(friendUid).collection('friends').doc(uid);
+          batch.update(ref, {
+            if (updates.containsKey('name')) 'name': updates['name'],
+            if (updates.containsKey('phone')) 'phone': updates['phone'],
+            if (updates.containsKey('photo')) 'photo': updates['photo'],
+            if (updates.containsKey('upi')) 'upi': updates['upi'],
+            if (updates.containsKey('upiIds')) 'upiIds': updates['upiIds'],
+          });
+        }
+        await batch.commit();
+      } catch (_) {}
+    }());
   }
 
   /// Sign out

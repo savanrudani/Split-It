@@ -55,6 +55,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _friendsStream = FirestoreService.instance.friendsStream(widget.user.uid);
+    FirestoreService.instance.prewarmFriends(widget.user.uid);
+    FirestoreService.instance.prewarmSplitFrequencies(widget.user.uid);
     _checkPendingConfirm();
     ContactsService.instance.fetchContactUsers(widget.user.uid, widget.user.phone);
 
@@ -161,10 +163,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return StreamBuilder<List<FriendModel>>(
-      initialData: FirestoreService.instance.cachedFriends,
+      initialData: FirestoreService.instance.cachedHomeFriends ?? FirestoreService.instance.cachedFriends,
       stream: _friendsStream,
       builder: (context, friendsSnap) {
-        final friends = friendsSnap.data ?? FirestoreService.instance.cachedFriends ?? [];
+        final friends = friendsSnap.data ?? FirestoreService.instance.cachedHomeFriends ?? FirestoreService.instance.cachedFriends ?? [];
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
@@ -263,7 +265,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   Positioned.fill(
                     child: SplitModal(
                       user: widget.user,
-                      friends: friends,
+                      friends: FirestoreService.instance.cachedSplitFriends ?? friends,
                       preSelectedFriends: _preSelectedFriends,
                       onClose: () => setState(() => _showSplitModal = false),
                     ),

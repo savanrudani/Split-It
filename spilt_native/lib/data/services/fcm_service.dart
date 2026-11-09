@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'unread_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -62,6 +64,27 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('[FCM] Error updating lastDelivered in background: $e');
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastMsgStr = prefs.getString('last_msg_map_cache');
+      final unreadStr = prefs.getString('unread_map_cache');
+      Map<String, int> lastMsg = {};
+      Map<String, bool> unread = {};
+      if (lastMsgStr != null) {
+        final decoded = jsonDecode(lastMsgStr) as Map<String, dynamic>;
+        lastMsg = decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+      }
+      if (unreadStr != null) {
+        final decoded = jsonDecode(unreadStr) as Map<String, dynamic>;
+        unread = decoded.map((k, v) => MapEntry(k, v == true));
+      }
+      lastMsg[friendUid] = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      unread[friendUid] = true;
+      await prefs.setString('last_msg_map_cache', jsonEncode(lastMsg));
+      await prefs.setString('unread_map_cache', jsonEncode(unread));
+    } catch (_) {
     }
   }
 
@@ -186,6 +209,7 @@ class FCMService {
             'lastDelivered': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         } catch (_) {}
+        UnreadService.instance.updateFromNotification(friendUid);
       }
 
       debugPrint('[FCM] Foreground message received: title=$title, body=$body');

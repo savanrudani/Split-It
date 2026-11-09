@@ -56,6 +56,41 @@ class FriendModel {
     };
   }
 
+  Map<String, dynamic> toJsonMap() {
+    return {
+      'uid': uid,
+      'name': name,
+      'phone': phone,
+      'photo': photo,
+      'upi': upi,
+      'upiIds': upiIds.map((u) => u.toMap()).toList(),
+      if (addedAt != null) 'addedAt': addedAt!.millisecondsSinceEpoch,
+    };
+  }
+
+  factory FriendModel.fromJsonMap(Map<String, dynamic> data) {
+    final rawUpiIds = data['upiIds'] as List<dynamic>? ?? [];
+    final upiList = rawUpiIds
+        .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
+        .toList();
+
+    DateTime? added;
+    final ms = data['addedAt'];
+    if (ms is int) {
+      added = DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+
+    return FriendModel(
+      uid: data['uid'] as String? ?? '',
+      name: data['name'] as String? ?? 'Friend',
+      phone: data['phone'] as String? ?? '',
+      photo: data['photo'] as String? ?? '',
+      upi: data['upi'] as String? ?? '',
+      upiIds: upiList,
+      addedAt: added,
+    );
+  }
+
   FriendModel copyWith({
     String? name,
     String? phone,
