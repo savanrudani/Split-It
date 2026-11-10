@@ -458,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ? MediaQuery.of(context).padding.bottom + 6
                                   : 10) +
                               64 +
-                              14,
+                              8,
                           left: 0,
                           right: 0,
                           child: SelectionBottomBar(

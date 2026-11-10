@@ -229,7 +229,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
               ],
             ),
 
-            // Fixed Bottom "+ Add Expense" / "🗑️ Delete Expense" Button (when on My Expense tab)
+            // Fixed Bottom "[+] EXPENSE" / "🗑️ DELETE EXPENSE" Pill Button (when on My Expense tab)
             if (_activeTab == 'expense')
               Positioned(
                 bottom: 86,
@@ -238,13 +238,13 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                 child: Center(
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 240,
-                    height: 48,
+                    width: 172,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: _selectedExpense != null
                           ? AppColors.negativeRed
                           : (isDark ? Colors.white : Colors.black),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(22),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
@@ -256,7 +256,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(22),
                         onTap: () {
                           if (_selectedExpense != null) {
                             setState(() {
@@ -275,17 +275,18 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               _selectedExpense != null
-                                  ? const Text('🗑️', style: TextStyle(fontSize: 16))
-                                  : AppSvgIcon('add', size: 20, forceDark: !isDark),
-                              const SizedBox(width: 8),
+                                  ? const Text('🗑️', style: TextStyle(fontSize: 15))
+                                  : AppSvgIcon('add', size: 16, forceDark: !isDark),
+                              const SizedBox(width: 6),
                               Text(
-                                _selectedExpense != null ? 'Delete Expense' : 'Add Expense',
+                                _selectedExpense != null ? 'DELETE EXPENSE' : 'EXPENSE',
                                 style: TextStyle(
                                   color: _selectedExpense != null
                                       ? Colors.white
                                       : (isDark ? Colors.black : Colors.white),
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13,
+                                  letterSpacing: 0.8,
                                 ),
                               ),
                             ],

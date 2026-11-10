@@ -6,6 +6,34 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261110-05`
+* **Date**: 2026-11-10
+* **User Requirement**:
+  - Refine Expense tab floating button: transform into all-caps '[+] EXPENSE' (omitting 'ADD' since icon represents addition) and 'DELETE EXPENSE' on selection; scale icon to match text height (16px); slim horizontal pill width from 240px to 172px with balanced side breathing room.
+  - Refine Home screen vertical density: reduce FriendCard internal padding from 14px to 10px (4px off top and bottom); tighten gap between friend cards from 10px to 6px.
+  - Tighten gap between floating navbar and Create Split button from 14px to 8px.
+  - Reduce Create Split button height by 3px on top and 3px on bottom (52px to 46px, vertical padding 9px).
+* **Root Causes & Design**:
+  - The 240px floating button width on the Expense tab caused excessive horizontal emptiness when displaying 'Add Expense'.
+  - Generous card margins and padding limited the number of simultaneously visible friends on high-refresh phone screens.
+* **Implementation Details**:
+  - expense_tab_screen.dart: Resized floating pill to 172x44 with 22px border radius; set text to 'EXPENSE' / 'DELETE EXPENSE' (fontWeight: w900, fontSize: 13, letterSpacing: 0.8); adjusted icon to size 16.
+  - friend_card.dart: Reduced vertical padding to 10px and bottom margin to 6px.
+  - home_screen.dart: Reduced Create Split positioning offset above navbar from 14px to 8px.
+  - selection_bottom_bar.dart: Reduced height to 46px (borderRadius: 23px, vertical padding: 9px), scaled avatars to 22px and typography to 13.5px.
+* **Behavior Before**:
+  - Oversized 240px floating pill on Expense tab; looser friend card spacing on Home screen; 14px vertical gap above navbar.
+* **Behavior After**:
+  - Sleek, compact 172px Expense pill; denser, higher-information friend card list; tighter, cohesive floating bottom controls.
+* **Tests Performed**:
+  - Flutter static analysis passed with No issues found!.
+  - Release APK built and installed on OnePlus 12R (a12e2aa9).
+  - Visual inspection on device confirmed clean layout and approved by user.
+* **Related Commit**: 8e60681
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261110-04`
 * **Date**: 2026-11-10
 * **User Requirement**:

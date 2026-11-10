@@ -28,16 +28,16 @@ class SelectionBottomBar extends StatelessWidget {
 
     return Center(
       child: Container(
-        height: 52,
-        constraints: const BoxConstraints(minWidth: 160, maxWidth: 320),
+        height: 46,
+        constraints: const BoxConstraints(minWidth: 150, maxWidth: 320),
         decoration: BoxDecoration(
           color: btnBg,
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(23),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.2),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -45,9 +45,9 @@ class SelectionBottomBar extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             onTap: _handleTap,
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(23),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 9),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -55,7 +55,7 @@ class SelectionBottomBar extends StatelessWidget {
                   if (hasSelection) ...[
                     // Avatar stack
                     SizedBox(
-                      height: 28,
+                      height: 24,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -65,14 +65,14 @@ class SelectionBottomBar extends StatelessWidget {
                               child: UserAvatar(
                                 name: selectedFriends[i].name,
                                 photo: selectedFriends[i].photo,
-                                size: 24,
+                                size: 22,
                                 showBorder: true,
                               ),
                             ),
                           if (selectedFriends.length > 3)
                             Container(
-                              width: 24,
-                              height: 24,
+                              width: 22,
+                              height: 22,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: isDark ? const Color(0xFFDDDDDD) : const Color(0xFF333333),
@@ -81,7 +81,7 @@ class SelectionBottomBar extends StatelessWidget {
                               child: Text(
                                 '+${selectedFriends.length - 3}',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 9.5,
                                   fontWeight: FontWeight.bold,
                                   color: isDark ? Colors.black : Colors.white,
                                 ),
@@ -90,7 +90,7 @@ class SelectionBottomBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                   ],
                   RichText(
                     text: TextSpan(
@@ -99,7 +99,7 @@ class SelectionBottomBar extends StatelessWidget {
                           text: 'CREATE ',
                           style: TextStyle(
                             color: btnText,
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.8,
                           ),
@@ -108,7 +108,7 @@ class SelectionBottomBar extends StatelessWidget {
                           text: 'SPLIT',
                           style: TextStyle(
                             color: AppColors.brandRed,
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.8,
                           ),
