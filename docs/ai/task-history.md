@@ -34,7 +34,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - `flutter analyze` passed with `No issues found!`.
   - Release APK built (`android-arm64`).
   - Physical device testing on OnePlus 12R (`a12e2aa9`): verified smooth splash transition, no black screen on repeated cold launches, and instantaneous Frame 0 rendering of balances and avatars. User explicitly verified and confirmed satisfaction.
-* **Related Commit**: pending
+* **Related Commit**: 43fb4c6
 * **Remaining Limitations**: None.
 
 ---
