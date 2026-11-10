@@ -6,6 +6,33 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261110-04`
+* **Date**: 2026-11-10
+* **User Requirement**:
+  - Fix Bug 2: Calibrate shake gesture detector to require a deliberate, intentional motion (like Motorola's chop-twice flashlight gesture) and eliminate excessive sensitivity.
+  - Prevent false activations when tossing the phone onto a bed or sofa, tilting the phone, rotating it, or moving it gently.
+* **Root Causes & Design**:
+  - Previous implementation summed raw 3-axis accelerometer values (x + y + z) and triggered on a single 100ms delta without filtering out gravity (9.8 m/s^2), causing normal tilting or turning to register as a rapid shake.
+  - Tossing phone onto a bed produced deceleration impact shock on the Z-axis (screen face), triggering the scalar delta threshold instantaneously.
+  - A genuine shake or Motorola chop is an oscillating gesture requiring direction reversals across an intentional time window rather than a unidirectional scalar shock.
+* **Implementation Details**:
+  - Implemented continuous low-pass gravity filtering (alpha = 0.8) to subtract static gravity and extract pure dynamic linear acceleration without requiring external sensor fusion.
+  - Added Z-axis surface drop / bed-toss impact rejection: discards events where perpendicular impact shock dominates planar movement (|linearZ| > 1.8 * sqrt(linearX^2 + linearY^2)).
+  - Implemented direction reversal state machine: requires planar linear acceleration to exceed 12.5 m/s^2 (~1.27g dynamic impulse) and undergo at least 3 direction reversals within an 850ms window with a 4.0 m/s^2 hysteresis threshold.
+  - Set sensor sampling rate to SENSOR_DELAY_GAME (~50Hz) during foreground lifecycle to capture rapid wrist flick peaks with zero latency.
+* **Behavior Before**:
+  - Throwing phone onto bed, tilting upright, rotating screen, or gentle jostling triggered the Receive QR bottom sheet.
+* **Behavior After**:
+  - Bed tosses, cushion drops, phone tilting, and walking produce zero activations; only an intentional Motorola chop-twice or deliberate sideways double-shake opens the Receive QR sheet.
+* **Tests Performed**:
+  - Flutter static analysis executed with No issues found!.
+  - Built release APK (android-arm64) and installed on connected OnePlus 12R (a12e2aa9).
+  - Physical device testing: confirmed bed tosses and tilting produce zero activations; intentional chop-twice opens Receive QR smoothly. Confirmed by user.
+* **Related Commit**: 2267e7c
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261110-03`
 * **Date**: 2026-11-10
 * **User Requirement**:

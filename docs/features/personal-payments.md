@@ -75,3 +75,17 @@ If User A owes User B ₹50, but transfers ₹100:
 * The balance shifts from $-50$ to $+50$.
 * User A's banner updates from **"TO PAY ₹50"** to **"TO TAKE ₹50"**.
 * User B's banner updates from **"TO TAKE ₹50"** to **"TO PAY ₹50"**.
+
+---
+
+## 6. In-App Receive QR Code & Shake Gesture
+
+Users can instantly display their Receive Payment QR code via two intuitive interactions:
+1. **Interactive UI Entry Points**:
+   * Tapping the UPI pill in the top Home screen header.
+   * Tapping the **View QR** button on the Profile tab screen.
+2. **In-App Motorola Double-Chop / Shake Gesture**:
+   * Performing an intentional double-chop motion (Motorola flashlight style) or sideways double-shake while the app is in the foreground automatically pops the Receive QR sheet.
+   * **Atomic Stacking Guard**: An active route state guard (`UserQrSheet.isShowing`) prevents subsequent shakes from stacking multiple sheet instances.
+   * **Dropdown Mode Selector**: Allows toggling between **Default** (any amount), **Custom Amount** (dynamic on-the-fly QR regeneration), and pre-setting exact pending balances for friends who owe money.
+

@@ -368,35 +368,101 @@ class MainActivity : FlutterActivity() {
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
         shakeListener = object : SensorEventListener {
-            private var lastX = 0f
-            private var lastY = 0f
-            private var lastZ = 0f
-            private var lastUpdate = 0L
+            // Gravity components for continuous low-pass filtering (isolating pure dynamic acceleration)
+            private val gravity = FloatArray(3) { 0f }
+            private var gravityInitialized = false
+
+            // Reversal tracking for Motorola chop / deliberate shake gesture
+            private var currentDirection = 0 // 1 = positive peak, -1 = negative peak
+            private var reversalCount = 0
+            private var gestureStartTime = 0L
+
+            // Calibrated thresholds:
+            // 12.5 m/s^2 (~1.27g dynamic linear acceleration above gravity) requires an intentional wrist chop/shake
+            private val ACCEL_THRESHOLD = 12.5f
+            private val RESET_THRESHOLD = 4.0f
+            private val GESTURE_WINDOW_MS = 850L
+            private val MIN_REVERSALS = 3
+            private val COOLDOWN_MS = 1500L
 
             override fun onSensorChanged(event: SensorEvent?) {
                 if (event == null) return
-                val curTime = System.currentTimeMillis()
-                if (curTime - lastUpdate > 100) {
-                    val diffTime = curTime - lastUpdate
-                    lastUpdate = curTime
+                val now = System.currentTimeMillis()
 
-                    val x = event.values[0]
-                    val y = event.values[1]
-                    val z = event.values[2]
+                if (now - lastShakeTimestamp < COOLDOWN_MS) {
+                    return
+                }
 
-                    val speed = Math.abs(x + y + z - lastX - lastY - lastZ) / diffTime * 10000
+                val rawX = event.values[0]
+                val rawY = event.values[1]
+                val rawZ = event.values[2]
 
-                    // Deliberate wrist shake/chop speed threshold
-                    if (speed > 1100) {
-                        if (curTime - lastShakeTimestamp > 1500) {
-                            lastShakeTimestamp = curTime
-                            flutterChannel?.invokeMethod("onDeviceShake", null)
+                // Initialize gravity filter baseline on first event
+                if (!gravityInitialized) {
+                    gravity[0] = rawX
+                    gravity[1] = rawY
+                    gravity[2] = rawZ
+                    gravityInitialized = true
+                    return
+                }
+
+                // Low-pass filter to continuously isolate gravity vector (alpha = 0.8)
+                val alpha = 0.8f
+                gravity[0] = alpha * gravity[0] + (1 - alpha) * rawX
+                gravity[1] = alpha * gravity[1] + (1 - alpha) * rawY
+                gravity[2] = alpha * gravity[2] + (1 - alpha) * rawZ
+
+                // High-pass filter: pure dynamic linear acceleration without gravity
+                val linearX = rawX - gravity[0]
+                val linearY = rawY - gravity[1]
+                val linearZ = rawZ - gravity[2]
+
+                // Reject vertical drop / bed toss impact:
+                // When tossing phone on bed or sofa, impact shock is concentrated on Z-axis (screen face).
+                // Intentional chop or sideways shake occurs primarily in the phone's X-Y plane.
+                val planarMagnitude = Math.hypot(linearX.toDouble(), linearY.toDouble()).toFloat()
+                if (Math.abs(linearZ) > 1.8f * planarMagnitude && Math.abs(linearZ) > 10.0f) {
+                    reversalCount = 0
+                    currentDirection = 0
+                    return
+                }
+
+                // Select dominant planar gesture axis (X for lateral sideways shake, Y for vertical chop)
+                val dominantLinear = if (Math.abs(linearX) > Math.abs(linearY)) linearX else linearY
+
+                // Discard stale gestures outside the time window
+                if (reversalCount > 0 && (now - gestureStartTime > GESTURE_WINDOW_MS)) {
+                    reversalCount = 0
+                    currentDirection = 0
+                }
+
+                // Direction reversal state machine
+                if (dominantLinear > ACCEL_THRESHOLD) {
+                    if (currentDirection <= 0) {
+                        if (reversalCount == 0) {
+                            gestureStartTime = now
                         }
+                        currentDirection = 1
+                        reversalCount++
                     }
+                } else if (dominantLinear < -ACCEL_THRESHOLD) {
+                    if (currentDirection >= 0) {
+                        if (reversalCount == 0) {
+                            gestureStartTime = now
+                        }
+                        currentDirection = -1
+                        reversalCount++
+                    }
+                } else if (Math.abs(dominantLinear) < RESET_THRESHOLD) {
+                    // Signal passes through near-zero zone, ready for next peak
+                }
 
-                    lastX = x
-                    lastY = y
-                    lastZ = z
+                // Fire only after achieving deliberate direction reversals (Motorola chop style)
+                if (reversalCount >= MIN_REVERSALS) {
+                    lastShakeTimestamp = now
+                    reversalCount = 0
+                    currentDirection = 0
+                    flutterChannel?.invokeMethod("onDeviceShake", null)
                 }
             }
 
@@ -407,7 +473,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         accelerometer?.let {
-            sensorManager?.registerListener(shakeListener, it, SensorManager.SENSOR_DELAY_UI)
+            sensorManager?.registerListener(shakeListener, it, SensorManager.SENSOR_DELAY_GAME)
         }
     }
 

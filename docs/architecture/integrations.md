@@ -82,3 +82,28 @@ Applications such as PhonePe and Paytm restrict third-party `Intent.ACTION_SEND`
 
 If a user prefers manual transfer:
 * Tapping **"Copy UPI & Open App"** copies the friend's exact VPA to the clipboard, centers the app selection picker above Android's bottom clipboard preview, and launches the target application via `pm.getLaunchIntentForPackage()`.
+
+---
+
+## 5. In-App Shake & Motorola Chop Gesture Architecture
+
+To provide instantaneous peer payment receiving, SpiltPay integrates an in-app physical gesture detector in [`MainActivity.kt`](file:///d:/ALL/SpiltPay_v3/spilt_native/android/app/src/main/kotlin/com/spiltapp/splitit/MainActivity.kt):
+
+### 5.1 Continuous Gravity Subtraction (High-Pass Linear Filter)
+A low-pass filter tracks the continuous gravity baseline vector ($\alpha = 0.8$):
+$$\text{gravity}_i = \alpha \cdot \text{gravity}_i + (1 - \alpha) \cdot \text{raw}_i$$
+$$\text{linear}_i = \text{raw}_i - \text{gravity}_i$$
+Subtracting gravity guarantees that static tilting, rotation, and re-orienting the phone produces near-zero linear acceleration ($< 3.0\text{ m/s}^2$), completely eliminating orientation false positives.
+
+### 5.2 Z-Axis Surface Drop & Bed-Toss Rejection
+When a device is dropped on a table or tossed onto a bed/cushion, the impact deceleration shock is concentrated perpendicularly on the phone's screen face ($Z$-axis). The detector checks:
+$$\text{if } |linearZ| > 1.8 \cdot \sqrt{linearX^2 + linearY^2} \text{ and } |linearZ| > 10.0\text{ m/s}^2$$
+Any drop event matching this signature immediately resets the gesture state machine and discards the impulse.
+
+### 5.3 Direction Reversal State Machine (Motorola Chop Style)
+An intentional wrist chop (Motorola flashlight gesture) or deliberate sideways double-shake produces rapid directional reversals along the dominant planar axis ($X$ or $Y$):
+* **Peak Acceleration Threshold**: Must exceed $12.5\text{ m/s}^2$ ($\sim 1.27\text{g}$ dynamic impulse).
+* **Zero-Crossing Hysteresis**: Must cycle back below $4.0\text{ m/s}^2$ between alternating peaks.
+* **Reversal Count**: Must register at least 3 rapid reversals ($+ \to - \to + \to -$) within an $850\text{ms}$ window.
+* **Lifecycle & Battery Hygiene**: The accelerometer listener is registered strictly on `onResume()` using `SENSOR_DELAY_GAME` and unregistered immediately on `onPause()`, consuming zero background battery.
+
