@@ -6,6 +6,33 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261110-03`
+* **Date**: 2026-11-10
+* **User Requirement**:
+  - Fix Bug 1: When phone is shaken repeatedly, prevent Receive QR sheet from opening on top of itself multiple times (infinite sheet stacking).
+  - Eliminate annoying background mechanical click / tick sound when the QR sheet opens on shake.
+  - Eliminate mechanical click / tick sound on "CREATE SPLIT" bottom bar button.
+  - Prevent background click sound from playing when shaking while the QR sheet is already open.
+* **Root Causes & Design**:
+  - `showUserQrBottomSheet()` lacked an active state guard, calling Flutter's `showModalBottomSheet()` on every shake event regardless of whether a sheet route was already mounted in the Navigator.
+  - In `MainActivity.kt`, `setupShakeDetector()` invoked `playMechanicalClick()` natively on every shake event before dispatching to Flutter, causing audible clicks even when Flutter ignored the shake event.
+  - In `selection_bottom_bar.dart`, `_handleTap()` dispatched `playClickSound` over MethodChannel to play synthetic audio clicks on button press.
+* **Implementation Details**:
+  - Added atomic `UserQrSheet.isShowing` guard flag in `user_qr_sheet.dart`, ignoring shake/tap events while open and resetting via `.whenComplete()`.
+  - Removed `playMechanicalClick()` invocation from `MainActivity.kt`'s shake listener.
+  - Removed `playClickSound` invocation and unused `MethodChannel` import from `selection_bottom_bar.dart`.
+* **Behavior Before**:
+  - Shaking the phone multiple times stacked identical QR sheets on top of each other and played audible tick clicks on every movement, even while a sheet was already visible; tapping CREATE SPLIT played an annoying tick sound.
+  - Only one QR sheet can ever open at a time; subsequent shakes while the sheet is open are silently ignored; all artificial tick sounds on shake and split creation are completely removed.
+* **Tests Performed**:
+  - `flutter analyze` executed with `No issues found!`.
+  - Release APK built (`android-arm64`) and tested on OnePlus 12R (`a12e2aa9`).
+  - Confirmed by user: duplicate sheets eliminated and click sounds silenced.
+* **Related Commit**: 7993681
+* **Remaining Limitations**: Bug 2 (directional chop gesture calibration and bed-toss false trigger elimination) to be addressed next.
+
+---
+
 ### Task ID: `TASK-20261110-02`
 * **Date**: 2026-11-10
 * **User Requirement**:

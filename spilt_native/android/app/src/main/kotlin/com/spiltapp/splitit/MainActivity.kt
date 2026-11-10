@@ -390,7 +390,6 @@ class MainActivity : FlutterActivity() {
                     if (speed > 1100) {
                         if (curTime - lastShakeTimestamp > 1500) {
                             lastShakeTimestamp = curTime
-                            playMechanicalClick()
                             flutterChannel?.invokeMethod("onDeviceShake", null)
                         }
                     }

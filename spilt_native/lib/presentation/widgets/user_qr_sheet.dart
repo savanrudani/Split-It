@@ -16,16 +16,24 @@ import '../../data/services/firestore_service.dart';
 /// - Quick friend selector: Select any friend who owes money to pre-set their exact pending balance
 /// - Custom amount input: Type any amount to dynamically update the QR code
 void showUserQrBottomSheet(BuildContext context, UserModel user) {
+  if (UserQrSheet.isShowing) return;
+  UserQrSheet.isShowing = true;
+
   final isDark = Theme.of(context).brightness == Brightness.dark;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => UserQrSheet(user: user, isDark: isDark),
-  );
+  ).whenComplete(() {
+    UserQrSheet.isShowing = false;
+  });
 }
 
 class UserQrSheet extends StatefulWidget {
+  /// Guard flag to prevent stacking multiple QR sheets when shaken repeatedly
+  static bool isShowing = false;
+
   final UserModel user;
   final bool isDark;
 

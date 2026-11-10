@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/avatar_utils.dart';
 import '../../../../data/models/friend_model.dart';
@@ -8,8 +7,6 @@ class SelectionBottomBar extends StatelessWidget {
   final List<FriendModel> selectedFriends;
   final VoidCallback onCreateSplit;
 
-  static const MethodChannel _audioChannel = MethodChannel('com.spiltapp/share');
-
   const SelectionBottomBar({
     super.key,
     required this.selectedFriends,
@@ -17,8 +14,6 @@ class SelectionBottomBar extends StatelessWidget {
   });
 
   void _handleTap() {
-    // Play crisp mechanical click sound as requested
-    _audioChannel.invokeMethod('playClickSound').catchError((_) {});
     onCreateSplit();
   }
 
