@@ -68,3 +68,19 @@ This document records the foundational architectural decisions made in SpiltPay,
   2. Chat split deletion invokes the same cascade logic.
   3. Personal expense deletion uses `hideSplitExpense` (`hiddenForExpenses` arrayUnion), leaving group splits and ledgers untouched.
 * **Rationale**: Complete consistency between My Splits, Chat, and Expense tabs with zero duplicate ledger adjustments.
+
+---
+
+## ADR 6: Native MediaStore QR Export & Device-Native App Launcher Icon Streaming
+* **Date**: November 2026
+* **Status**: **Accepted & Implemented**
+* **Context**:
+  1. Apps like PhonePe and Paytm restrict third-party `ACTION_SEND` intent sharing for P2P UPI transfers, but feature built-in scanners that allow users to upload QR images from their device photo gallery.
+  2. Bundled static assets for UPI app icons often suffer from outdated logos, wide rectangular wordmark scaling distortion in square grids, and invisible dark elements in Dark Mode.
+* **Decision**:
+  1. Implement native `saveQRToGallery` using Android's `MediaStore.Images.Media` API (`Pictures/SplitIt`) without requiring runtime storage permissions on modern Android versions (Android 10+).
+  2. Dynamically extract 1:1 authentic square launcher icons directly from device-installed APKs via `packageManager.getApplicationIcon()` and stream compressed base64 bitmaps over MethodChannel.
+  3. Wrap all icons inside white rounded squircle containers (`borderRadius: 12`) to enforce contrast across dark/light themes.
+* **Rationale & Trade-offs**:
+  * **Pros**: Zero distortion, instant compatibility with PhonePe/Paytm photo-scan flows, automatic adaptation to device-installed app versions, 100% theme contrast.
+  * **Rejected Alternative**: Storing static PNGs for every potential Indian UPI app or relying strictly on deep links that fail on Android 11+.

@@ -39,7 +39,13 @@ sequenceDiagram
     Chat->>FS: 2. Flips message status to confirmed type='payment'
 ```
 
-### 3.1 Payer & Receiver Card States
+### 3.1 Payment App Sheet Features
+* **Scannable QR Code**: Large scannable QR (`SplitQrView`) with brand red corner eyes and central SplitIt app icon.
+* **Inline Save QR**: Tapping **`Save QR`** next to the amount saves an edge-to-edge compact payment card (with recipient name and rupees amount) directly to Android's Gallery (`Pictures/SplitIt`) for uploading inside PhonePe or Paytm.
+* **1-Tap Copy & Open App**: Automatically copies recipient's VPA and presents a centered picker of installed UPI apps (GPay, PhonePe, Paytm, BHIM, Slice, Navi, CRED, PayZapp, etc.) with native 1:1 square launcher icons.
+* **Resume Confirmation**: Switching back to the app after saving QR or opening a UPI app prompts the user with *"Did you send the payment?"*. Tapping *"Yes, Sent"* dispatches a `pendingPayment` message to the friend.
+
+### 3.2 Payer & Receiver Card States
 * **During Pending State (`pendingPayment`)**:
   * Payer sees: `💳 You paid [Friend] ₹X — Awaiting confirmation`.
   * Receiver sees: `[Friend] sent ₹X` with action buttons:

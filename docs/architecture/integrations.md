@@ -41,21 +41,44 @@ The QR code is generated following the National Payments Corporation of India (N
 upi://pay?pa=<recipient_vpa>&pn=<recipient_name>&am=<amount_in_two_decimals>&cu=INR&tn=SpiltPay+Settlement
 ```
 
-### 2.2 Native Intent Dispatch
-In [`upi_apps.dart`](file:///d:/ALL/SpiltPay_v3/spilt_native/lib/core/utils/upi_apps.dart):
-* Target application packages:
-  * **Google Pay**: `com.google.android.apps.nbu.paisa.user`
-  * **PhonePe**: `com.phonepe.app`
-  * **Paytm**: `net.one97.paytm`
-  * **FamPay**: `com.fampay.in`
-  * **BHIM**: `in.org.npci.upiapp`
-* The generated PNG image is temporarily saved to application cache and dispatched via `Intent.ACTION_SEND` with `image/png` MIME type, targeted explicitly with `intent.setPackage(targetPackage)`.
-* Every major UPI application features a built-in intent receiver designed to accept QR code images, parse the payload, and instantly open the payment confirmation screen.
+### 2.2 Supported UPI Applications & Package Visibility
+To satisfy Android 11+ Package Visibility (`<queries>` in `AndroidManifest.xml`), SpiltPay explicitly declares and dynamically queries supported UPI apps:
+* **Google Pay**: `com.google.android.apps.nbu.paisa.user`
+* **PhonePe**: `com.phonepe.app`
+* **Paytm**: `net.one97.paytm`
+* **BHIM**: `in.org.npci.upiapp`
+* **Amazon Pay**: `in.amazon.mShop.android.shopping` / `com.amazon.mShop.android.shopping`
+* **FamPay**: `com.fampay.in`
+* **Slice**: `indwin.c3.shareapp`
+* **Navi**: `com.naviapp`
+* **POP UPI**: `com.popclub.android`
+* **CRED**: `com.dreamplug.androidapp`
+* **MobiKwik**: `com.mobikwik_new`
+* **BharatPe**: `com.bharatpe.app`
+* **PayZapp (HDFC)**: `com.hdfcbank.payzapp`
+* **YONO SBI**: `com.sbi.lotusintouch`
+* **BHIM SBI Pay**: `com.sbi.upi`
+* **iMobile Pay (ICICI)**: `com.csam.icici.bank.imobile`
+
+### 2.3 Runtime 1:1 OS Launcher Icon Streaming
+Instead of static or distorted rectangular logos, [`MainActivity.kt`](file:///d:/ALL/SpiltPay_v3/spilt_native/android/app/src/main/kotlin/com/spiltapp/splitit/MainActivity.kt) invokes Android's native `packageManager.getApplicationIcon()`, converts the official launcher drawable to an in-memory 96x96 PNG bitmap, and streams base64 bytes to Flutter over the `com.spiltapp/share` method channel. In Flutter, all icons are rendered inside rounded white squircles (`borderRadius: 12`) to guarantee high-contrast legibility across both Dark and Light UI themes.
 
 ---
 
-## 3. Manual Copy Fallback
+## 3. MediaStore Scoped Storage Gallery QR Export
 
-If a user is on an unsupported device or prefers to use an unlisted banking app:
-* Tapping **"Pay Manually"** opens a modal displaying the friend's exact UPI ID.
-* Tapping **"Copy"** copies the VPA to the clipboard with an instant confirmation toast so the user can paste it into any UPI app.
+Applications such as PhonePe and Paytm restrict third-party `Intent.ACTION_SEND` image piping for peer VPAs, but provide first-class support for **scanning QR codes uploaded from the device photo gallery**:
+1. Tapping **`Save QR`** executes `saveQRToGallery` via Android's `MediaStore.Images.Media` API (`Pictures/SplitIt`).
+2. An offscreen graphics pipeline generates a clean, compact payment photo card featuring:
+   * **Pay to [Friend Name]**
+   * **₹[Amount]** in bold brand red
+   * Large scannable QR code with red corner finder eyes and the official SplitIt center app logo (`assets/icon.png`).
+3. The photo is immediately indexed in device MediaStore with zero runtime storage permissions required on Android 10+ (API 29+).
+4. When returning to SpiltPay after uploading the photo in PhonePe or Paytm, the app lifecycle resumption handler automatically dismisses lingering sheets and presents the **"Did you send the payment?"** confirmation prompt.
+
+---
+
+## 4. Manual Copy Fallback
+
+If a user prefers manual transfer:
+* Tapping **"Copy UPI & Open App"** copies the friend's exact VPA to the clipboard, centers the app selection picker above Android's bottom clipboard preview, and launches the target application via `pm.getLaunchIntentForPackage()`.
