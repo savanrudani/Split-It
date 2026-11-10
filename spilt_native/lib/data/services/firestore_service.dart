@@ -48,6 +48,9 @@ class FirestoreService {
   Map<String, int> _cachedTotalSplitsCount = {};
   Map<String, int> get cachedTotalSplitsCount => _cachedTotalSplitsCount;
 
+  Map<String, double> _cachedLedger = {};
+  Map<String, double> get cachedLedger => _cachedLedger;
+
   /// Sort Home friends: Unread first -> Latest message timestamp descending -> Alphabetical
   List<FriendModel> sortHomeFriends(List<FriendModel> friends, [UnreadState? unreadState]) {
     final state = unreadState ?? UnreadService.instance.cachedState;
@@ -152,6 +155,27 @@ class FirestoreService {
     }());
   }
 
+  /// Load cached ledger balances from persistent storage on startup
+  Future<void> loadLedgerFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final str = prefs.getString('cached_ledger_map');
+      if (str != null) {
+        final decoded = jsonDecode(str) as Map<String, dynamic>;
+        _cachedLedger = decoded.map((k, v) => MapEntry(k, (v as num).toDouble()));
+      }
+    } catch (_) {}
+  }
+
+  void _saveLedgerToPrefs(Map<String, double> ledger) {
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('cached_ledger_map', jsonEncode(ledger));
+      } catch (_) {}
+    }());
+  }
+
   /// Pre-warms split frequencies when the app starts so Create Split displays immediately
   Future<void> prewarmSplitFrequencies(String uid) async {
     await loadSplitFrequenciesFromPrefs();
@@ -211,6 +235,7 @@ class FirestoreService {
     _cachedSplitFriends = null;
     _cachedRecentSplitsCount = {};
     _cachedTotalSplitsCount = {};
+    _cachedLedger = {};
   }
 
   /// Pre-warm and cache friends during startup so Home renders instantly on frame 0
@@ -580,11 +605,14 @@ class FirestoreService {
 
     // Merge multiple ledger doc listeners into a single map stream
     final controllers = <StreamSubscription>[];
-    final Map<String, double> currentLedger = {};
+    final Map<String, double> currentLedger = Map<String, double>.from(_cachedLedger);
     late StreamController<Map<String, double>> controller;
 
     controller = StreamController<Map<String, double>>(
       onListen: () {
+        if (currentLedger.isNotEmpty && !controller.isClosed) {
+          controller.add(Map<String, double>.from(currentLedger));
+        }
         for (final fid in friendUids) {
           final cid = getChatId(myUid, fid);
           final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
@@ -595,6 +623,8 @@ class FirestoreService {
             } else {
               currentLedger.remove(fid);
             }
+            _cachedLedger = Map<String, double>.from(currentLedger);
+            _saveLedgerToPrefs(_cachedLedger);
             if (!controller.isClosed) {
               controller.add(Map<String, double>.from(currentLedger));
             }

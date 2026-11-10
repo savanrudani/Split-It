@@ -130,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
 
         return StreamBuilder<Map<String, double>>(
-          initialData: const {},
+          initialData: FirestoreService.instance.cachedLedger,
           stream: _ledgerStream,
           builder: (context, ledgerSnap) {
             final ledger = ledgerSnap.data ?? {};

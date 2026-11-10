@@ -6,6 +6,39 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261110-01`
+* **Date**: 2026-11-10
+* **User Requirement**:
+  - Eliminate intermittent 3 to 3.5 second black screen freeze occurring on cold app launches (reported ~1 in 7-8 launches after splash animation).
+  - Eliminate non-linear data pop-in on Home screen: resolve why summary totals and friend balances briefly showed ₹0.00 ("settled") before jumping to real balances, and friend profile pictures (DPs) flashed initials before popping in.
+* **Root Causes & Design**:
+  - Black screen was caused by two interacting factors: (1) `SplashScreen` animated `overallOpacity` down to `0.0` between 1445ms and 1700ms against a pure black background; (2) `_resolveDestination()` performed blocking `await` calls to `AuthService.instance.getUser()` and `FirestoreService.instance.prewarmFriends()`. When cold network socket latency or TLS handshake renegotiation occurred (~1 in 8 launches), data prewarming stalled for 3+ seconds while the screen sat pitch black with the logo faded out.
+  - Non-linear popping was caused by: (1) `HomeScreen`'s balance `StreamBuilder` starting with `initialData: const {}`, causing all balances to evaluate to ₹0.00 and friend cards to render as "settled" on Frame 0 before Firestore emitted real ledger values 200-300ms later; (2) `UserAvatar` loading `Image.network` cold without memory cache pre-warming, rendering fallback letter circles until the network image finished decoding.
+* **Implementation Details**:
+  - `splash_screen.dart`:
+    - Removed premature logo fade-out; kept the logo fully opaque (`overallOpacity = 1.0`) throughout the animation and any resting pause.
+    - Decoupled splash navigation from blocking network operations: network updates now run unawaited in the background with a 2-second timeout, ensuring immediate navigation on animation completion.
+    - Added avatar pre-caching during the 1.7-second splash: pre-warms friend and user avatar URLs into Flutter's `PaintingBinding.instance.imageCache` via `precacheImage(...)`.
+    - Added smooth 250ms cross-fade route transition (`PageRouteBuilder` with `FadeTransition`) directly into `AuthGate`/`MainShell`.
+  - `avatar_utils.dart`: Added `gaplessPlayback: true` and `filterQuality: FilterQuality.medium` to `Image.network` in `UserAvatar`, eliminating avatar popping and letter circle flashes.
+  - `user_model.dart`: Added `toJsonMap()` and `fromJsonMap()` for safe local storage serialization without server timestamp conflicts.
+  - `auth_service.dart`: Added persistent user profile caching to `SharedPreferences` (`cached_user_profile`) via `loadUserFromPrefs()` and `_saveUserToPrefs()`. Clears on sign-out.
+  - `firestore_service.dart`: Added persistent ledger balance caching (`cached_ledger_map`) via `loadLedgerFromPrefs()` and `_saveLedgerToPrefs()`. Seeded `ledgerStream` with in-memory cached ledger on listen so listeners receive cached balances synchronously on Frame 0.
+  - `main.dart`: Loaded `loadUserFromPrefs()` and `loadLedgerFromPrefs()` during splash initialization. Supplied `cachedUser` to `AuthGate`'s `initialData` on Frame 0.
+  - `home_screen.dart`: Passed `FirestoreService.instance.cachedLedger` as `initialData` to `StreamBuilder<Map<String, double>>`, rendering accurate balances and summary totals on Frame 0.
+* **Behavior Before**:
+  - ~1 in 7-8 launches froze on a solid black screen for 3-3.5 seconds after the splash animation; Home screen summary showed ₹0.00 and friend cards showed "settled" before popping to real amounts; friend avatars flashed initials before images rendered.
+* **Behavior After**:
+  - Instant transition from splash to Home with 0ms black screen; logo remains crisp until cross-fade; Home screen balances, totals, and profile pictures render completely on Frame 0 with zero popping.
+* **Tests Performed**:
+  - `flutter analyze` passed with `No issues found!`.
+  - Release APK built (`android-arm64`).
+  - Physical device testing on OnePlus 12R (`a12e2aa9`): verified smooth splash transition, no black screen on repeated cold launches, and instantaneous Frame 0 rendering of balances and avatars. User explicitly verified and confirmed satisfaction.
+* **Related Commit**: pending
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261109-01`
 * **Date**: 2026-11-09
 * **User Requirement**:

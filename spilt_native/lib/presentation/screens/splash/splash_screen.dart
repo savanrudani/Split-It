@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -72,14 +73,30 @@ class _SplashScreenState extends State<SplashScreen>
         await widget.initFuture;
       }
 
+      // Pre-warm avatar images into Flutter's imageCache while splash animates
+      final friends = FirestoreService.instance.cachedFriends ?? [];
+      for (final f in friends) {
+        if (f.photo.isNotEmpty && mounted) {
+          precacheImage(NetworkImage(f.photo), context).catchError((_) {});
+        }
+      }
+      final user = AuthService.instance.cachedUser;
+      if (user != null && user.photo.isNotEmpty && mounted) {
+        precacheImage(NetworkImage(user.photo), context).catchError((_) {});
+      }
+
+      // Background network prewarm with short timeout so splash NEVER hangs on slow network
       final currentUser = AuthService.instance.currentUser;
       if (currentUser != null) {
-        // Pre-warm user profile and friends list in memory while splash animates!
-        final userDoc = await AuthService.instance.getUser(currentUser.uid);
-        if (userDoc != null && userDoc.phone.isNotEmpty) {
-          await FirestoreService.instance.prewarmFriends(userDoc.uid);
-          FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
-        }
+        unawaited(() async {
+          try {
+            final userDoc = await AuthService.instance.getUser(currentUser.uid).timeout(const Duration(seconds: 2));
+            if (userDoc != null && userDoc.phone.isNotEmpty) {
+              await FirestoreService.instance.prewarmFriends(userDoc.uid).timeout(const Duration(seconds: 2));
+              FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
+            }
+          } catch (_) {}
+        }());
       }
     } catch (_) {} finally {
       _dataPrewarmed = true;
@@ -173,21 +190,13 @@ class _SplashScreenState extends State<SplashScreen>
             clickRippleProgress = ((t - 0.61) / 0.14).clamp(0.0, 1.0);
           }
 
-          // Phase 3: Resting Pause (0.72 to 0.85 = 1220ms to 1450ms)
-          // Card sits peacefully in completed state for ~230ms before transitioning
-
-          // Phase 4: Transition out (0.85 to 1.00 = 1450ms to 1700ms)
-          double overallOpacity = 1.0;
-          double overallScale = 1.0;
-          if (t >= 0.85) {
-            final exitFrac = ((t - 0.85) / 0.15).clamp(0.0, 1.0);
-            overallOpacity = 1.0 - Curves.easeIn.transform(exitFrac);
-            overallScale = 1.0 + (0.08 * Curves.easeOut.transform(exitFrac));
-          }
+          // Phase 3: Resting Pause (0.72 to 1.00 = 1220ms to 1700ms)
+          // Card sits peacefully in completed state until navigation cross-fades smoothly into the app
+          const double overallOpacity = 1.0;
+          const double overallScale = 1.0;
 
           // Bottom branding fade-in
-          final brandingOpacity = overallOpacity *
-              (t > 0.10 ? ((t - 0.10) / 0.25).clamp(0.0, 1.0) : 0.0);
+          final brandingOpacity = (t > 0.10 ? ((t - 0.10) / 0.25).clamp(0.0, 1.0) : 0.0);
 
           return Stack(
             children: [

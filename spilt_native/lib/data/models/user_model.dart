@@ -101,6 +101,47 @@ class UserModel {
     };
   }
 
+  Map<String, dynamic> toJsonMap() {
+    return {
+      'uid': uid,
+      'name': name,
+      'email': email,
+      'photo': photo,
+      'phone': phone,
+      'upi': upi,
+      'upiIds': upiIds.map((u) => u.toMap()).toList(),
+      if (defaultApp != null) 'defaultApp': defaultApp,
+      'askEachTime': askEachTime,
+      if (createdAt != null) 'createdAt': createdAt!.millisecondsSinceEpoch,
+    };
+  }
+
+  factory UserModel.fromJsonMap(Map<String, dynamic> data) {
+    final rawUpiIds = data['upiIds'] as List<dynamic>? ?? [];
+    final List<UpiEntry> upiList = rawUpiIds
+        .map((e) => UpiEntry.fromMap(e as Map<String, dynamic>))
+        .toList();
+
+    DateTime? created;
+    final ts = data['createdAt'];
+    if (ts is int) {
+      created = DateTime.fromMillisecondsSinceEpoch(ts);
+    }
+
+    return UserModel(
+      uid: data['uid'] as String? ?? '',
+      name: data['name'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      photo: data['photo'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      upi: data['upi'] as String? ?? '',
+      upiIds: upiList,
+      defaultApp: data['defaultApp'] as String?,
+      askEachTime: data['askEachTime'] as bool? ?? true,
+      createdAt: created,
+    );
+  }
+
   UserModel copyWith({
     String? name,
     String? email,

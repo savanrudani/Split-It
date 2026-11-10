@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import 'firestore_service.dart';
 
@@ -23,6 +25,27 @@ class AuthService {
   UserModel? _cachedUser;
   UserModel? get cachedUser => _cachedUser;
 
+  /// Load cached user profile from persistent storage on startup
+  Future<void> loadUserFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final str = prefs.getString('cached_user_profile');
+      if (str != null) {
+        final decoded = jsonDecode(str) as Map<String, dynamic>;
+        _cachedUser = UserModel.fromJsonMap(decoded);
+      }
+    } catch (_) {}
+  }
+
+  void _saveUserToPrefs(UserModel user) {
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('cached_user_profile', jsonEncode(user.toJsonMap()));
+      } catch (_) {}
+    }());
+  }
+
   bool isSigningIn = false;
 
   /// Stream of current user's profile document
@@ -34,6 +57,7 @@ class AuthService {
       }
       final model = UserModel.fromFirestore(doc);
       _cachedUser = model;
+      _saveUserToPrefs(model);
       return model;
     });
   }
@@ -48,9 +72,10 @@ class AuthService {
       }
       final model = UserModel.fromFirestore(doc);
       _cachedUser = model;
+      _saveUserToPrefs(model);
       return model;
     } catch (_) {
-      return null;
+      return _cachedUser;
     }
   }
 
@@ -162,6 +187,10 @@ class AuthService {
     isSigningIn = false;
     _cachedUser = null;
     FirestoreService.instance.clearCache();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('cached_user_profile');
+    } catch (_) {}
     try {
       await _googleSignIn.signOut();
     } catch (_) {}
