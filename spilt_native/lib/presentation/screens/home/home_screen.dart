@@ -14,6 +14,7 @@ import 'widgets/summary_bar.dart';
 import 'widgets/friend_card.dart';
 import 'widgets/friend_requests_section.dart';
 import 'widgets/selection_bottom_bar.dart';
+import '../../widgets/user_qr_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -187,6 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             // 1. Sticky Top: Minimal Header with Active UPI ID
                             HomeHeader(
                               user: widget.user,
+                              onUpiClick: () => showUserQrBottomSheet(context, widget.user),
                             ),
 
                             // 2. Summary Bar

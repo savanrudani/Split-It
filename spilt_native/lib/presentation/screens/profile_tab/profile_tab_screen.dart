@@ -7,6 +7,7 @@ import '../../../core/utils/avatar_utils.dart';
 import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../data/models/user_model.dart';
+import '../../widgets/user_qr_sheet.dart';
 
 class ProfileTabScreen extends StatefulWidget {
   final UserModel user;
@@ -179,27 +180,51 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
 
                         const SizedBox(height: 18),
 
-                        // Edit Profile Button
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: widget.onEditProfile,
-                            icon: const AppSvgIcon('edit', size: 16),
-                            label: const Text(
-                              'Edit Profile & UPI',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark ? Colors.white : Colors.black,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              side: BorderSide(
-                                color: isDark ? const Color(0xFF333333) : const Color(0xFFD6D6D8),
+                        // Two Sibling Outlined Action Buttons: View QR & Edit Profile
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => showUserQrBottomSheet(context, widget.user),
+                                icon: const Icon(Icons.qr_code_2_rounded, size: 16, color: AppColors.brandRed),
+                                label: const Text(
+                                  'View QR',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: isDark ? Colors.white : Colors.black,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  side: BorderSide(
+                                    color: isDark ? const Color(0xFF333333) : const Color(0xFFD6D6D8),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: widget.onEditProfile,
+                                icon: const AppSvgIcon('edit', size: 16),
+                                label: const Text(
+                                  'Edit Profile',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: isDark ? Colors.white : Colors.black,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  side: BorderSide(
+                                    color: isDark ? const Color(0xFF333333) : const Color(0xFFD6D6D8),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
@@ -219,40 +244,101 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  Container(
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.cardDark : AppColors.cardLight,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                  // Interactive Smooth Theme Container Toggle
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      ThemeController.instance.toggle();
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.cardDark : AppColors.cardLight,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      children: [
-                        // Dark Mode Toggle
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          child: Row(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
                             children: [
-                              Expanded(
-                                child: Text(
-                                  isDark ? 'Dark Mode' : 'Light Mode',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark ? AppColors.textDark : AppColors.textLight,
-                                  ),
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF262630)
+                                      : const Color(0xFFF0F0F4),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                                  size: 19,
+                                  color: isDark ? Colors.white : const Color(0xFFF59E0B),
                                 ),
                               ),
-                              Switch(
-                                value: isDark,
-                                onChanged: (val) => ThemeController.instance.toggle(),
-                                activeColor: AppColors.brandRed,
+                              const SizedBox(width: 14),
+                              Text(
+                                isDark ? 'Dark Mode' : 'Light Mode',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? AppColors.textDark : AppColors.textLight,
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
+                          // The Smooth Sliding Capsule Track
+                          Container(
+                            width: 62,
+                            height: 32,
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF252530) : const Color(0xFFE2E2E8),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF4A4A5A) : const Color(0xFFD0D0D8),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: AnimatedAlign(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeInOutCubic,
+                              alignment: isDark ? Alignment.centerRight : Alignment.centerLeft,
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFF353545) : Colors.white,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isDark ? const Color(0xFF6B6B80) : const Color(0xFFE0E0E6),
+                                    width: 1.0,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: isDark ? Colors.white.withValues(alpha: 0.22) : Colors.black.withValues(alpha: 0.15),
+                                      blurRadius: 5,
+                                      spreadRadius: isDark ? 0.5 : 0,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  isDark ? Icons.nightlight_round : Icons.wb_sunny_rounded,
+                                  size: 13,
+                                  color: isDark ? Colors.white : const Color(0xFFF59E0B),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
 

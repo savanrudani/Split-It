@@ -18,6 +18,8 @@ import '../screens/split/split_modal.dart';
 import '../../data/services/contacts_service.dart';
 import '../../data/services/firestore_service.dart';
 import '../../data/services/fcm_service.dart';
+import '../../core/utils/upi_apps.dart';
+import '../widgets/user_qr_sheet.dart';
 
 class MainShell extends StatefulWidget {
   final UserModel user;
@@ -63,6 +65,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // Register FCM token for current user
     FCMService.instance.registerToken(widget.user.uid);
 
+    // In-App Shake Gesture: Automatically opens User QR code
+    UPIChannel.initializeShakeListener(() {
+      if (mounted) {
+        showUserQrBottomSheet(context, widget.user);
+      }
+    });
+
     // Deep link from notification tap
     FCMService.instance.onNotificationTap = _openChatForFriendUid;
     final pendingUid = FCMService.instance.consumePendingFriendUid();
@@ -93,7 +102,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (raw != null) {
       try {
         final data = jsonDecode(raw) as Map<String, dynamic>;
-        if (mounted) setState(() => _pendingConfirm = data);
+        if (!mounted) return;
+        // Dismiss any open modal bottom sheet so the confirmation dialog is directly visible
+        final nav = Navigator.of(context);
+        if (nav.canPop()) {
+          nav.pop();
+        }
+        setState(() => _pendingConfirm = data);
       } catch (_) {}
     }
   }

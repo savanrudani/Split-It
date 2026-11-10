@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/upi_apps.dart';
+import '../../../../core/widgets/split_qr_view.dart';
 import '../../../../data/models/friend_model.dart';
 import '../../../../data/services/firestore_service.dart';
 
@@ -34,15 +36,191 @@ class PaymentAppSheet extends StatefulWidget {
 
 class _PaymentAppSheetState extends State<PaymentAppSheet> {
   bool _sharing = false;
-  bool _showManualPay = false;
   bool _copied = false;
   bool _fetchingUpi = true;
   String? _liveUpi;
+  List<UPIAppInfo> _installedApps = [];
+  late final String _txnId;
+  bool _savingQr = false;
+  bool _savedToGallery = false;
 
   @override
   void initState() {
     super.initState();
+    _txnId = 'TXN_${DateTime.now().millisecondsSinceEpoch}';
+    _installedApps = widget.installedApps;
     _fetchLiveFriendUpi();
+    _loadInstalledApps();
+  }
+
+  Future<Uint8List> _generateQrShareCard({
+    required String upiUrl,
+    required String friendName,
+    required double amount,
+  }) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const double width = 520;
+    const double height = 585;
+
+    // 1. Crisp White Background Card with soft rounded corners
+    final cardRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(0, 0, width, height),
+      const Radius.circular(28),
+    );
+    canvas.drawRRect(cardRect, Paint()..color = Colors.white);
+
+    // 2. Friend Name: "Pay to [Name]"
+    final nameTp = TextPainter(
+      text: TextSpan(
+        text: 'Pay to $friendName',
+        style: const TextStyle(
+          color: Color(0xFF141418),
+          fontSize: 21,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: width - 40);
+    nameTp.paint(canvas, Offset((width - nameTp.width) / 2, 20));
+
+    // 3. Amount: "₹4.00"
+    final formattedAmt = Formatters.currency(amount);
+    final amtTp = TextPainter(
+      text: TextSpan(
+        text: formattedAmt,
+        style: const TextStyle(
+          color: Color(0xFFFF2040),
+          fontSize: 28,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: width - 40);
+    amtTp.paint(canvas, Offset((width - amtTp.width) / 2, 48));
+
+    // 4. Large Scannable QR Code (fills horizontally with tight margin)
+    const double qrSize = 450;
+    const double qrLeft = (width - qrSize) / 2;
+    const double qrTop = 96;
+
+    final qrPainter = QrPainter(
+      data: upiUrl,
+      version: QrVersions.auto,
+      errorCorrectionLevel: QrErrorCorrectLevel.Q,
+      gapless: true,
+      eyeStyle: const QrEyeStyle(
+        eyeShape: QrEyeShape.circle,
+        color: Color(0xFFFF2040),
+      ),
+      dataModuleStyle: const QrDataModuleStyle(
+        dataModuleShape: QrDataModuleShape.circle,
+        color: Color(0xFF141418),
+      ),
+    );
+
+    canvas.save();
+    canvas.translate(qrLeft, qrTop);
+    qrPainter.paint(canvas, const Size(qrSize, qrSize));
+    canvas.restore();
+
+    // 5. Authentic SplitIt Center App Icon
+    try {
+      final logoData = await rootBundle.load('assets/icon.png');
+      final codec = await ui.instantiateImageCodec(logoData.buffer.asUint8List());
+      final fi = await codec.getNextFrame();
+      final logoImg = fi.image;
+
+      final center = Offset(width / 2, qrTop + (qrSize / 2));
+      const double logoBadgeRadius = 35;
+      const double iconRadius = 31;
+
+      // Circular white badge with subtle border
+      canvas.drawCircle(center, logoBadgeRadius, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        center,
+        logoBadgeRadius,
+        Paint()
+          ..color = const Color(0xFFEEEEF2)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+
+      // Clip and paint the real SplitIt logo
+      canvas.save();
+      canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: iconRadius)));
+      final srcRect = Rect.fromLTWH(0, 0, logoImg.width.toDouble(), logoImg.height.toDouble());
+      final dstRect = Rect.fromCircle(center: center, radius: iconRadius);
+      canvas.drawImageRect(logoImg, srcRect, dstRect, Paint()..filterQuality = FilterQuality.high);
+      canvas.restore();
+    } catch (_) {}
+
+    // Finish recording and convert to PNG bytes
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(width.toInt(), height.toInt());
+    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
+  }
+
+  Future<void> _saveQrToGallery() async {
+    if (_savingQr) return;
+    setState(() => _savingQr = true);
+    HapticFeedback.selectionClick();
+
+    try {
+      final pngBytes = await _generateQrShareCard(
+        upiUrl: _upiUrl,
+        friendName: widget.friend.name,
+        amount: widget.amount,
+      );
+      final base64 = base64Encode(pngBytes);
+
+      final cleanName = widget.friend.name.replaceAll(RegExp(r'\W+'), '_');
+      final fileName = 'SplitIt_Pay_${cleanName}_${widget.amount.toStringAsFixed(0)}';
+      final success = await UPIChannel.saveQRToGallery(base64: base64, fileName: fileName);
+
+      if (mounted) {
+        if (success) {
+          setState(() => _savedToGallery = true);
+          // Set pending pay confirm flag so returning to the app prompts "Did you pay?"
+          widget.onPaymentDispatched(
+            amount: widget.amount,
+            friendUid: widget.friend.uid,
+            friendName: widget.friend.name,
+            isManual: true,
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('QR saved to Gallery with name & amount! You can upload it in PhonePe or Paytm.'),
+              duration: Duration(seconds: 3),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          Future.delayed(const Duration(seconds: 3), () {
+            if (mounted) setState(() => _savedToGallery = false);
+          });
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not save to gallery.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not generate QR image.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingQr = false);
+    }
   }
 
   Future<void> _fetchLiveFriendUpi() async {
@@ -63,6 +241,13 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
     }
   }
 
+  Future<void> _loadInstalledApps() async {
+    final apps = await UPIChannel.getInstalledUPIApps(excludeWhatsApp: true);
+    if (mounted && apps.isNotEmpty) {
+      setState(() => _installedApps = apps);
+    }
+  }
+
   String get _friendUpi {
     if (_liveUpi != null && _liveUpi!.isNotEmpty) return _liveUpi!;
     if (widget.friend.upi.isNotEmpty) return widget.friend.upi;
@@ -78,8 +263,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
     final upi = _friendUpi;
     final name = widget.friend.name;
     final amt = widget.amount.toStringAsFixed(2);
-    final txn = 'TXN_${DateTime.now().millisecondsSinceEpoch}';
-    return 'upi://pay?pa=${Uri.encodeComponent(upi)}&pn=${Uri.encodeComponent(name)}&am=$amt&cu=INR&tn=SplitPay&tr=$txn';
+    return 'upi://pay?pa=${Uri.encodeComponent(upi)}&pn=${Uri.encodeComponent(name)}&am=$amt&cu=INR&tn=SplitPay&tr=$_txnId';
   }
 
   Future<String?> _generateQrBase64() async {
@@ -142,265 +326,542 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
     if (mounted) setState(() => _sharing = false);
   }
 
-  void _handleManualConfirm() {
-    widget.onPaymentDispatched(
-      amount: widget.amount,
-      friendUid: widget.friend.uid,
-      friendName: widget.friend.name,
-      isManual: true,
-    );
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.cardDark : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        24,
-        20,
-        24,
-        MediaQuery.of(context).padding.bottom + 20,
-      ),
-      child: _showManualPay ? _buildManualPayView(isDark) : _buildAppPickerView(isDark),
-    );
-  }
-
-  Widget _buildAppPickerView(bool isDark) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Pay with',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppColors.textDark : AppColors.textLight,
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
+  void _showAppPickerPopup(BuildContext context, bool isDark) {
+    if (_friendUpi.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.only(bottom: 90, left: 24, right: 24),
+          content: Text('${widget.friend.name} has no UPI ID set.'),
         ),
-        const SizedBox(height: 16),
+      );
+      return;
+    }
 
-        // Google Pay Button Option
-        InkWell(
-          onTap: _sharing ? null : _handleGPay,
-          borderRadius: BorderRadius.circular(16),
+    // Automatically copy UPI ID to clipboard
+    Clipboard.setData(ClipboardData(text: _friendUpi));
+    HapticFeedback.selectionClick();
+    setState(() => _copied = true);
+
+    final apps = _installedApps.isNotEmpty
+        ? _installedApps
+        : [
+            UPIAppInfo(name: 'PhonePe', package: 'com.phonepe.app', iconAsset: 'assets/icons/phonepe.png'),
+            UPIAppInfo(name: 'Paytm', package: 'net.one97.paytm', iconAsset: 'assets/icons/paytm.png'),
+            UPIAppInfo(name: 'Google Pay', package: 'com.google.android.apps.nbu.paisa.user', iconAsset: 'assets/icons/gpay.png'),
+            UPIAppInfo(name: 'FamPay', package: 'com.fampay.in', iconAsset: 'assets/icons/fampay.png'),
+            UPIAppInfo(name: 'BHIM', package: 'in.org.npci.upiapp', iconAsset: 'assets/icons/bhim.png'),
+            UPIAppInfo(name: 'Slice', package: 'indwin.c3.shareapp', iconAsset: 'assets/icons/slice.png'),
+            UPIAppInfo(name: 'Navi', package: 'com.naviapp', iconAsset: 'assets/icons/navi.png'),
+            UPIAppInfo(name: 'POP UPI', package: 'com.popclub.android', iconAsset: 'assets/icons/pop.png'),
+          ];
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
           child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
             decoration: BoxDecoration(
-              color: isDark ? AppColors.cardDark : AppColors.cardLight,
-              borderRadius: BorderRadius.circular(16),
+              color: isDark ? AppColors.cardDark : Colors.white,
+              borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: isDark ? AppColors.borderDark : AppColors.borderLight,
               ),
-            ),
-            child: Row(
-              children: [
-                Image.asset(
-                  'assets/icons/gpay.png',
-                  width: 40,
-                  height: 40,
-                  errorBuilder: (_, __, ___) => const Icon(Icons.payment, size: 36, color: Color(0xFF4285F4)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.15),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Google Pay (GPay)',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                        ),
+              ],
+            ),
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Select Payment App',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? AppColors.textDark : AppColors.textLight,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Pay ${Formatters.currency(widget.amount)} via QR share',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? AppColors.textSubDark : const Color(0xFF888888),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, size: 20, color: isDark ? Colors.white70 : Colors.black54),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF0F0F4),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF10B981)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'UPI ID copied ($_friendUpi)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white70 : const Color(0xFF33333E),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (_sharing)
-                  const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  const Icon(Icons.chevron_right, color: Color(0xFF888888)),
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.center,
+                  children: apps.map((app) {
+                    return InkWell(
+                      onTap: () async {
+                        Navigator.of(ctx).pop(); // Close dialog
+                        Navigator.of(context).pop(); // Close pay sheet
+                        widget.onPaymentDispatched(
+                          amount: widget.amount,
+                          friendUid: widget.friend.uid,
+                          friendName: widget.friend.name,
+                          isManual: true,
+                        );
+                        await UPIChannel.openApp(app.package);
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        width: 82,
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1C1C24) : const Color(0xFFF8F8FA),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF2E2E3C) : const Color(0xFFE5E5EB),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: app.iconBytes != null
+                                    ? Image.memory(
+                                        app.iconBytes!,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, __, ___) => const Icon(Icons.payment, size: 28, color: Colors.black87),
+                                      )
+                                    : Image.asset(
+                                        app.iconAsset,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, __, ___) => const Icon(Icons.payment, size: 28, color: Colors.black87),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              app.name,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? AppColors.textDark : AppColors.textLight,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-
-        // More Options (UPI ID) button
-        SizedBox(
-          width: double.infinity,
-          height: 46,
-          child: OutlinedButton(
-            onPressed: () => setState(() => _showManualPay = true),
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(
-                color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                width: 1.5,
-              ),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            child: Text(
-              'More Options (UPI ID)',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : AppColors.textLight,
-              ),
-            ),
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
-  Widget _buildManualPayView(bool isDark) {
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final upi = _friendUpi;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text('💸', style: TextStyle(fontSize: 36)),
-        const SizedBox(height: 6),
-        Text(
-          'Pay Manually',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: isDark ? AppColors.textDark : AppColors.textLight,
-          ),
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.90,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardDark : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border.all(
+          color: isDark ? AppColors.borderDark : AppColors.borderLight,
         ),
-        const SizedBox(height: 8),
-        Text(
-          'Pay to this UPI ID using any app yourself, then come back here and confirm.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            color: isDark ? AppColors.textSubDark : const Color(0xFF666666),
-          ),
-        ),
-        const SizedBox(height: 18),
-
-        // UPI Copy Box
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF141416) : const Color(0xFFF5F6FF),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark ? AppColors.borderDark : const Color(0xFFD0D4E4),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: SelectableText(
-                  _fetchingUpi && upi.isEmpty
-                      ? 'Fetching UPI ID…'
-                      : (upi.isNotEmpty ? upi : 'No UPI ID available'),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: upi.isEmpty
-                    ? null
-                    : () {
-                        Clipboard.setData(ClipboardData(text: upi));
-                        setState(() => _copied = true);
-                        Future.delayed(const Duration(seconds: 2), () {
-                          if (mounted) setState(() => _copied = false);
-                        });
-                      },
-                icon: Icon(
-                  _copied ? Icons.check : Icons.copy_rounded,
-                  size: 15,
-                  color: _copied ? Colors.white : (isDark ? Colors.black : Colors.white),
-                ),
-                label: Text(
-                  _copied ? 'Copied!' : 'Copy',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: _copied ? Colors.white : (isDark ? Colors.black : Colors.white),
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _copied ? AppColors.positiveGreen : (isDark ? Colors.white : Colors.black),
-                  foregroundColor: _copied ? Colors.white : (isDark ? Colors.black : Colors.white),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  minimumSize: Size.zero,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-
-        // Actions: Cancel / OK
-        Row(
+      ),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        16,
+        24,
+        MediaQuery.of(context).padding.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => setState(() => _showManualPay = false),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            // Drag indicator
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF33333E) : const Color(0xFFDDDDDF),
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                child: const Text('Back'),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: _handleManualConfirm,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isDark ? Colors.white : Colors.black,
-                  foregroundColor: isDark ? Colors.black : Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            const SizedBox(height: 14),
+
+            // Top Header: Pay Friend
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Pay ${widget.friend.name}',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? AppColors.textDark : AppColors.textLight,
+                  ),
                 ),
-                child: const Text(
-                  'OK',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                IconButton(
+                  icon: Icon(Icons.close_rounded, size: 20, color: isDark ? Colors.white70 : Colors.black54),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Scannable Amount QR Code
+            if (upi.isNotEmpty) ...[
+              Center(
+                child: SplitQrView(
+                  data: _upiUrl,
+                  size: 180,
+                  padding: 12,
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // Amount Header with inline Save QR button
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  Formatters.currency(widget.amount),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? AppColors.textDark : AppColors.textLight,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                if (upi.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  InkWell(
+                    onTap: _savingQr ? null : _saveQrToGallery,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF1F1F5),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _savedToGallery
+                              ? const Color(0xFF10B981)
+                              : (isDark ? const Color(0xFF32323E) : const Color(0xFFDDDDDF)),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_savingQr)
+                            SizedBox(
+                              width: 13,
+                              height: 13,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: isDark ? Colors.white70 : Colors.black87,
+                              ),
+                            )
+                          else
+                            Icon(
+                              _savedToGallery ? Icons.check_circle_rounded : Icons.download_rounded,
+                              size: 15,
+                              color: _savedToGallery
+                                  ? const Color(0xFF10B981)
+                                  : (isDark ? Colors.white70 : Colors.black87),
+                            ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _savedToGallery ? 'Saved' : 'Save QR',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _savedToGallery
+                                  ? const Color(0xFF10B981)
+                                  : (isDark ? AppColors.textDark : AppColors.textLight),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Friend UPI ID Box with 1-Tap Copy
+            if (upi.isNotEmpty)
+              Center(
+                child: InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: upi));
+                    setState(() => _copied = true);
+                    HapticFeedback.selectionClick();
+                    Future.delayed(const Duration(seconds: 2), () {
+                      if (mounted) setState(() => _copied = false);
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF1F1F5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF32323E) : const Color(0xFFDDDDDF),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SvgPicture.asset(
+                          'assets/icons/upi.svg',
+                          height: 14,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          upi,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? AppColors.textDark : AppColors.textLight,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          _copied ? Icons.check_circle_rounded : Icons.copy_rounded,
+                          size: 14,
+                          color: _copied
+                              ? const Color(0xFF10B981)
+                              : (isDark ? AppColors.textSubDark : AppColors.textSubLight),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else if (_fetchingUpi)
+              const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              Center(
+                child: Text(
+                  '${widget.friend.name} has no UPI ID set',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                  ),
+                ),
+              ),
+
+            const SizedBox(height: 20),
+
+            // Action 1: Google Pay Button Option (QR Share)
+            InkWell(
+              onTap: _sharing ? null : _handleGPay,
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F7FA),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFF2E2E38) : const Color(0xFFE2E2EA),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/icons/gpay.png',
+                      width: 36,
+                      height: 36,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.payment, size: 34, color: Color(0xFF4285F4)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pay with Google Pay',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Share QR directly into Google Pay',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark ? AppColors.textSubDark : const Color(0xFF888888),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_sharing)
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white54 : Colors.black45),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Action 2: Copy UPI & Open App Button (Monochrome Theme-Adaptive)
+            InkWell(
+              onTap: () => _showAppPickerPopup(context, isDark),
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white : const Color(0xFF141416),
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.18),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.08)
+                            : Colors.white.withValues(alpha: 0.18),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.copy_all_rounded,
+                        size: 20,
+                        color: isDark ? const Color(0xFF141416) : Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Copy UPI & Open App',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? const Color(0xFF141416) : Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'For PhonePe, Paytm, FamPay & others',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark ? const Color(0xFF666666) : Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      color: isDark ? const Color(0xFF141416) : Colors.white,
+                      size: 20,
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

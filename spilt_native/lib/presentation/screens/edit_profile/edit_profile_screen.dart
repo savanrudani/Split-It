@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
+import '../../../core/widgets/shake_widget.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/auth_service.dart';
 
@@ -22,6 +24,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
   final _newUpiController = TextEditingController();
+
+  final _nameShakeKey = GlobalKey<ShakeWidgetState>();
+  final _phoneShakeKey = GlobalKey<ShakeWidgetState>();
+  final _newUpiShakeKey = GlobalKey<ShakeWidgetState>();
+  final _upiListShakeKey = GlobalKey<ShakeWidgetState>();
 
   late List<UpiEntry> _upiIds;
   bool _saving = false;
@@ -56,8 +63,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   void _addUpiId() {
     final newId = _newUpiController.text.trim();
-    if (newId.isEmpty) return;
+    if (newId.isEmpty) {
+      _newUpiShakeKey.currentState?.shake();
+      HapticFeedback.heavyImpact();
+      setState(() => _error = 'Enter a UPI ID to add.');
+      return;
+    }
     if (_upiIds.any((u) => u.id == newId)) {
+      _newUpiShakeKey.currentState?.shake();
+      HapticFeedback.heavyImpact();
       setState(() => _error = 'UPI ID already added.');
       return;
     }
@@ -71,6 +85,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   void _removeUpiId(int index) {
     if (_upiIds.length <= 1) {
+      _upiListShakeKey.currentState?.shake();
+      HapticFeedback.heavyImpact();
       setState(() => _error = 'You must have at least one UPI ID.');
       return;
     }
@@ -88,14 +104,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final phone = _phoneController.text.replaceAll(RegExp(r'\D'), '').trim();
 
     if (name.isEmpty) {
+      _nameShakeKey.currentState?.shake();
+      HapticFeedback.heavyImpact();
       setState(() => _error = 'Enter your name.');
       return;
     }
     if (phone.length != 10) {
+      _phoneShakeKey.currentState?.shake();
+      HapticFeedback.heavyImpact();
       setState(() => _error = 'Enter a valid 10-digit phone number.');
       return;
     }
     if (_upiIds.isEmpty) {
+      _newUpiShakeKey.currentState?.shake();
+      HapticFeedback.heavyImpact();
       setState(() => _error = 'Add at least one UPI ID.');
       return;
     }
@@ -163,12 +185,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               // Name
               const Text('Full Name', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 6),
-              TextField(
-                controller: _nameController,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: isDark ? AppColors.cardDark : Colors.white,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+              ShakeWidget(
+                key: _nameShakeKey,
+                child: TextField(
+                  controller: _nameController,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: isDark ? AppColors.cardDark : Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -176,15 +201,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               // Phone
               const Text('Phone Number', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 6),
-              TextField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                decoration: InputDecoration(
-                  counterText: '',
-                  filled: true,
-                  fillColor: isDark ? AppColors.cardDark : Colors.white,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+              ShakeWidget(
+                key: _phoneShakeKey,
+                child: TextField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  decoration: InputDecoration(
+                    counterText: '',
+                    filled: true,
+                    fillColor: isDark ? AppColors.cardDark : Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -200,82 +228,92 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               const SizedBox(height: 8),
 
               // UPI IDs List
-              for (int i = 0; i < _upiIds.length; i++) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.cardDark : Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _upiIds[i].active ? AppColors.brandRed : (isDark ? AppColors.borderDark : const Color(0xFFEEEEEE)),
-                      width: _upiIds[i].active ? 2 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Radio<int>(
-                        value: i,
-                        groupValue: _upiIds.indexWhere((u) => u.active),
-                        onChanged: (_) => _setActiveUpi(i),
-                        activeColor: AppColors.brandRed,
-                      ),
-                      Expanded(
-                        child: Text(
-                          _upiIds[i].id,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: _upiIds[i].active ? FontWeight.bold : FontWeight.normal,
+              ShakeWidget(
+                key: _upiListShakeKey,
+                child: Column(
+                  children: [
+                    for (int i = 0; i < _upiIds.length; i++) ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.cardDark : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _upiIds[i].active ? AppColors.brandRed : (isDark ? AppColors.borderDark : const Color(0xFFEEEEEE)),
+                            width: _upiIds[i].active ? 2 : 1,
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            Radio<int>(
+                              value: i,
+                              groupValue: _upiIds.indexWhere((u) => u.active),
+                              onChanged: (_) => _setActiveUpi(i),
+                              activeColor: AppColors.brandRed,
+                            ),
+                            Expanded(
+                              child: Text(
+                                _upiIds[i].id,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: _upiIds[i].active ? FontWeight.bold : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            if (_upiIds[i].active)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.brandRed.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Text('Primary', style: TextStyle(fontSize: 11, color: AppColors.brandRed, fontWeight: FontWeight.bold)),
+                              ),
+                            if (_upiIds.length > 1)
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 18, color: Colors.grey),
+                                onPressed: () => _removeUpiId(i),
+                              ),
+                          ],
+                        ),
                       ),
-                      if (_upiIds[i].active)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.brandRed.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text('Primary', style: TextStyle(fontSize: 11, color: AppColors.brandRed, fontWeight: FontWeight.bold)),
-                        ),
-                      if (_upiIds.length > 1)
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 18, color: Colors.grey),
-                          onPressed: () => _removeUpiId(i),
-                        ),
                     ],
-                  ),
+                  ],
                 ),
-              ],
+              ),
               const SizedBox(height: 8),
 
               // Add New UPI ID Row
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _newUpiController,
-                      decoration: InputDecoration(
-                        hintText: 'Add another UPI ID…',
-                        filled: true,
-                        fillColor: isDark ? AppColors.cardDark : Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+              ShakeWidget(
+                key: _newUpiShakeKey,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _newUpiController,
+                        decoration: InputDecoration(
+                          hintText: 'Add another UPI ID…',
+                          filled: true,
+                          fillColor: isDark ? AppColors.cardDark : Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0))),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: _addUpiId,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark ? Colors.white : Colors.black,
-                      foregroundColor: isDark ? Colors.black : Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: _addUpiId,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isDark ? Colors.white : Colors.black,
+                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                      child: const Text('+ Add', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
-                    child: const Text('+ Add', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 24),
 

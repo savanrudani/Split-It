@@ -1,17 +1,33 @@
 package com.spiltapp.splitit
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
+import android.util.Base64
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
+
+    private var flutterChannel: MethodChannel? = null
+    private var sensorManager: SensorManager? = null
+    private var accelerometer: Sensor? = null
+    private var shakeListener: SensorEventListener? = null
+    private var lastShakeTimestamp: Long = 0
 
     companion object {
         private const val CHANNEL = "com.spiltapp/share"
@@ -19,20 +35,34 @@ class MainActivity : FlutterActivity() {
 
         // Known UPI apps: display name -> package name
         val KNOWN_UPI_APPS = listOf(
-            Pair("Google Pay",  "com.google.android.apps.nbu.paisa.user"),
-            Pair("PhonePe",    "com.phonepe.app"),
-            Pair("Paytm",      "net.one97.paytm"),
-            Pair("BHIM",       "in.org.npci.upiapp"),
-            Pair("Amazon Pay", "com.amazon.mShop.android.shopping"),
-            Pair("FamPay",     "com.fampay.in"),
+            Pair("Google Pay",   "com.google.android.apps.nbu.paisa.user"),
+            Pair("PhonePe",      "com.phonepe.app"),
+            Pair("Paytm",        "net.one97.paytm"),
+            Pair("BHIM",         "in.org.npci.upiapp"),
+            Pair("Amazon Pay",   "in.amazon.mShop.android.shopping"),
+            Pair("Amazon Pay",   "com.amazon.mShop.android.shopping"),
+            Pair("FamPay",       "com.fampay.in"),
+            Pair("Slice",        "indwin.c3.shareapp"),
+            Pair("Navi",         "com.naviapp"),
+            Pair("POP UPI",      "com.popclub.android"),
+            Pair("CRED",         "com.dreamplug.androidapp"),
+            Pair("MobiKwik",     "com.mobikwik_new"),
+            Pair("BharatPe",     "com.bharatpe.app"),
+            Pair("PayZapp",      "com.hdfcbank.payzapp"),
+            Pair("YONO SBI",     "com.sbi.lotusintouch"),
+            Pair("BHIM SBI Pay", "com.sbi.upi"),
+            Pair("iMobile Pay",  "com.csam.icici.bank.imobile"),
         )
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-            .setMethodCallHandler { call, result ->
+        val mChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        flutterChannel = mChannel
+        setupShakeDetector()
+
+        mChannel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "shareToGPay" -> {
                         val base64: String = call.argument("base64") ?: run {
@@ -51,8 +81,34 @@ class MainActivity : FlutterActivity() {
                         }
                         shareQRToApp(base64, text, packageName, result)
                     }
+                    "saveQRToGallery" -> {
+                        val base64: String = call.argument("base64") ?: run {
+                            result.error("MISSING_ARG", "base64 is required", null)
+                            return@setMethodCallHandler
+                        }
+                        val fileName: String = call.argument("fileName") ?: "SplitIt_QR_${System.currentTimeMillis()}"
+                        saveQRToGallery(base64, fileName, result)
+                    }
                     "getInstalledUPIApps" -> {
                         getInstalledUPIApps(result)
+                    }
+                    "openApp" -> {
+                        val packageName: String = call.argument("package") ?: run {
+                            result.error("MISSING_ARG", "package is required", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                            if (launchIntent != null) {
+                                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(launchIntent)
+                                result.success(true)
+                            } else {
+                                result.success(false)
+                            }
+                        } catch (e: Exception) {
+                            result.error("OPEN_APP_ERROR", e.message, null)
+                        }
                     }
                     "getDevicePhoneNumbers" -> {
                         getDevicePhoneNumbers(result)
@@ -69,18 +125,42 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    /** Returns a JSON array of installed UPI apps: [{name, package}] */
+    private fun drawableToBitmap(drawable: Drawable): Bitmap {
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            return drawable.bitmap
+        }
+        val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
+        val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        return bitmap
+    }
+
+    /** Returns a JSON array of installed UPI apps: [{name, package, iconBase64}] */
     private fun getInstalledUPIApps(result: MethodChannel.Result) {
         try {
             val pm = packageManager
             val arr = JSONArray()
+            val addedNames = mutableSetOf<String>()
             for ((name, pkg) in KNOWN_UPI_APPS) {
+                if (addedNames.contains(name)) continue
                 try {
-                    pm.getPackageInfo(pkg, 0) // throws if not installed
+                    val appInfo = pm.getApplicationInfo(pkg, 0) // throws if not installed
+                    val drawable = pm.getApplicationIcon(appInfo)
+                    val bmp = drawableToBitmap(drawable)
+                    val stream = ByteArrayOutputStream()
+                    val scaled = Bitmap.createScaledBitmap(bmp, 96, 96, true)
+                    scaled.compress(Bitmap.CompressFormat.PNG, 90, stream)
+                    val base64Icon = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+
                     val obj = JSONObject()
                     obj.put("name", name)
                     obj.put("package", pkg)
+                    obj.put("iconBase64", base64Icon)
                     arr.put(obj)
+                    addedNames.add(name)
                 } catch (_: Exception) { /* app not installed */ }
             }
             result.success(arr.toString())
@@ -212,6 +292,39 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Saves a QR image directly to the device MediaStore / Pictures Gallery */
+    private fun saveQRToGallery(base64: String, fileName: String, result: MethodChannel.Result) {
+        try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            val resolver = contentResolver
+            val contentValues = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$fileName.png")
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/SplitIt")
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            }
+
+            val imageUri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+            if (imageUri != null) {
+                resolver.openOutputStream(imageUri)?.use { out ->
+                    out.write(bytes)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    contentValues.clear()
+                    contentValues.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(imageUri, contentValues, null, null)
+                }
+                result.success(true)
+            } else {
+                result.success(false)
+            }
+        } catch (e: Exception) {
+            result.error("SAVE_GALLERY_ERROR", e.message, null)
+        }
+    }
+
     private fun playMechanicalClick() {
         try {
             val sampleRate = 44100
@@ -248,5 +361,59 @@ class MainActivity : FlutterActivity() {
                 window.decorView.playSoundEffect(android.view.SoundEffectConstants.CLICK)
             } catch (_: Exception) {}
         }
+    }
+
+    private fun setupShakeDetector() {
+        sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
+        accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
+        shakeListener = object : SensorEventListener {
+            private var lastX = 0f
+            private var lastY = 0f
+            private var lastZ = 0f
+            private var lastUpdate = 0L
+
+            override fun onSensorChanged(event: SensorEvent?) {
+                if (event == null) return
+                val curTime = System.currentTimeMillis()
+                if (curTime - lastUpdate > 100) {
+                    val diffTime = curTime - lastUpdate
+                    lastUpdate = curTime
+
+                    val x = event.values[0]
+                    val y = event.values[1]
+                    val z = event.values[2]
+
+                    val speed = Math.abs(x + y + z - lastX - lastY - lastZ) / diffTime * 10000
+
+                    // Deliberate wrist shake/chop speed threshold
+                    if (speed > 1100) {
+                        if (curTime - lastShakeTimestamp > 1500) {
+                            lastShakeTimestamp = curTime
+                            playMechanicalClick()
+                            flutterChannel?.invokeMethod("onDeviceShake", null)
+                        }
+                    }
+
+                    lastX = x
+                    lastY = y
+                    lastZ = z
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        accelerometer?.let {
+            sensorManager?.registerListener(shakeListener, it, SensorManager.SENSOR_DELAY_UI)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        sensorManager?.unregisterListener(shakeListener)
     }
 }

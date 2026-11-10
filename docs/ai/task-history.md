@@ -6,6 +6,45 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261110-02`
+* **Date**: 2026-11-10
+* **User Requirement**:
+  - Add branded scannable UPI QR code display (`SplitQrView`) with brand red corner finder eyes, rounded circular modules, and centered SplitIt app icon.
+  - Redesign Profile tab with high-contrast interactive Dark/Light mode toggle switch container and symmetrical action buttons (`[View QR]` and `[Edit Profile]`).
+  - Make top Home header UPI pill clickable to open Receive QR sheet, and make Chat header friend profile clickable to view friend's UPI ID and scannable QR.
+  - Enhance payment bottom sheet: prevent QR pixel flickering on touch/scroll by freezing transaction ID; center app picker to avoid Android clipboard preview obstruction; add inline "Save QR" button next to amount taking zero vertical space.
+  - Add dynamic detection for major Indian UPI apps (Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, FamPay, Slice, Navi, POP UPI, CRED, MobiKwik, BharatPe, PayZapp, YONO SBI, BHIM SBI Pay, and ICICI iMobile Pay; excluded Airtel Thanks, Groww, and Jupiter) with Android 11+ `<queries>` visibility.
+  - Extract genuine 1:1 square launcher icons directly from device APKs via `packageManager.getApplicationIcon()` and wrap icons in white squircles for dark mode contrast.
+  - Redesign user Receive QR sheet with clean Dropdown selector (Default, Custom Amount, and Friends owing money) with SplitIt Brand Red icons.
+  - Render compact gallery payment card photo with genuine SplitIt logo (`assets/icon.png`), edge-to-edge QR, and only "Pay to [Name]" and "₹[Amount]", eliminating excess white padding.
+  - Trigger "Did you send the payment?" confirmation dialog on app return after saving the QR code.
+  - Add sine wave shake animation (`ShakeWidget`) and haptic feedback on invalid fields in Edit Profile.
+  - Implement in-app accelerometer shake detector to open user's QR code on shake while conserving battery.
+* **Root Causes & Design**:
+  - Payment sheet QR flickering on scroll was caused by regenerating a new random `_txnId` on every rebuild during widget scroll/re-render; memoizing `_txnId` on mount stabilizes the QR pattern.
+  - Missing "Did you pay?" prompt after saving QR was caused by `_saveQrToGallery` omitting `onPaymentDispatched` call and `main_shell.dart` keeping the modal bottom sheet open over the confirmation stack on resume; adding dispatch on save and `nav.canPop()` dismissal on resume guarantees prompt visibility.
+  - Gallery photo quality and padding issues were caused by standard canvas layout adding redundant labels; redesigning canvas to a compact 520x585 card with loaded `assets/icon.png` centered on a 450x450 QR maximizes scan speed and visual appeal.
+* **Implementation Details**:
+  - `split_qr_view.dart`: Built custom scannable QR component with Brand Red finder eyes (`#FF2040`), rounded modules, and center SplitIt logo.
+  - `user_qr_sheet.dart`: Replaced horizontal chips with single Dropdown selector for Default, Custom Amount, and owing friends. Unified all icons in SplitIt Brand Red.
+  - `payment_app_sheet.dart`: Added frozen transaction ID, centered app selector dialog, white squircle icon wrappers, inline Save QR button, offscreen canvas receipt image generator, and dispatched payment intent tracking.
+  - `MainActivity.kt`: Implemented native `saveQRToGallery` using MediaStore scoped storage (`Pictures/SplitIt`), native `openApp` intent launcher, real OS launcher icon extraction via `pm.getApplicationIcon()`, and accelerometer shake detector active only in foreground.
+  - `AndroidManifest.xml`: Declared explicit `<queries>` package visibility for all whitelisted UPI apps.
+  - `main_shell.dart`: Added resume lifecycle handler popping open bottom sheets and displaying `_pendingConfirm` dialog.
+  - `edit_profile_screen.dart`: Wrapped Name, Phone, and UPI fields in `ShakeWidget` with heavy haptic feedback on validation failure.
+* **Behavior Before**:
+  - No QR views in Profile or Chat headers; payment sheet QR flickered on scroll; app logos squished into wide text banners; saving QR did not prompt confirmation on return; Edit Profile lacked vibration/shaking feedback.
+* **Behavior After**:
+  - Full scannable QR integration with SplitIt branding; instant Dropdown selection; 1:1 authentic app icons; clean gallery QR receipt cards; automatic "Did you pay?" prompt on resume; tactile error shaking in Edit Profile.
+* **Tests Performed**:
+  - `flutter analyze` executed with `No issues found!`.
+  - Release APK built (`android-arm64`) and installed on OnePlus 12R (`a12e2aa9`).
+  - Physical device testing: verified QR sheet dropdown, shake gesture, dark mode toggle, gallery photo format, and return payment confirmation. Verified by user.
+* **Related Commit**: df149e2
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261110-01`
 * **Date**: 2026-11-10
 * **User Requirement**:

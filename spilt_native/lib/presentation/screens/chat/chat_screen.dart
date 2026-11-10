@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_utils.dart';
@@ -12,6 +13,7 @@ import '../../../core/utils/upi_apps.dart';
 import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/shake_widget.dart';
+import '../../../core/widgets/split_qr_view.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/message_model.dart';
 import '../../../data/models/split_model.dart';
@@ -882,6 +884,182 @@ class _ChatScreenState extends State<ChatScreen> {
     return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
+  void _showFriendProfileSheet(BuildContext context, bool isDark) async {
+    String friendUpi = widget.friend.upi.isNotEmpty
+        ? widget.friend.upi
+        : (widget.friend.upiIds.where((u) => u.active).firstOrNull?.id ??
+            (widget.friend.upiIds.isNotEmpty ? widget.friend.upiIds.first.id : ''));
+
+    try {
+      final user = await FirestoreService.instance.getUser(widget.friend.uid);
+      if (user != null) {
+        final active = user.upiIds.where((u) => u.active).firstOrNull?.id;
+        final candidate = (active != null && active.isNotEmpty)
+            ? active
+            : (user.upi.isNotEmpty ? user.upi : (user.upiIds.isNotEmpty ? user.upiIds.first.id : ''));
+        if (candidate.isNotEmpty) {
+          friendUpi = candidate;
+        }
+      }
+    } catch (_) {}
+
+    if (!context.mounted) return;
+
+    final upiUri = friendUpi.isNotEmpty
+        ? 'upi://pay?pa=${Uri.encodeComponent(friendUpi)}&pn=${Uri.encodeComponent(widget.friend.name)}&cu=INR'
+        : '';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.cardDark : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(
+              color: isDark ? AppColors.borderDark : AppColors.borderLight,
+            ),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16,
+            24,
+            MediaQuery.of(ctx).padding.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF33333E) : const Color(0xFFDDDDDF),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Friend Profile',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? AppColors.textDark : AppColors.textLight,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded, size: 20, color: isDark ? Colors.white70 : Colors.black54),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (upiUri.isNotEmpty) ...[
+                SplitQrView(
+                  data: upiUri,
+                  size: 210,
+                ),
+                const SizedBox(height: 18),
+              ] else ...[
+                UserAvatar(
+                  name: widget.friend.name,
+                  photo: widget.friend.photo,
+                  size: 72,
+                ),
+                const SizedBox(height: 18),
+              ],
+              Text(
+                widget.friend.name,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.textDark : AppColors.textLight,
+                ),
+              ),
+              if (widget.friend.phone.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  widget.friend.phone,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              if (friendUpi.isNotEmpty)
+                InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: friendUpi));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('UPI ID copied to clipboard'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF1F1F5),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF32323E) : const Color(0xFFDDDDDF),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SvgPicture.asset(
+                          'assets/icons/upi.svg',
+                          height: 14,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          friendUpi,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? AppColors.textDark : AppColors.textLight,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 13,
+                          color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1C1C22) : const Color(0xFFF3F3F6),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    'No UPI ID linked',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   PreferredSizeWidget _buildAppBar(BuildContext context, double balance, bool isDark) {
     return PreferredSize(
       preferredSize: const Size.fromHeight(56),
@@ -899,38 +1077,51 @@ class _ChatScreenState extends State<ChatScreen> {
                   icon: Icon(Icons.arrow_back, color: isDark ? Colors.black : Colors.white),
                   onPressed: widget.onBack,
                 ),
-                UserAvatar(
-                  name: widget.friend.name,
-                  photo: widget.friend.photo,
-                  size: 38,
-                  showBorder: false,
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.friend.name,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.black : Colors.white,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                  child: InkWell(
+                    onTap: () => _showFriendProfileSheet(context, isDark),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          UserAvatar(
+                            name: widget.friend.name,
+                            photo: widget.friend.photo,
+                            size: 38,
+                            showBorder: false,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.friend.name,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.black : Colors.white,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  widget.friend.phone.isNotEmpty
+                                      ? widget.friend.phone
+                                      : (widget.friend.upi.isNotEmpty ? widget.friend.upi : ''),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark ? const Color(0xFF666666) : Colors.white70,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        widget.friend.phone.isNotEmpty
-                            ? widget.friend.phone
-                            : (widget.friend.upi.isNotEmpty ? widget.friend.upi : ''),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? const Color(0xFF666666) : Colors.white70,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
