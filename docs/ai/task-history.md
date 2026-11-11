@@ -1216,4 +1216,5 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
     5. Red-bordered "Set Category" button.
     6. Category icon and receipt icon assignments.
   - Approved and confirmed by user.
+* **Related Git Commit**: `96d3aa8`
 * **Remaining Limitations**: None.
