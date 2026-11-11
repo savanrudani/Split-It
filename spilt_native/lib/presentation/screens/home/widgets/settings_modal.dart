@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/avatar_utils.dart';
+import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../../data/models/user_model.dart';
 
 class SettingsModal extends StatelessWidget {
@@ -155,6 +156,7 @@ class SettingsModal extends StatelessWidget {
           _buildRow(
             context,
             icon: '🚪',
+            iconWidget: const AppSvgIcon('logout', size: 20),
             label: 'Log Out',
             labelColor: AppColors.negativeRed,
             trailing: const Text('›', style: TextStyle(fontSize: 20, color: Color(0xFFBBBBBB))),
@@ -171,6 +173,7 @@ class SettingsModal extends StatelessWidget {
   Widget _buildRow(
     BuildContext context, {
     required String icon,
+    Widget? iconWidget,
     required String label,
     Color? labelColor,
     Widget? trailing,
@@ -184,7 +187,7 @@ class SettingsModal extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Row(
           children: [
-            Text(icon, style: const TextStyle(fontSize: 20)),
+            iconWidget ?? Text(icon, style: const TextStyle(fontSize: 20)),
             const SizedBox(width: 14),
             Expanded(
               child: Text(

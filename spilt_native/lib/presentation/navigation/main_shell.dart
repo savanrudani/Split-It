@@ -301,8 +301,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     height: (MediaQuery.of(context).padding.bottom > 0
                             ? MediaQuery.of(context).padding.bottom + 6
                             : 12) +
-                        64 +
-                        16,
+                        64,
                     child: IgnorePointer(
                       child: Container(
                         decoration: BoxDecoration(

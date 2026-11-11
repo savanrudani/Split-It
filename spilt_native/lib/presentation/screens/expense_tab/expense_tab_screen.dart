@@ -43,7 +43,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
   final _expenseNameShakeKey = GlobalKey<ShakeWidgetState>();
   final _expenseAmountShakeKey = GlobalKey<ShakeWidgetState>();
 
-  final Set<String> _expandedExpenseIds = {};
+  String? _expandedExpenseId;
   ExpenseModel? _deleteTarget;
   ExpenseModel? _selectedExpense;
   bool _isDeleting = false;
@@ -72,8 +72,11 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
   void didUpdateWidget(covariant ExpenseTabScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive && !widget.isActive) {
-      if (_selectedExpense != null) {
-        setState(() => _selectedExpense = null);
+      if (_selectedExpense != null || _expandedExpenseId != null) {
+        setState(() {
+          _selectedExpense = null;
+          _expandedExpenseId = null;
+        });
       }
     }
     if (oldWidget.user.uid != widget.user.uid || oldWidget.friends.length != widget.friends.length) {
@@ -155,11 +158,15 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
       child: Scaffold(
         backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F8FC),
         body: SafeArea(
+          bottom: false,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () {
-              if (_selectedExpense != null) {
-                setState(() => _selectedExpense = null);
+              if (_selectedExpense != null || _expandedExpenseId != null) {
+                setState(() {
+                  _selectedExpense = null;
+                  _expandedExpenseId = null;
+                });
               }
             },
             child: Stack(
@@ -188,10 +195,14 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                         year: _selYear,
                         onMonthChanged: (m) => setState(() {
                           _selMonth = m;
+                          _selectedExpense = null;
+                          _expandedExpenseId = null;
                           _updateStreams();
                         }),
                         onYearChanged: (y) => setState(() {
                           _selYear = y;
+                          _selectedExpense = null;
+                          _expandedExpenseId = null;
                           _updateStreams();
                         }),
                       ),
@@ -232,7 +243,11 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
             // Fixed Bottom "[+] EXPENSE" / "🗑️ DELETE EXPENSE" Pill Button (when on My Expense tab)
             if (_activeTab == 'expense')
               Positioned(
-                bottom: 86,
+                bottom: (MediaQuery.of(context).padding.bottom > 0
+                        ? MediaQuery.of(context).padding.bottom + 6
+                        : 10) +
+                    64 +
+                    8,
                 left: 0,
                 right: 0,
                 child: Center(
@@ -342,7 +357,11 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
     final isActive = _activeTab == tabKey;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _activeTab = tabKey),
+        onTap: () => setState(() {
+          _activeTab = tabKey;
+          _selectedExpense = null;
+          _expandedExpenseId = null;
+        }),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
@@ -388,7 +407,17 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
         final expenses = expSnapshot.data ?? [];
         final monthTotal = expenses.fold(0.0, (acc, e) => acc + e.myShare);
 
-        return Column(
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () {
+            if (_selectedExpense != null || _expandedExpenseId != null) {
+              setState(() {
+                _selectedExpense = null;
+                _expandedExpenseId = null;
+              });
+            }
+          },
+          child: Column(
           children: [
             // Summary Card: Month Total | Divider | Year Total
             StreamBuilder<double>(
@@ -504,18 +533,28 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                         style: const TextStyle(fontSize: 14, color: Color(0xFFBBBBBB)),
                       ),
                     )
-                  : ListView.builder(
-                      key: const PageStorageKey('my_expenses_list_view'),
-                      controller: _expenseScrollController,
-                      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 220),
-                      itemCount: expenses.length,
-                      itemBuilder: (context, index) {
+                  : GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () {
+                        if (_selectedExpense != null || _expandedExpenseId != null) {
+                          setState(() {
+                            _selectedExpense = null;
+                            _expandedExpenseId = null;
+                          });
+                        }
+                      },
+                      child: ListView.builder(
+                        key: const PageStorageKey('my_expenses_list_view'),
+                        controller: _expenseScrollController,
+                        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 220),
+                        itemCount: expenses.length,
+                        itemBuilder: (context, index) {
                   final e = expenses[index];
-                  final isExpanded = _expandedExpenseIds.contains(e.id);
+                  final isExpanded = _expandedExpenseId == e.id;
                   final isSelected = _selectedExpense?.id == e.id;
 
                   return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
+                    margin: const EdgeInsets.only(bottom: 6),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? (isDark ? const Color(0xFF2A1515) : const Color(0xFFFFF1F1))
@@ -543,11 +582,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                           return;
                         }
                         setState(() {
-                          if (isExpanded) {
-                            _expandedExpenseIds.remove(e.id);
-                          } else {
-                            _expandedExpenseIds.add(e.id);
-                          }
+                          _expandedExpenseId = isExpanded ? null : e.id;
                         });
                       },
                       onLongPress: () {
@@ -556,29 +591,15 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                         });
                       },
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF3F4F6),
-                                    border: Border.all(
-                                      color: isDark ? AppColors.borderDark : const Color(0xFFE5E7EB),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Icon(
-                                    Icons.receipt_long_outlined,
-                                    size: 19,
-                                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                                  ),
+                                const AppSvgIcon(
+                                  'receipt',
+                                  size: 27,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -587,22 +608,38 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                                     children: [
                                       Text(
                                         e.splitName.isNotEmpty ? e.splitName : 'Expense',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
                                           color: isDark ? Colors.white : const Color(0xFF1A1A2E),
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 1),
                                       Text(
                                         e.isCustom
-                                            ? 'Manual${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}'
-                                            : '${e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : ''}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
+                                            ? 'Manual'
+                                            : (e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : 'by Unknown'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           fontSize: 11,
+                                          fontWeight: FontWeight.w500,
                                           color: Color(0xFF888888),
                                         ),
                                       ),
+                                      if (e.createdAt != null) ...[
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          Formatters.formatDate(e.createdAt),
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: isDark ? const Color(0xFF777777) : const Color(0xFF999999),
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -650,8 +687,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
                 },
               ),
             ),
+            ),
           ],
-        );
+        ),
+      );
       },
     );
   }
@@ -716,7 +755,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> {
 
         return ListView.builder(
           key: const PageStorageKey('transactions_list_view'),
-          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 90),
+          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 120),
           itemCount: txns.length,
           itemBuilder: (context, index) {
             final txn = txns[index];

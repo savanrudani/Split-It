@@ -371,6 +371,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                         child: Row(
                           children: [
+                            const AppSvgIcon('logout', size: 18),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 'Log Out',
