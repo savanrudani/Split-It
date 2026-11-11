@@ -1096,3 +1096,32 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Release APK compiled (`flutter build apk --release`) and stream-installed to device `a12e2aa9`.
   - Verified and confirmed by user on device.
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261111-03`
+* **Date**: 2026-11-11
+* **User Requirement**:
+  - Fix "Did you pay?" confirmation dialog bug: When user opens payment sheet and leaves the app (to copy UPI, scan QR directly with another phone, save QR, or switch to an external UPI app) and then returns to SpiltPay, the app must ask for confirmation: "Did you send the payment? ₹[amount] to [friendName]".
+  - Fix Google Pay QR sharing failure: When sharing QR code to Google Pay, Google Pay was failing with "Can't recognize QR code" for longer UPI IDs.
+* **Root Causes & Design**:
+  - `pendingPayConfirm` flag was previously only written in `onPaymentDispatched` when specific buttons were tapped, but never when tapping the UPI ID pill directly, when scanning QR from screen, or when switching away from the open sheet.
+  - In `MainShell._checkPendingConfirm()`, open modal bottom sheets or dialogs remained on top of the root navigator, visually occluding the confirmation dialog beneath them.
+  - For Google Pay sharing, `_generateQrBase64()` previously generated a 300x300 PNG with a 100% transparent background and 0px quiet zone (margin). Google Pay's image decoding pipeline treated transparent pixels as dark/indeterminate. For longer UPI IDs with higher module density, outer finder pattern modules touched image edges, preventing ML Kit corner detection. Additionally, passing `EXTRA_TEXT` alongside `EXTRA_STREAM` confused Google Pay's receiver.
+* **Implementation Details**:
+  - In `chat_screen.dart`: Immediately writes `pendingPayConfirm` to `SharedPreferences` with timestamp as soon as `_openPaymentSheet()` opens.
+  - In `payment_app_sheet.dart`: Implemented `WidgetsBindingObserver` lifecycle tracking. Added `_markActionTaken()` callback on UPI ID copy and picker opening; only removes `pendingPayConfirm` if sheet was explicitly dismissed without any action and without ever leaving the app.
+  - In `main_shell.dart`: In `_checkPendingConfirm()`, calls `rootNav.popUntil((route) => route.isFirst)` so all open modal sheets or dialogs are cleanly dismissed and the confirmation dialog is immediately visible in the foreground. Added backdrop and Android back-button tap handlers to gracefully dismiss with `_handleConfirmAnswer(false)`. Added `_openChatForFriendUid(friendUid)` when confirming payment.
+  - In `payment_app_sheet.dart` (`_generateSimpleQrBase64`): Generates a pure 600x600 ISO/IEC standard black square QR code on a 100% solid white canvas with a 48px Quiet Zone margin and error correction level `M` (no center logo, no circular dots, no red styling) dedicated for Google Pay scanner.
+  - In `MainActivity.kt`: Updated `shareQRToApp` to use `type = "image/*"`, sets `ClipData.newUri(contentResolver, "QR Code", uri)`, grants URI read permissions across all matching intent receiver activities, and suppresses `EXTRA_TEXT` when sharing directly to Google Pay.
+* **Behavior Before**:
+  - Leaving app from payment sheet did not prompt "Did you pay?" on return.
+  - Sharing to Google Pay produced "Can't recognize QR code" on longer UPI IDs.
+* **Behavior After**:
+  - Any payment action or app switch from payment sheet prompts "Did you send the payment?" on return.
+  - Sharing to Google Pay opens scanner directly and recognizes standard QR code instantaneously.
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` passed with `No issues found!`.
+  - Release APK built and installed on OnePlus 12R (`a12e2aa9`).
+  - Physical device testing confirmed both "Did you pay?" confirmation prompt and Google Pay QR sharing. Approved by user.
+* **Remaining Limitations**: None.

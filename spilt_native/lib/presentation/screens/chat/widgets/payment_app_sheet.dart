@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/upi_apps.dart';
@@ -34,7 +35,9 @@ class PaymentAppSheet extends StatefulWidget {
   State<PaymentAppSheet> createState() => _PaymentAppSheetState();
 }
 
-class _PaymentAppSheetState extends State<PaymentAppSheet> {
+class _PaymentAppSheetState extends State<PaymentAppSheet> with WidgetsBindingObserver {
+  bool _actionTaken = false;
+  bool _wasBackgrounded = false;
   bool _sharing = false;
   bool _copied = false;
   bool _fetchingUpi = true;
@@ -47,10 +50,37 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _txnId = 'TXN_${DateTime.now().millisecondsSinceEpoch}';
     _installedApps = widget.installedApps;
     _fetchLiveFriendUpi();
     _loadInstalledApps();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (!_actionTaken && !_wasBackgrounded) {
+      SharedPreferences.getInstance().then((prefs) => prefs.remove('pendingPayConfirm')).catchError((_) => false);
+    }
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
+      _wasBackgrounded = true;
+    }
+  }
+
+  void _markActionTaken({bool isManual = true}) {
+    _actionTaken = true;
+    widget.onPaymentDispatched(
+      amount: widget.amount,
+      friendUid: widget.friend.uid,
+      friendName: widget.friend.name,
+      isManual: isManual,
+    );
   }
 
   Future<Uint8List> _generateQrShareCard({
@@ -187,12 +217,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
         if (success) {
           setState(() => _savedToGallery = true);
           // Set pending pay confirm flag so returning to the app prompts "Did you pay?"
-          widget.onPaymentDispatched(
-            amount: widget.amount,
-            friendUid: widget.friend.uid,
-            friendName: widget.friend.name,
-            isManual: true,
-          );
+          _markActionTaken(isManual: true);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('QR saved to Gallery with name & amount! You can upload it in PhonePe or Paytm.'),
@@ -266,23 +291,45 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
     return 'upi://pay?pa=${Uri.encodeComponent(upi)}&pn=${Uri.encodeComponent(name)}&am=$amt&cu=INR&tn=${Uri.encodeComponent('Split Payment')}&tr=$_txnId';
   }
 
-  Future<String?> _generateQrBase64() async {
+  /// Generates a pure, standard ISO/IEC black-and-white QR code on a solid white square canvas
+  /// with a generous 48px Quiet Zone margin specifically optimized for automated app scanners (e.g. Google Pay).
+  Future<String?> _generateSimpleQrBase64() async {
     try {
-      final painter = QrPainter(
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      const double totalSize = 600.0;
+      const double margin = 48.0;
+      const double qrSize = totalSize - (margin * 2); // 504.0
+
+      // 1. Crisp, 100% solid pure white background
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, totalSize, totalSize),
+        Paint()..color = Colors.white,
+      );
+
+      // 2. Standard ISO black-and-white square QR code
+      final qrPainter = QrPainter(
         data: _upiUrl,
         version: QrVersions.auto,
+        errorCorrectionLevel: QrErrorCorrectLevel.M,
         gapless: true,
         eyeStyle: const QrEyeStyle(
           eyeShape: QrEyeShape.square,
-          color: Color(0xFF1A1A2E),
+          color: Colors.black,
         ),
         dataModuleStyle: const QrDataModuleStyle(
           dataModuleShape: QrDataModuleShape.square,
-          color: Color(0xFF1A1A2E),
+          color: Colors.black,
         ),
       );
-      final pic = painter.toPicture(300);
-      final img = await pic.toImage(300, 300);
+
+      canvas.save();
+      canvas.translate(margin, margin);
+      qrPainter.paint(canvas, const Size(qrSize, qrSize));
+      canvas.restore();
+
+      final picture = recorder.endRecording();
+      final img = await picture.toImage(totalSize.toInt(), totalSize.toInt());
       final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
       if (byteData == null) return null;
       return base64Encode(byteData.buffer.asUint8List());
@@ -306,24 +353,28 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
 
     setState(() => _sharing = true);
 
-    final b64 = await _generateQrBase64();
-    if (!mounted) return;
+    try {
+      final b64 = await _generateSimpleQrBase64();
+      if (!mounted) return;
 
-    if (b64 != null) {
-      widget.onPaymentDispatched(
-        amount: widget.amount,
-        friendUid: widget.friend.uid,
-        friendName: widget.friend.name,
-        isManual: false,
-      );
-      Navigator.of(context).pop();
-      await UPIChannel.shareQRToApp(
-        base64: b64,
-        text: 'Pay ${Formatters.currency(widget.amount)} to ${widget.friend.name} via UPI',
-        packageName: 'com.google.android.apps.nbu.paisa.user',
-      );
+      if (b64 != null && b64.isNotEmpty) {
+        _markActionTaken(isManual: false);
+        Navigator.of(context).pop();
+        await UPIChannel.shareQRToApp(
+          base64: b64,
+          text: '',
+          packageName: 'com.google.android.apps.nbu.paisa.user',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not generate QR for Google Pay.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
     }
-    if (mounted) setState(() => _sharing = false);
   }
 
   void _showAppPickerPopup(BuildContext context, bool isDark) {
@@ -342,6 +393,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
     Clipboard.setData(ClipboardData(text: _friendUpi));
     HapticFeedback.selectionClick();
     setState(() => _copied = true);
+    _markActionTaken(isManual: true);
 
     final apps = _installedApps.isNotEmpty
         ? _installedApps
@@ -438,12 +490,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                       onTap: () async {
                         Navigator.of(ctx).pop(); // Close dialog
                         Navigator.of(context).pop(); // Close pay sheet
-                        widget.onPaymentDispatched(
-                          amount: widget.amount,
-                          friendUid: widget.friend.uid,
-                          friendName: widget.friend.name,
-                          isManual: true,
-                        );
+                        _markActionTaken(isManual: true);
                         await UPIChannel.openApp(app.package);
                       },
                       borderRadius: BorderRadius.circular(16),
@@ -621,6 +668,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                       onTap: () {
                         Clipboard.setData(ClipboardData(text: upi));
                         setState(() => _copied = true);
+                        _markActionTaken(isManual: true);
                         HapticFeedback.selectionClick();
                         Future.delayed(const Duration(seconds: 2), () {
                           if (mounted) setState(() => _copied = false);

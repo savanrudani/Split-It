@@ -1,6 +1,7 @@
 package com.spiltapp.splitit
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -268,10 +269,12 @@ class MainActivity : FlutterActivity() {
             val uri: Uri = FileProvider.getUriForFile(this, authority, file)
 
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
+                type = "image/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, text)
-                clipData = android.content.ClipData.newRawUri("QR Code", uri)
+                if (text.isNotBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                clipData = android.content.ClipData.newUri(contentResolver, "QR Code", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
@@ -280,6 +283,10 @@ class MainActivity : FlutterActivity() {
 
             if (appAvailable) {
                 grantUriPermission(targetPackage, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val resInfoList = pm.queryIntentActivities(shareIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                for (resolveInfo in resInfoList) {
+                    grantUriPermission(resolveInfo.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 shareIntent.setPackage(targetPackage)
                 startActivity(shareIntent)
                 result.success(true)

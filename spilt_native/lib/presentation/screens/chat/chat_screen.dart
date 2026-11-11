@@ -296,7 +296,21 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   // Open Payment App Sheet
-  void _openPaymentSheet(double amount) {
+  void _openPaymentSheet(double amount) async {
+    if (amount <= 0) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('pendingPayConfirm', jsonEncode({
+        'amount': amount,
+        'friendUid': widget.friend.uid,
+        'friendName': widget.friend.name,
+        'isManual': true,
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      }));
+    } catch (_) {}
+
+    if (!mounted) return;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -312,13 +326,16 @@ class _ChatScreenState extends State<ChatScreen> {
           bool isManual = false,
         }) async {
           // Save pendingPayConfirm flag in SharedPreferences so confirm dialog shows if app closes/reopens
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('pendingPayConfirm', jsonEncode({
-            'amount': amount,
-            'friendUid': friendUid,
-            'friendName': friendName,
-            'isManual': isManual,
-          }));
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString('pendingPayConfirm', jsonEncode({
+              'amount': amount,
+              'friendUid': friendUid,
+              'friendName': friendName,
+              'isManual': isManual,
+              'timestamp': DateTime.now().millisecondsSinceEpoch,
+            }));
+          } catch (_) {}
         },
       ),
     );

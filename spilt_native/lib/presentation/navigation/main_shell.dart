@@ -97,20 +97,29 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Future<void> _checkPendingConfirm() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('pendingPayConfirm');
-    if (raw != null) {
-      try {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final raw = prefs.getString('pendingPayConfirm');
+      if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
-        if (!mounted) return;
-        // Dismiss any open modal bottom sheet so the confirmation dialog is directly visible
-        final nav = Navigator.of(context);
-        if (nav.canPop()) {
-          nav.pop();
+        final ts = data['timestamp'] as int?;
+        if (ts != null && DateTime.now().millisecondsSinceEpoch - ts > 24 * 60 * 60 * 1000) {
+          await prefs.remove('pendingPayConfirm');
+          return;
         }
-        setState(() => _pendingConfirm = data);
-      } catch (_) {}
-    }
+        if (!mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          try {
+            // Dismiss any open modal bottom sheets, dialogs, or popups so confirmation dialog is immediately visible
+            final rootNav = Navigator.of(context, rootNavigator: true);
+            rootNav.popUntil((route) => route.isFirst);
+          } catch (_) {}
+          setState(() => _pendingConfirm = data);
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _handleConfirmAnswer(bool didPay) async {
@@ -131,6 +140,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             'text': '${widget.user.name} sent ₹${amount.toStringAsFixed(2)} — awaiting confirmation',
             'createdAt': DateTime.now(),
           });
+          _openChatForFriendUid(friendUid);
         }
       }
       final prefs = await SharedPreferences.getInstance();
@@ -193,7 +203,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
-              if (_showSplitModal) {
+              if (_pendingConfirm != null) {
+                _handleConfirmAnswer(false);
+              } else if (_showSplitModal) {
                 setState(() => _showSplitModal = false);
               } else if (_activeChatFriend != null) {
                 setState(() => _activeChatFriend = null);
@@ -335,13 +347,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 // 7. Global "Did you pay?" confirm dialog
                 if (_pendingConfirm != null)
                   Positioned.fill(
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: Container(
+                    child: GestureDetector(
+                      onTap: _confirmLoading ? null : () => _handleConfirmAnswer(false),
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: GestureDetector(
+                          onTap: () {}, // prevent tap on card from dismissing
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Container(
                           width: 320,
                           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
                           decoration: BoxDecoration(
@@ -435,6 +452,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                ),
+              ),
               ],
             ),
           ),
