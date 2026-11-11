@@ -13,6 +13,8 @@ class ExpenseModel {
   final List<String> allParticipants;
   final List<SplitItem> items;
   final DateTime? createdAt;
+  final String category;
+  final String customName;
 
   ExpenseModel({
     required this.id,
@@ -26,7 +28,12 @@ class ExpenseModel {
     this.allParticipants = const [],
     this.items = const [],
     this.createdAt,
+    this.category = '',
+    this.customName = '',
   });
+
+  /// User-facing display name: personal customName if set, otherwise original splitName
+  String get displayName => customName.trim().isNotEmpty ? customName.trim() : splitName;
 
   factory ExpenseModel.fromCustomExpense(DocumentSnapshot doc) {
     try {
@@ -49,6 +56,7 @@ class ExpenseModel {
       }
 
       final share = parseDouble(data['myShare'] ?? data['amount']);
+      final cat = data['category'] as String? ?? '';
 
       return ExpenseModel(
         id: doc.id,
@@ -59,6 +67,7 @@ class ExpenseModel {
         note: data['note'] as String? ?? '',
         isCustom: true,
         createdAt: parseDate(data['createdAt']),
+        category: cat,
       );
     } catch (_) {
       return ExpenseModel(
@@ -117,6 +126,20 @@ class ExpenseModel {
         }
       }
 
+      String category = '';
+      String customName = '';
+      final userMeta = data['userExpenseMeta'];
+      if (userMeta is Map && userMeta[myUid] is Map) {
+        final myMeta = Map<String, dynamic>.from(userMeta[myUid] as Map);
+        category = myMeta['category'] as String? ?? '';
+        customName = myMeta['name'] as String? ?? '';
+      } else {
+        final userCats = data['userCategories'];
+        if (userCats is Map && userCats[myUid] != null) {
+          category = userCats[myUid].toString();
+        }
+      }
+
       return ExpenseModel(
         id: doc.id,
         splitName: data['splitName'] as String? ?? 'Split',
@@ -129,6 +152,8 @@ class ExpenseModel {
         allParticipants: participantsList,
         items: itemsList,
         createdAt: parseDate(data['createdAt']),
+        category: category,
+        customName: customName,
       );
     } catch (_) {
       return ExpenseModel(

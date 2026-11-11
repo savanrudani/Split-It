@@ -1160,3 +1160,60 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Verified and confirmed by user on device.
 * **Related Git Commit**: `980c091`
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261111-05`
+* **Date**: 2026-11-12
+* **User Requirement**:
+  - Overhaul the Expense tab architecture: replace the legacy transactions list with a dedicated two-way segmented toggle between "Expenses" (clean personal spending feed) and "Statistics" (monthly/yearly analytics and category breakdown).
+  - Add category management with 9 predefined categories (Food & Dining, Fuel & Travel, Rent & Living, Entertainment, Shopping, Study & Work, Bills & Utilities, Health & Medical, General / Others) plus custom categories.
+  - Ensure group splits can have personal custom names and categories without altering the group split or other friends' views.
+  - Card icon rules: Uncategorized expenses display the themed `receipt` icon; categorized expenses display their category icon at the start.
+  - Prevent accidental touches: Category tags inside the card must be non-clickable display chips.
+  - Fresh split prompts: Splits arriving within 3 days without a category display a clean, red-bordered "Set Category" button.
+  - Statistics tab: Classic two-column summary card (Month Total | Divider | Year Total) with 4px red left border, expense count with themed receipt icon, multi-segment progress bar, and category breakdown.
+  - Toggle switch: Native sliding segmented control with a visible tray, animated sliding indicator pill, and high-contrast text.
+  - Splitting animation: Long-pressing an expense card stretches the floating button horizontally like clay, non-linear hourglass waist thins into a neck, snaps into two separate pills ([EDIT] and [DELETE] with bucket emoji and full red background), and bounces far apart with damped spring physics before settling.
+  - Normalization: Deselecting, switching tabs, changing dates, or tapping outside must immediately normalize the button back to `+ EXPENSE`.
+* **Root Causes & Design**:
+  - Previously, `_combineLatest2` in `FirestoreService` used a single-subscription stream controller. Navigating between Expenses and Statistics tabs unmounted the StreamBuilder, cancelled the subscription, and re-subscribed, triggering `Bad state: Stream has already been listened to` and rendering a blank gray screen.
+  - Switching tabs changed `_activeTab` and reset `_selectedExpense = null`, but did not reset `_splitController`, leaving the button in a split state until tapped.
+  - Category tags in expense cards were wrapped in `GestureDetector`, causing accidental popups when users tapped cards to expand.
+  - The splitting animation had linear notch corners with sharp vertex entries, and lacked tactile spring physics and clay-stretching anticipation.
+* **Implementation Details**:
+  - In `expense_category.dart`: Created `ExpenseCategory` data model with 9 predefined categories, colors, icons, and emojis.
+  - In `expense_model.dart`: Added category and custom name support for personal expense tracking.
+  - In `firestore_service.dart`: Converted `_combineLatest2` to `StreamController<R>.broadcast(...)` and cleanly managed cancellation to eliminate single-subscription re-listen collisions.
+  - In `main.dart`: Configured global error logging and custom ErrorWidget to prevent unhandled gray screen states.
+  - In `expense_tab_screen.dart`:
+    - Lifted `StreamBuilder<List<ExpenseModel>>` to the parent level to share stream data seamlessly across Expenses and Statistics.
+    - Implemented `FluidSplitPainter` with $C^1/C^2$ continuous cubic beziers (horizontal entry/exit tangents `dy = 0` / `dy = h`) simulating clay stretch, neck thinning, snap, and damped spring recoil bounce (`currentGap` overshoots up to 24px and settles at 12px).
+    - Reduced controller duration to 440ms (15% faster).
+    - Built `_buildToggleSwitch`: visible tray (`#1E1E24` dark, `#E5E5EB` light), `AnimatedAlign` sliding indicator pill, and crisp off-white text (`#DDDDDD` in dark mode).
+    - Formatted "Set Category" button with red border (`AppColors.brandRed`), subtle tint, and centered bold text without subtitle clutter.
+    - Set leading card icon to category emoji for categorized items and themed `receipt` icon for uncategorized items.
+    - Connected `_splitController.reset()` on tab switches, MonthYearNav date changes, and tap-outside gestures to guarantee immediate button normalization.
+* **Behavior Before**:
+  - Expense tab contained a redundant transactions feed.
+  - Switching between Expenses and Statistics caused stream subscription crashes.
+  - Long-press button split was abrupt and persisted when navigating between tabs.
+  - Category tags intercepted card taps accidentally.
+* **Behavior After**:
+  - Expenses tab provides clean personal expense tracking with custom names and categories.
+  - Statistics tab provides monthly/yearly spending analytics and category breakdown with 0 crashes.
+  - Floating action button features a clay stretch, snap, and spring-bounce animation with zero sharp corners.
+  - Toggle switch has a visible tray with an animated sliding indicator pill.
+  - Button state normalizes immediately on tab switches, date changes, or tapping outside.
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` completed with `No issues found!`.
+  - Release APK built and installed on OnePlus 12R (`a12e2aa9`).
+  - Physical device screen captures and video analysis verified:
+    1. Clay stretch, snap, and spring-bounce animation.
+    2. Button normalization on tab switch.
+    3. Sliding toggle switch in dark and light modes.
+    4. Unclickable category display chip.
+    5. Red-bordered "Set Category" button.
+    6. Category icon and receipt icon assignments.
+  - Approved and confirmed by user.
+* **Remaining Limitations**: None.

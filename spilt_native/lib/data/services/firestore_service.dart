@@ -1277,7 +1277,7 @@ class FirestoreService {
     StreamSubscription<A>? subA;
     StreamSubscription<B>? subB;
 
-    controller = StreamController<R>(
+    controller = StreamController<R>.broadcast(
       onListen: () {
         subA = streamA.listen(
           (a) {
@@ -1299,6 +1299,10 @@ class FirestoreService {
       onCancel: () {
         subA?.cancel();
         subB?.cancel();
+        subA = null;
+        subB = null;
+        hasA = false;
+        hasB = false;
       },
     );
 
@@ -1312,6 +1316,7 @@ class FirestoreService {
     required double amount,
     String note = '',
     DateTime? date,
+    String category = '',
   }) async {
     final ts = date != null
         ? Timestamp.fromDate(date)
@@ -1321,10 +1326,76 @@ class FirestoreService {
       'uid': uid,
       'splitName': name,
       'myShare': amount,
+      'total': amount,
       'note': note,
       'createdAt': ts,
       'isCustom': true,
+      if (category.trim().isNotEmpty) 'category': category.trim(),
     });
+  }
+
+  /// Update an existing custom expense
+  Future<void> updateCustomExpense({
+    required String expenseId,
+    String? name,
+    double? amount,
+    String? note,
+    DateTime? date,
+    String? category,
+  }) async {
+    final data = <String, dynamic>{};
+    if (name != null) data['splitName'] = name.trim();
+    if (amount != null) {
+      data['myShare'] = amount;
+      data['total'] = amount;
+    }
+    if (note != null) data['note'] = note.trim();
+    if (date != null) data['createdAt'] = Timestamp.fromDate(date);
+    if (category != null) data['category'] = category.trim();
+
+    if (data.isNotEmpty) {
+      await _db.collection('customExpenses').doc(expenseId).update(data);
+    }
+  }
+
+  /// Update personal metadata (category and personal display name) for a group split expense
+  Future<void> updateSplitExpenseMeta({
+    required String splitId,
+    required String myUid,
+    String? category,
+    String? customName,
+  }) async {
+    final updates = <String, dynamic>{};
+    if (category != null) {
+      updates['userExpenseMeta.$myUid.category'] = category.trim();
+    }
+    if (customName != null) {
+      updates['userExpenseMeta.$myUid.name'] = customName.trim();
+    }
+    if (updates.isNotEmpty) {
+      await _db.collection('splits').doc(splitId).update(updates);
+    }
+  }
+
+  /// Stream user's custom categories
+  Stream<List<String>> customCategoriesStream(String uid) {
+    return _db.collection('users').doc(uid).snapshots().map((snap) {
+      final data = snap.data();
+      final raw = data?['customCategories'];
+      if (raw is List) {
+        return raw.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      }
+      return <String>[];
+    });
+  }
+
+  /// Add a new custom category for the user
+  Future<void> addCustomCategory(String uid, String categoryName) async {
+    final trimmed = categoryName.trim();
+    if (trimmed.isEmpty) return;
+    await _db.collection('users').doc(uid).set({
+      'customCategories': FieldValue.arrayUnion([trimmed]),
+    }, SetOptions(merge: true));
   }
 
   /// Delete custom expense

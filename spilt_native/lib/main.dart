@@ -29,6 +29,29 @@ Future<void> _initializeApp() async {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Log Flutter framework errors to console and logcat
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FLUTTER_FRAMEWORK_ERROR: ${details.exceptionAsString()}\n${details.stack}');
+  };
+
+  // Safe error widget instead of blank gray screen
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    debugPrint('FLUTTER_ERROR_WIDGET: ${details.exceptionAsString()}\n${details.stack}');
+    return Material(
+      color: Colors.transparent,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            'Render error:\n${details.exceptionAsString()}',
+            style: const TextStyle(color: Colors.red, fontSize: 11),
+          ),
+        ),
+      ),
+    );
+  };
+
   // Lock orientation strictly to portrait mode
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
