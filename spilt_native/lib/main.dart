@@ -19,9 +19,9 @@ Future<void> _initializeApp() async {
   await ThemeController.instance.init();
   await AuthService.instance.loadUserFromPrefs();
   await UnreadService.instance.loadFromPrefs();
+  await FirestoreService.instance.loadLedgerFromPrefs();
   await FirestoreService.instance.loadFriendsFromPrefs();
   await FirestoreService.instance.loadSplitFrequenciesFromPrefs();
-  await FirestoreService.instance.loadLedgerFromPrefs();
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   await FCMService.instance.init();
 }

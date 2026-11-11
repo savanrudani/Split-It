@@ -68,6 +68,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final lastMsgStr = prefs.getString('last_msg_map_cache');
       final unreadStr = prefs.getString('unread_map_cache');
       Map<String, int> lastMsg = {};
@@ -190,6 +191,7 @@ class FCMService {
       onDidReceiveNotificationResponse: (response) {
         final payload = response.payload;
         if (payload != null && payload.isNotEmpty) {
+          UnreadService.instance.updateFromNotification(payload);
           _handleNotificationOpen(payload);
         }
       },
@@ -238,6 +240,7 @@ class FCMService {
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       final friendUid = message.data['friendUid'] as String?;
       if (friendUid != null && friendUid.isNotEmpty) {
+        UnreadService.instance.updateFromNotification(friendUid);
         _handleNotificationOpen(friendUid);
       }
     });
@@ -247,6 +250,7 @@ class FCMService {
     if (initialMessage != null) {
       final friendUid = initialMessage.data['friendUid'] as String?;
       if (friendUid != null && friendUid.isNotEmpty) {
+        UnreadService.instance.updateFromNotification(friendUid);
         _handleNotificationOpen(friendUid);
       }
     }

@@ -18,6 +18,7 @@ import '../screens/split/split_modal.dart';
 import '../../data/services/contacts_service.dart';
 import '../../data/services/firestore_service.dart';
 import '../../data/services/fcm_service.dart';
+import '../../data/services/unread_service.dart';
 import '../../core/utils/upi_apps.dart';
 import '../widgets/user_qr_sheet.dart';
 
@@ -93,6 +94,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkPendingConfirm();
+      UnreadService.instance.loadFromPrefs();
     }
   }
 

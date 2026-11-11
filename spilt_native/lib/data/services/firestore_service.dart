@@ -51,17 +51,59 @@ class FirestoreService {
   Map<String, double> _cachedLedger = {};
   Map<String, double> get cachedLedger => _cachedLedger;
 
-  /// Sort Home friends: Unread first -> Latest message timestamp descending -> Alphabetical
-  List<FriendModel> sortHomeFriends(List<FriendModel> friends, [UnreadState? unreadState]) {
+  /// Sort Home friends:
+  /// Group 1 (Top Group):
+  ///   - Any friend with Unread messages (highest priority)
+  ///   - Any friend with Pending Balance (|balance| >= 0.009) -> Never expires, always Top Group
+  ///   - Any Settled friend (|balance| < 0.009) whose last message/interaction was within the last 2 hours (7200s TTL)
+  /// Group 2 (Bottom Group):
+  ///   - Settled friends (|balance| < 0.009) whose last message/interaction is older than 2 hours
+  ///
+  /// Within each group, friends are ordered by latest message timestamp descending, then alphabetically.
+  List<FriendModel> sortHomeFriends(
+    List<FriendModel> friends, [
+    UnreadState? unreadState,
+    Map<String, double>? ledgerMap,
+  ]) {
     final state = unreadState ?? UnreadService.instance.cachedState;
+    final ledger = (ledgerMap != null && ledgerMap.isNotEmpty)
+        ? ledgerMap
+        : _cachedLedger;
+    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    const ttlSeconds = 2 * 3600; // 2 hours
+
     final list = List<FriendModel>.from(friends);
     list.sort((a, b) {
+      // 1. Unread always takes absolute precedence at the top
       final aUnread = (state.unread[a.uid] ?? false) ? 1 : 0;
       final bUnread = (state.unread[b.uid] ?? false) ? 1 : 0;
       if (bUnread != aUnread) return bUnread - aUnread;
-      final aLast = state.lastMsgSeconds[a.uid] ?? 0;
-      final bLast = state.lastMsgSeconds[b.uid] ?? 0;
-      if (bLast != aLast) return bLast - aLast;
+
+      // 2. Group assignment: Top Group (Pending balance or active within 2h) vs Bottom Group
+      final aBal = ledger[a.uid] ?? 0.0;
+      final bBal = ledger[b.uid] ?? 0.0;
+      final aPending = aBal.abs() >= 0.009;
+      final bPending = bBal.abs() >= 0.009;
+
+      final aMsgSec = state.lastMsgSeconds[a.uid] ?? 0;
+      final bMsgSec = state.lastMsgSeconds[b.uid] ?? 0;
+      final aReadSec = state.lastReadSeconds[a.uid] ?? 0;
+      final bReadSec = state.lastReadSeconds[b.uid] ?? 0;
+
+      final aActiveSec = aMsgSec > aReadSec ? aMsgSec : aReadSec;
+      final bActiveSec = bMsgSec > bReadSec ? bMsgSec : bReadSec;
+
+      final aIsTop = aPending || (aActiveSec > 0 && (nowSec - aActiveSec) < ttlSeconds);
+      final bIsTop = bPending || (bActiveSec > 0 && (nowSec - bActiveSec) < ttlSeconds);
+
+      if (aIsTop != bIsTop) {
+        return aIsTop ? -1 : 1;
+      }
+
+      // 3. Within the same group, sort by latest message timestamp descending
+      if (bMsgSec != aMsgSec) return bMsgSec - aMsgSec;
+
+      // 4. Alphabetical tie-breaker
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
     return list;

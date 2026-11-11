@@ -150,8 +150,8 @@ class _HomeScreenState extends State<HomeScreen> {
               builder: (context, unreadSnap) {
                 final unreadState = unreadSnap.data ?? UnreadService.instance.cachedState;
 
-                // Pre-sorted in memory: unread first -> latest message timestamp descending -> alphabetical
-                final sortedFriends = FirestoreService.instance.sortHomeFriends(friends, unreadState);
+                // Pre-sorted in memory: unread first -> pending balances / active within 2h -> settled inactive -> alphabetical
+                final sortedFriends = FirestoreService.instance.sortHomeFriends(friends, unreadState, ledger);
 
                 // Filter friends by search
                 final filteredFriends = sortedFriends.where((f) {

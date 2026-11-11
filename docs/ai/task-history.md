@@ -1125,3 +1125,38 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Release APK built and installed on OnePlus 12R (`a12e2aa9`).
   - Physical device testing confirmed both "Did you pay?" confirmation prompt and Google Pay QR sharing. Approved by user.
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261111-04`
+* **Date**: 2026-11-11
+* **User Requirement**:
+  - Implement a new Home screen sorting algorithm: friends with pending balances (`to pay` or `gets back`) must always stay at the top. Settled friends (`₹0.00`) should only appear in the top group if their last message or read interaction was within the last 2 hours (TTL); after 2 hours of inactivity with zero balance, settled friends must automatically drop below all pending payment friends.
+  - Ensure the sorting algorithm works seamlessly when notifications arrive in the background or foreground, displaying sorted data with zero shuffling.
+* **Root Causes & Design**:
+  - `FirestoreService.sortHomeFriends()` previously sorted friends strictly by unread status, then latest message timestamp descending, and then alphabetically. A friend who was fully settled (₹0.00) but had messaged more recently than friends with pending balances (such as Aakash Dobariya who had ₹0.00 and was inactive for 7 days) stayed near the top of the Home screen, pushing friends with actionable pending money (Darshit, Marveen, Prince) further down.
+  - Furthermore, `UnreadService` did not track when a chat was last read (`lastReadSeconds`), did not expose its broadcast stream controller for real-time notification push updates, and `MainShell` did not reload preferences on `AppLifecycleState.resumed`, which could cause list order delay when resuming after background notifications.
+* **Implementation Details**:
+  - In `unread_service.dart`: Added `lastReadSeconds` to `UnreadState` and persisted it in SharedPreferences (`last_read_map_cache`). In `loadFromPrefs()`, added `await prefs.reload()`, updated `_cachedState`, and notified the active watcher stream controller. In `updateFromNotification()`, added immediate broadcast emission to `watchUnread` and in-memory cache update.
+  - In `firestore_service.dart`: Updated `sortHomeFriends(friends, [unreadState, ledgerMap])` with the 2-group priority comparator:
+    1. Unread incoming messages (highest priority, always at top).
+    2. Top Group: Friends with pending balance (`|balance| >= 0.009`) OR active within the last 2 hours (`(nowSec - activeSec) < 7200` where `activeSec = max(lastMsgSec, lastReadSec)`).
+    3. Bottom Group: Settled friends (`|balance| < 0.009`) whose last interaction was older than 2 hours.
+    4. Within each group: Sorted by latest message timestamp descending, then alphabetically.
+  - In `home_screen.dart`: Connected `ledger` from `_ledgerStream` into `sortHomeFriends(friends, unreadState, ledger)`.
+  - In `main.dart`: Reordered `loadLedgerFromPrefs()` before `loadFriendsFromPrefs()` to ensure memory cache is primed on cold start frame 0.
+  - In `main_shell.dart`: Added `UnreadService.instance.loadFromPrefs()` on `AppLifecycleState.resumed` to synchronize any background notifications upon resuming.
+  - In `fcm_service.dart`: Added `await prefs.reload()` in `firebaseMessagingBackgroundHandler`, and hooked `updateFromNotification` in `onMessageOpenedApp`, `getInitialMessage`, and `onDidReceiveNotificationResponse`.
+* **Behavior Before**:
+  - Settled friends with zero balance remained above pending money friends indefinitely if their latest message was newer.
+  - Resuming the app could experience delayed re-sorting until network sockets reconnected.
+* **Behavior After**:
+  - Pending payment friends always remain at the top. Settled friends drop down after 2 hours of inactivity.
+  - Incoming background/foreground notifications update the order instantly with zero shuffling on frame 0 or resume.
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` passed with `No issues found!`.
+  - Release APK built and installed on OnePlus 12R (`a12e2aa9`).
+  - Physical device screen capture confirmed live sorting: Aakash Dobariya moved down to position #6 below all pending friends (tester 1, Darshit Poshiya, Marveen Bhuva, Prince Gaudani).
+  - Verified and confirmed by user on device.
+* **Related Git Commit**: `980c091`
+* **Remaining Limitations**: None.
