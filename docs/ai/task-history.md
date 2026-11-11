@@ -1030,3 +1030,69 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   * Release APK built and installed on connected phone `a12e2aa9`.
   * Verified and confirmed by user on device.
 * **Remaining Limitations**: None.
+
+
+---
+
+### Task ID: `TASK-20261111-01`
+* **Date**: 2026-11-11
+* **User Requirement**:
+  - Adjust the clearance of the floating `+ EXPENSE` pill button above the bottom navbar in the Expense tab to match the `CREATE SPLIT` button clearance (8px).
+  - Replace the generic circular receipt icons with custom detailed SVGs for both light and dark modes, preserving original red top and stamp fills without background circles, scaled to 70% size (~27px).
+  - Integrate custom SVG logout icons into settings and profile screens.
+  - Fix uneven expense card heights caused by creator name and date wrapping; move date to a dedicated third row with ellipsis truncation for creator names.
+  - Convert expense card expansion to a single-card accordion that automatically collapses when tapping outside, switching tabs/sub-tabs, or navigating months.
+  - Fix the bottom masking gradient shield in `MainShell` so that `CREATE SPLIT` and `+ EXPENSE` buttons sit 100% on top of the gradient with zero transparent bleed or haziness.
+* **Root Causes & Design**:
+  - `ExpenseTabScreen`'s Scaffold body was wrapped in `SafeArea` without `bottom: false`, which caused `MediaQuery.of(context).padding.bottom` to be double-counted in floating button positioning.
+  - Previous receipt icon rendering wrapped generic Material icons inside circular containers; custom SVGs were missing crisp mode-specific styling.
+  - The creator name and date shared the same row (`by [Name] · [Date]`), forcing cards with longer names onto two wrapped lines and causing irregular card heights.
+  - The bottom masking shield in `MainShell` had `height = navbar_bottom + 64 + 16`, extending 16px above the navbar and 8px over the bottom of the floating buttons in the layer stack.
+* **Implementation Details**:
+  - Added `bottom: false` to `SafeArea` in `ExpenseTabScreen` and positioned `+ EXPENSE` at `(padding.bottom > 0 ? padding.bottom + 6 : 10) + 64 + 8`.
+  - Added custom vector SVGs (`receipt.svg` & `receipt_light.svg`, `logout.svg` & `logout_light.svg`) with original fills. Sized receipt icon directly on expense cards to 27px without enclosing circular containers.
+  - Restructured expense card text into 3 clean rows: 1) Split Name, 2) Creator Name with ellipsis, 3) Date.
+  - Replaced multi-card expansion with single `_expandedExpenseId` string and auto-collapse handlers on background tap, tab switch, and month change.
+  - Removed the `+ 16` overhang from the bottom masking shield height in `MainShell` so it stops precisely at the top edge of the navbar, placing floating buttons 100% cleanly above the gradient.
+* **Behavior Before**:
+  - `+ EXPENSE` button had excessive clearance above navbar.
+  - Expense cards had uneven heights and generic icons inside circular containers.
+  - Bottom edge of floating buttons had transparent gradient haze.
+* **Behavior After**:
+  - Floating buttons have uniform 8px clearance and sit 100% above the gradient.
+  - All expense cards have identical compact heights with custom receipt SVGs.
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` completed with 0 errors and 0 warnings.
+  - Release APK built and installed on connected phone `a12e2aa9`.
+  - Verified and confirmed by user on device.
+* **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261111-02`
+* **Date**: 2026-11-11
+* **User Requirement**:
+  - In Payment App Sheet, reduce excessive vertical height: move payment amount to the top header, reduce button heights, reduce padding around QR code without changing QR size, reduce inter-button gaps, and display the Save QR button cleanly.
+  - In Personal Receive Payment QR sheet, fix bug where selecting "Custom Amount" and typing hid the input field under the soft keyboard.
+  - Update UPI transaction note message from "SplitPay" to "Split Payment" when scanning QR codes in Google Pay, PhonePe, Paytm, etc.
+* **Root Causes & Design**:
+  - `PaymentAppSheet` stacked payment amount, Save QR pill, UPI ID, Google Pay button, and Copy UPI button vertically with large padding and gaps, pushing the bottom button into the system gesture bar.
+  - `UserQrSheet` bottom sheet padding lacked `MediaQuery.of(context).viewInsets.bottom`, causing the soft keyboard to cover the custom amount input field at the bottom of the sheet.
+  - UPI payment URI string had hardcoded `&tn=SplitPay`.
+* **Implementation Details**:
+  - In `PaymentAppSheet`: moved amount into header row below friend name, reduced `SplitQrView` vertical padding to `EdgeInsets.symmetric(horizontal: 10, vertical: 6)` while preserving 180px QR size, paired UPI ID and Save QR button side-by-side in a symmetrical twin-pill row, reduced button vertical padding from 14 to 10px, reduced button icon sizes from 36 to 30px, and reduced gaps between buttons.
+  - In `UserQrSheet`: added `MediaQuery.of(context).viewInsets.bottom` to bottom padding so the modal automatically shifts above the software keyboard, added `_scrollController` to auto-scroll to the custom amount field when selected, and mirrored typing in real-time in the large amount display above the QR.
+  - In `PaymentAppSheet` and `UserQrSheet`: updated UPI note parameter (`&tn=...`) to URL-encoded `"Split Payment"`.
+* **Behavior Before**:
+  - Payment modal sheet had tall vertical dimensions crowding the screen.
+  - Typing custom amounts in personal QR sheet was obscured by the keyboard.
+  - QR scan in UPI apps showed note "SplitPay".
+* **Behavior After**:
+  - Payment modal sheet has ~100px reduced vertical height with symmetrical twin utility pills.
+  - Custom amount input field is immediately visible above keyboard with auto-scroll and real-time amount mirroring.
+  - QR scan displays note "Split Payment".
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` passed with 0 issues.
+  - Release APK compiled (`flutter build apk --release`) and stream-installed to device `a12e2aa9`.
+  - Verified and confirmed by user on device.
+* **Remaining Limitations**: None.

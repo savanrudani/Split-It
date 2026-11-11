@@ -263,7 +263,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
     final upi = _friendUpi;
     final name = widget.friend.name;
     final amt = widget.amount.toStringAsFixed(2);
-    return 'upi://pay?pa=${Uri.encodeComponent(upi)}&pn=${Uri.encodeComponent(name)}&am=$amt&cu=INR&tn=SplitPay&tr=$_txnId';
+    return 'upi://pay?pa=${Uri.encodeComponent(upi)}&pn=${Uri.encodeComponent(name)}&am=$amt&cu=INR&tn=${Uri.encodeComponent('Split Payment')}&tr=$_txnId';
   }
 
   Future<String?> _generateQrBase64() async {
@@ -533,10 +533,10 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
         ),
       ),
       padding: EdgeInsets.fromLTRB(
-        24,
-        16,
-        24,
-        MediaQuery.of(context).padding.bottom + 20,
+        20,
+        12,
+        20,
+        MediaQuery.of(context).padding.bottom + 12,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -554,27 +554,50 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
 
-            // Top Header: Pay Friend
+            // Top Header: Pay Friend & Amount + Close Button
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  'Pay ${widget.friend.name}',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? AppColors.textDark : AppColors.textLight,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Pay ${widget.friend.name}',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        Formatters.currency(widget.amount),
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? AppColors.textDark : AppColors.textLight,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(
                   icon: Icon(Icons.close_rounded, size: 20, color: isDark ? Colors.white70 : Colors.black54),
                   onPressed: () => Navigator.of(context).pop(),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             // Scannable Amount QR Code
             if (upi.isNotEmpty) ...[
@@ -582,35 +605,78 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                 child: SplitQrView(
                   data: _upiUrl,
                   size: 180,
-                  padding: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
             ],
 
-            // Amount Header with inline Save QR button
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  Formatters.currency(widget.amount),
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: isDark ? AppColors.textDark : AppColors.textLight,
-                    letterSpacing: -0.5,
+            // Friend UPI ID Box with 1-Tap Copy & Save QR Button in sleek side-by-side row
+            if (upi.isNotEmpty)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: InkWell(
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: upi));
+                        setState(() => _copied = true);
+                        HapticFeedback.selectionClick();
+                        Future.delayed(const Duration(seconds: 2), () {
+                          if (mounted) setState(() => _copied = false);
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF1F1F5),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF32323E) : const Color(0xFFDDDDDF),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SvgPicture.asset(
+                              'assets/icons/upi.svg',
+                              height: 12,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                upi,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? AppColors.textDark : AppColors.textLight,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              _copied ? Icons.check_circle_rounded : Icons.copy_rounded,
+                              size: 13,
+                              color: _copied
+                                  ? const Color(0xFF10B981)
+                                  : (isDark ? AppColors.textSubDark : AppColors.textSubLight),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                if (upi.isNotEmpty) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   InkWell(
                     onTap: _savingQr ? null : _saveQrToGallery,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(14),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF1F1F5),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: _savedToGallery
                               ? const Color(0xFF10B981)
@@ -632,7 +698,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                           else
                             Icon(
                               _savedToGallery ? Icons.check_circle_rounded : Icons.download_rounded,
-                              size: 15,
+                              size: 14,
                               color: _savedToGallery
                                   ? const Color(0xFF10B981)
                                   : (isDark ? Colors.white70 : Colors.black87),
@@ -653,60 +719,6 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                     ),
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Friend UPI ID Box with 1-Tap Copy
-            if (upi.isNotEmpty)
-              Center(
-                child: InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: upi));
-                    setState(() => _copied = true);
-                    HapticFeedback.selectionClick();
-                    Future.delayed(const Duration(seconds: 2), () {
-                      if (mounted) setState(() => _copied = false);
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF1F1F5),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark ? const Color(0xFF32323E) : const Color(0xFFDDDDDF),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SvgPicture.asset(
-                          'assets/icons/upi.svg',
-                          height: 14,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          upi,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? AppColors.textDark : AppColors.textLight,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          _copied ? Icons.check_circle_rounded : Icons.copy_rounded,
-                          size: 14,
-                          color: _copied
-                              ? const Color(0xFF10B981)
-                              : (isDark ? AppColors.textSubDark : AppColors.textSubLight),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
               )
             else if (_fetchingUpi)
               const Center(
@@ -727,18 +739,18 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                 ),
               ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
 
             // Action 1: Google Pay Button Option (QR Share)
             InkWell(
               onTap: _sharing ? null : _handleGPay,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F7FA),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: isDark ? const Color(0xFF2E2E38) : const Color(0xFFE2E2EA),
                   ),
@@ -747,11 +759,11 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                   children: [
                     Image.asset(
                       'assets/icons/gpay.png',
-                      width: 36,
-                      height: 36,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.payment, size: 34, color: Color(0xFF4285F4)),
+                      width: 30,
+                      height: 30,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.payment, size: 28, color: Color(0xFF4285F4)),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -759,12 +771,12 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                           Text(
                             'Pay with Google Pay',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: isDark ? Colors.white : const Color(0xFF1A1A2E),
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 1),
                           Text(
                             'Share QR directly into Google Pay',
                             style: TextStyle(
@@ -777,8 +789,8 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                     ),
                     if (_sharing)
                       const SizedBox(
-                        width: 20,
-                        height: 20,
+                        width: 18,
+                        height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     else
@@ -788,18 +800,18 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
               ),
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
 
             // Action 2: Copy UPI & Open App Button (Monochrome Theme-Adaptive)
             InkWell(
               onTap: () => _showAppPickerPopup(context, isDark),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
                 decoration: BoxDecoration(
                   color: isDark ? Colors.white : const Color(0xFF141416),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.18),
@@ -811,8 +823,8 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                 child: Row(
                   children: [
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 30,
+                      height: 30,
                       decoration: BoxDecoration(
                         color: isDark
                             ? Colors.black.withValues(alpha: 0.08)
@@ -822,11 +834,11 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                       alignment: Alignment.center,
                       child: Icon(
                         Icons.copy_all_rounded,
-                        size: 20,
+                        size: 17,
                         color: isDark ? const Color(0xFF141416) : Colors.white,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -834,12 +846,12 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                           Text(
                             'Copy UPI & Open App',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: isDark ? const Color(0xFF141416) : Colors.white,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 1),
                           Text(
                             'For PhonePe, Paytm, FamPay & others',
                             style: TextStyle(
@@ -853,7 +865,7 @@ class _PaymentAppSheetState extends State<PaymentAppSheet> {
                     Icon(
                       Icons.arrow_forward_rounded,
                       color: isDark ? const Color(0xFF141416) : Colors.white,
-                      size: 20,
+                      size: 18,
                     ),
                   ],
                 ),

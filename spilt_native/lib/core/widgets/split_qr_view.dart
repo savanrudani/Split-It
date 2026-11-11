@@ -15,7 +15,7 @@ class SplitQrView extends StatelessWidget {
   final Color eyeColor;
   final Color dotColor;
   final Color backgroundColor;
-  final double padding;
+  final EdgeInsetsGeometry padding;
   final bool showCenterLogo;
   final String centerLogoAsset;
 
@@ -26,7 +26,7 @@ class SplitQrView extends StatelessWidget {
     this.eyeColor = AppColors.brandRed,
     this.dotColor = const Color(0xFF141418),
     this.backgroundColor = Colors.white,
-    this.padding = 16,
+    this.padding = const EdgeInsets.all(16),
     this.showCenterLogo = true,
     this.centerLogoAsset = 'assets/icon.png',
   });
@@ -36,7 +36,7 @@ class SplitQrView extends StatelessWidget {
     final logoSize = (size * 0.20).clamp(28.0, 48.0);
 
     return Container(
-      padding: EdgeInsets.all(padding),
+      padding: padding,
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(22),

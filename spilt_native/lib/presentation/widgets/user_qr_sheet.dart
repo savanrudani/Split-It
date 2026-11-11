@@ -49,6 +49,7 @@ class UserQrSheet extends StatefulWidget {
 
 class _UserQrSheetState extends State<UserQrSheet> {
   final TextEditingController _amountController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   FriendModel? _selectedFriend;
   bool _isCustomMode = false;
   double? _customAmount;
@@ -74,6 +75,7 @@ class _UserQrSheetState extends State<UserQrSheet> {
   @override
   void dispose() {
     _amountController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -103,8 +105,8 @@ class _UserQrSheetState extends State<UserQrSheet> {
     final amt = _currentAmount;
     final amtParam = (amt != null && amt > 0) ? '&am=${amt.toStringAsFixed(2)}' : '';
     final noteParam = _selectedFriend != null
-        ? '&tn=SplitPay_${Uri.encodeComponent(_selectedFriend!.name)}'
-        : '&tn=SplitPay';
+        ? '&tn=${Uri.encodeComponent('Split Payment - ${_selectedFriend!.name}')}'
+        : '&tn=${Uri.encodeComponent('Split Payment')}';
 
     return 'upi://pay?pa=${Uri.encodeComponent(upi)}&pn=${Uri.encodeComponent(name)}$amtParam&cu=INR$noteParam';
   }
@@ -124,6 +126,15 @@ class _UserQrSheetState extends State<UserQrSheet> {
         _isCustomMode = true;
         _customAmount = null;
         _amountController.clear();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              _scrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+        });
       } else {
         _selectedFriend = _owingFriends.where((f) => f.uid == val).firstOrNull;
         _isCustomMode = false;
@@ -171,9 +182,10 @@ class _UserQrSheetState extends State<UserQrSheet> {
         24,
         16,
         24,
-        MediaQuery.of(context).padding.bottom + 20,
+        MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 20,
       ),
       child: SingleChildScrollView(
+        controller: _scrollController,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -219,7 +231,7 @@ class _UserQrSheetState extends State<UserQrSheet> {
                 child: SplitQrView(
                   data: _qrData,
                   size: 190,
-                  padding: 12,
+                  padding: const EdgeInsets.all(12),
                 ),
               ),
               const SizedBox(height: 12),
@@ -230,17 +242,33 @@ class _UserQrSheetState extends State<UserQrSheet> {
               child: Column(
                 children: [
                   Text(
-                    (amt != null && amt > 0) ? Formatters.currency(amt) : 'Any Amount',
+                    _isCustomMode && _amountController.text.trim().isNotEmpty
+                        ? '₹${_amountController.text.trim()}'
+                        : ((amt != null && amt > 0) ? Formatters.currency(amt) : 'Any Amount'),
                     style: TextStyle(
-                      fontSize: (amt != null && amt > 0) ? 22 : 16,
+                      fontSize: (amt != null && amt > 0 ||
+                              (_isCustomMode && _amountController.text.trim().isNotEmpty))
+                          ? 22
+                          : 16,
                       fontWeight: FontWeight.w800,
-                      color: (amt != null && amt > 0)
+                      color: (amt != null && amt > 0 ||
+                              (_isCustomMode && _amountController.text.trim().isNotEmpty))
                           ? (isDark ? AppColors.textDark : AppColors.textLight)
                           : (isDark ? AppColors.textSubDark : AppColors.textSubLight),
                       letterSpacing: -0.3,
                     ),
                   ),
-                  if (_selectedFriend != null) ...[
+                  if (_isCustomMode && _amountController.text.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Custom Amount',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.brandRed,
+                      ),
+                    ),
+                  ] else if (_selectedFriend != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       'Collecting from ${_selectedFriend!.name}',
