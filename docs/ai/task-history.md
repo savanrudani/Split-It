@@ -37,7 +37,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Flutter static analysis executed with `No issues found!`.
   - Release APK built (`android-arm64`) and installed on OnePlus 12R (`a12e2aa9`).
   - Physical device testing confirmed and approved by user.
-* **Related Commit**: 0a6a9ec
+* **Related Commit**: 78c8702
 * **Remaining Limitations**: None.
 
 ---
