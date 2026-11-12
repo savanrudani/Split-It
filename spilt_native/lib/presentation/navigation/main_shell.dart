@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/chat_id.dart';
 import '../../data/models/friend_model.dart';
+import '../../data/models/split_model.dart';
 import '../../data/models/user_model.dart';
 import '../../core/widgets/app_svg_icon.dart';
 import '../screens/home/home_screen.dart';
@@ -45,6 +46,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   bool _showAddFriend = false;
   bool _showEditProfile = false;
   bool _showSplitModal = false;
+  SplitModel? _editingSplit;
   List<FriendModel> _preSelectedFriends = [];
 
   // Global "Did you pay?" state
@@ -178,9 +180,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  void _openSplitModal([List<FriendModel>? preSelected]) {
+  void _openSplitModal({List<FriendModel>? preSelected, SplitModel? editSplit}) {
     setState(() {
       _preSelectedFriends = preSelected ?? [];
+      _editingSplit = editSplit;
       _showSplitModal = true;
     });
   }
@@ -208,7 +211,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               if (_pendingConfirm != null) {
                 _handleConfirmAnswer(false);
               } else if (_showSplitModal) {
-                setState(() => _showSplitModal = false);
+                setState(() {
+                  _showSplitModal = false;
+                  _editingSplit = null;
+                });
               } else if (_activeChatFriend != null) {
                 setState(() => _activeChatFriend = null);
               } else if (_showAddFriend) {
@@ -232,7 +238,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       isActive: _activeTab == 0 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
                       onFriendClick: _openChat,
                       onAddFriendClick: () => setState(() => _showAddFriend = true),
-                      onSplitClick: _openSplitModal,
+                      onSplitClick: (preSelected) => _openSplitModal(preSelected: preSelected),
                       onEditProfileClick: () => setState(() => _showEditProfile = true),
                       onLogout: widget.onLogout,
                     ),
@@ -240,6 +246,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       user: widget.user,
                       friends: friends,
                       isActive: _activeTab == 1 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,
+                      onEditSplit: (split) => _openSplitModal(editSplit: split),
                     ),
                     ExpenseTabScreen(
                       user: widget.user,
@@ -296,7 +303,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       user: widget.user,
                       friends: FirestoreService.instance.cachedSplitFriends ?? friends,
                       preSelectedFriends: _preSelectedFriends,
-                      onClose: () => setState(() => _showSplitModal = false),
+                      isEdit: _editingSplit != null,
+                      initialSplit: _editingSplit,
+                      onClose: () => setState(() {
+                        _showSplitModal = false;
+                        _editingSplit = null;
+                      }),
                     ),
                   ),
 
@@ -364,11 +376,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           width: 320,
                           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+                            color: isDark ? const Color(0xFF141416) : Colors.white,
                             borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: isDark ? const Color(0xFF26262B) : const Color(0xFFE5E5EB),
+                              width: 1,
+                            ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.25),
+                                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.25),
                                 blurRadius: 32,
                                 offset: const Offset(0, 8),
                               ),
@@ -404,7 +420,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                       style: OutlinedButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(vertical: 12),
                                         side: BorderSide(
-                                          color: isDark ? const Color(0xFF2A2A45) : const Color(0xFFE0E0E0),
+                                          color: isDark ? const Color(0xFF2C2C33) : const Color(0xFFE0E0E0),
                                         ),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       ),

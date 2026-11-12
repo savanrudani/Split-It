@@ -6,6 +6,42 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261112-01`
+* **Date**: 2026-11-12
+* **User Requirement**:
+  - Enhance "My Splits" tab selection workflow with multi-selection persistence across month switching.
+  - Implement dynamic dual action bar ("TOTAL" and clay-elastic split to "EDIT"/"DELETE" with fluid physics and creator permissions enforcement).
+  - Redesign aggregated Trip Summary bottom sheet:
+    - Dynamic aggregated math breakdown across WHO PAID, EACH PERSON'S SHARE, and individual splits with grand total card.
+    - Editable trip summary title with `e.g. Goa Trip or Night Out Plan` placeholder.
+    - Mandatory title validation with horizontal sine-wave shake animation, simultaneous heavy haptic feedback, auto-scroll up, and crisp red square outline (no background fluid red fill).
+    - Uncompressed lossless PNG photo sharing and native vector A4 invoice PDF generation via custom `SplitItFileProvider`.
+    - Real SplitIt registered usernames resolution from Firestore instead of local device address book contacts.
+    - Balanced visual centering for TOTAL pill badge and buttons following dark/light theme tokens.
+* **Root Causes & Design**:
+  - Selecting splits across different months was previously resetting selections upon month navigation.
+  - Sharing images via generic `octet-stream` caused WhatsApp to classify files as `.BIN`, breaking image previews.
+  - Profile resolution relied on phone address book names instead of registered usernames in Firestore `users/{uid}`.
+  - Title validation lacked animated visual shake feedback and had excessive red background fill.
+* **Implementation Details**:
+  - Extracted `_TripSummaryBottomSheet` into an encapsulated `StatefulWidget` with `SingleTickerProviderStateMixin`. Built horizontal sine-wave shake animation (`sin(val * 4π) * 8 * (1 - val)`), auto-scroll to top, red square outline on error, tap-outside cursor dismissal, and Firestore username resolution.
+  - Modularized reusable elastic clay morphing and snap-bounce painter in `core/widgets/fluid_split_painter.dart`.
+  - Integrated native PDF invoice generation (`PdfDocument`) and gallery export (`MediaStore.Images.Media`) in `MainActivity.kt`. Configured `shareSummaryImage` with `image/png`.
+  - Implemented `SplitItFileProvider.kt` overriding `getType` to return `image/png` for `.png` and `application/pdf` for `.pdf`.
+  - Added split editing bridge in `main_shell.dart` to `SplitModal` with pre-populated split details.
+* **Behavior Before**:
+  - Month switching deselected splits; image shares appeared as `.BIN` files; address book names overrode usernames; error state lacked shaking animation and had whole-fluid red fills; editing splits from My Splits tab was unavailable.
+* **Behavior After**:
+  - Selections persist across months; summary shares cleanly as crisp PNG or vector PDF; real registered usernames display; empty title triggers sine-wave shake and heavy haptic feedback with red square border; split editing opens seamlessly from My Splits tab.
+* **Tests Performed**:
+  - Flutter static analysis executed with `No issues found!`.
+  - Release APK built (`android-arm64`) and installed on OnePlus 12R (`a12e2aa9`).
+  - Physical device testing confirmed and approved by user.
+* **Related Commit**: 0a6a9ec
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261110-05`
 * **Date**: 2026-11-10
 * **User Requirement**:
@@ -203,8 +239,6 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 * **Remaining Limitations**: None.
 
 ---
-
-## Task Audit Log
 
 ### Task ID: `TASK-20261108-01`
 * **Date**: 2026-11-08

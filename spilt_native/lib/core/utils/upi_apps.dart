@@ -152,4 +152,56 @@ class UPIChannel {
       return false;
     }
   }
+
+  /// Shares a captured trip summary card image via Android ACTION_SEND
+  static Future<bool> shareSummaryImage({
+    required String base64,
+    required String fileName,
+  }) async {
+    try {
+      final bool? success = await _channel.invokeMethod<bool>('shareSummaryImage', {
+        'base64': base64,
+        'fileName': fileName,
+      });
+      return success ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Shares a captured trip summary card as a PDF document via Android ACTION_SEND
+  static Future<bool> shareSummaryPdf({
+    String? jsonData,
+    String? base64,
+    required String fileName,
+  }) async {
+    try {
+      final bool? success = await _channel.invokeMethod<bool>('shareSummaryPdf', {
+        if (jsonData != null) 'jsonData': jsonData,
+        if (base64 != null) 'base64': base64,
+        'fileName': fileName,
+      });
+      return success ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Saves a captured trip summary card as a PDF into Downloads/SplitIt
+  static Future<bool> saveSummaryPdf({
+    String? jsonData,
+    String? base64,
+    required String fileName,
+  }) async {
+    try {
+      final bool? success = await _channel.invokeMethod<bool>('saveSummaryPdf', {
+        if (jsonData != null) 'jsonData': jsonData,
+        if (base64 != null) 'base64': base64,
+        'fileName': fileName,
+      });
+      return success ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

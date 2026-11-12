@@ -79,9 +79,9 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- FileProvider for sharing QR image directly to Google Pay / UPI apps -->
+        <!-- FileProvider for sharing QR image and uncompressed summary files -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".SplitItFileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">

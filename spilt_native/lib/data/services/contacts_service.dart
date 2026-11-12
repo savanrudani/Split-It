@@ -70,4 +70,25 @@ class ContactsService {
       return [];
     }
   }
+
+  DeviceContactUser? getContactByUid(String uid) {
+    if (_cache == null) return null;
+    for (final c in _cache!) {
+      if (c.user.uid == uid) return c;
+    }
+    return null;
+  }
+
+  DeviceContactUser? getContactByPhone(String phone) {
+    if (_cache == null) return null;
+    final norm = Formatters.normalizePhone(phone);
+    if (norm.isEmpty) return null;
+    for (final c in _cache!) {
+      final cNorm = Formatters.normalizePhone(c.user.phone);
+      if (cNorm.isNotEmpty && (cNorm.endsWith(norm) || norm.endsWith(cNorm))) {
+        return c;
+      }
+    }
+    return null;
+  }
 }

@@ -4,6 +4,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.hardware.Sensor
@@ -120,6 +123,27 @@ class MainActivity : FlutterActivity() {
                     "playClickSound" -> {
                         playMechanicalClick()
                         result.success(true)
+                    }
+                    "shareSummaryImage" -> {
+                        val base64: String = call.argument("base64") ?: run {
+                            result.error("MISSING_ARG", "base64 is required", null); return@setMethodCallHandler
+                        }
+                        val fileName: String = call.argument("fileName") ?: "Trip_Summary_${System.currentTimeMillis()}"
+                        shareSummaryImage(base64, fileName, result)
+                    }
+                    "shareSummaryPdf" -> {
+                        val jsonData: String = call.argument("jsonData") ?: run {
+                            result.error("MISSING_ARG", "jsonData is required", null); return@setMethodCallHandler
+                        }
+                        val fileName: String = call.argument("fileName") ?: "Trip_Summary_${System.currentTimeMillis()}"
+                        shareSummaryPdfFromData(jsonData, fileName, result)
+                    }
+                    "saveSummaryPdf" -> {
+                        val jsonData: String = call.argument("jsonData") ?: run {
+                            result.error("MISSING_ARG", "jsonData is required", null); return@setMethodCallHandler
+                        }
+                        val fileName: String = call.argument("fileName") ?: "Trip_Summary_${System.currentTimeMillis()}"
+                        saveSummaryPdfFromData(jsonData, fileName, result)
                     }
                     else -> result.notImplemented()
                 }
@@ -323,12 +347,319 @@ class MainActivity : FlutterActivity() {
                     contentValues.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
                     resolver.update(imageUri, contentValues, null, null)
                 }
+                runOnUiThread {
+                    android.widget.Toast.makeText(applicationContext, "Photo saved to gallery", android.widget.Toast.LENGTH_LONG).show()
+                }
                 result.success(true)
             } else {
                 result.success(false)
             }
         } catch (e: Exception) {
             result.error("SAVE_GALLERY_ERROR", e.message, null)
+        }
+    }
+
+    private fun bitmapToPdf(bitmap: Bitmap): ByteArray {
+        val pdfDocument = android.graphics.pdf.PdfDocument()
+        val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(bitmap.width, bitmap.height, 1).create()
+        val page = pdfDocument.startPage(pageInfo)
+        val canvas = page.canvas
+        canvas.drawBitmap(bitmap, 0f, 0f, null)
+        pdfDocument.finishPage(page)
+        val stream = ByteArrayOutputStream()
+        pdfDocument.writeTo(stream)
+        pdfDocument.close()
+        return stream.toByteArray()
+    }
+
+    private fun shareSummaryImage(base64: String, fileName: String, result: MethodChannel.Result) {
+        try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").let {
+                if (it.endsWith(".png", ignoreCase = true)) it else "$it.png"
+            }
+            val cacheDir = File(cacheDir, "shared_files").apply { mkdirs() }
+            val file = File(cacheDir, safeName)
+            FileOutputStream(file).use { it.write(bytes) }
+
+            val authority = "${applicationContext.packageName}.fileprovider"
+            val uri = FileProvider.getUriForFile(this, authority, file)
+
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, safeName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val resInfoList = packageManager.queryIntentActivities(shareIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            for (resolveInfo in resInfoList) {
+                grantUriPermission(resolveInfo.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val chooser = Intent.createChooser(shareIntent, "Share Summary via…")
+            startActivity(chooser)
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("SHARE_IMAGE_ERROR", e.message, null)
+        }
+    }
+
+    private fun buildInvoicePdf(jsonData: String): ByteArray {
+        val root = JSONObject(jsonData)
+        val title = root.optString("title", "Trip Expense Summary")
+        val date = root.optString("date", "")
+        val grandTotal = root.optString("grandTotal", "₹0.00")
+        val payers = root.optJSONArray("payers") ?: JSONArray()
+        val shares = root.optJSONArray("shares") ?: JSONArray()
+        val splits = root.optJSONArray("splits") ?: JSONArray()
+
+        val pdfDocument = android.graphics.pdf.PdfDocument()
+        val pageW = 595
+        val pageH = 842
+        var pageNum = 1
+
+        var pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create()
+        var page = pdfDocument.startPage(pageInfo)
+        var canvas = page.canvas
+
+        fun initPage(c: Canvas) {
+            c.drawColor(Color.WHITE)
+            // Top accent brand stripe
+            val stripePaint = Paint().apply { color = Color.rgb(0xE5, 0x39, 0x35) }
+            c.drawRect(0f, 0f, pageW.toFloat(), 5f, stripePaint)
+        }
+        initPage(canvas)
+
+        val paintText = Paint().apply {
+            isAntiAlias = true
+            color = Color.rgb(0x18, 0x18, 0x1E)
+        }
+        val paintMuted = Paint().apply {
+            isAntiAlias = true
+            color = Color.rgb(0x66, 0x66, 0x77)
+        }
+        val paintLine = Paint().apply {
+            color = Color.rgb(0xE5, 0xE5, 0xEA)
+            strokeWidth = 1f
+        }
+        val paintRed = Paint().apply {
+            isAntiAlias = true
+            color = Color.rgb(0xE5, 0x39, 0x35)
+        }
+        val paintHeaderBar = Paint().apply {
+            color = Color.rgb(0xF5, 0xF5, 0xF8)
+        }
+        val paintZebra = Paint().apply {
+            color = Color.rgb(0xFA, 0xFA, 0xFC)
+        }
+
+        var y = 46f
+        val margin = 36f
+        val rightEdge = pageW - margin
+
+        fun checkNewPage(needed: Float) {
+            if (y + needed > pageH - 45f) {
+                paintMuted.textSize = 8.5f
+                paintMuted.typeface = Typeface.DEFAULT
+                canvas.drawLine(margin, pageH - 32f, rightEdge, pageH - 32f, paintLine)
+                canvas.drawText("Generated with SplitIt • Symmetrical Ledger", margin, pageH - 20f, paintMuted)
+                val pgStr = "Page $pageNum"
+                canvas.drawText(pgStr, rightEdge - paintMuted.measureText(pgStr), pageH - 20f, paintMuted)
+
+                pdfDocument.finishPage(page)
+                pageNum++
+                pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create()
+                page = pdfDocument.startPage(pageInfo)
+                canvas = page.canvas
+                initPage(canvas)
+                y = 46f
+            }
+        }
+
+        // Header
+        paintRed.textSize = 20f
+        paintRed.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        canvas.drawText("SplitIt", margin, y, paintRed)
+
+        paintMuted.textSize = 8.5f
+        paintMuted.typeface = Typeface.DEFAULT
+        val subLabel = "EXPENSE SETTLEMENT STATEMENT"
+        canvas.drawText(subLabel, margin + paintRed.measureText("SplitIt") + 10f, y - 2f, paintMuted)
+
+        if (date.isNotEmpty()) {
+            paintMuted.textSize = 9.5f
+            paintMuted.typeface = Typeface.DEFAULT
+            val dateWidth = paintMuted.measureText(date)
+            canvas.drawText(date, rightEdge - dateWidth, y, paintMuted)
+        }
+        y += 24f
+
+        paintText.textSize = 17f
+        paintText.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        canvas.drawText(title, margin, y, paintText)
+        y += 12f
+
+        canvas.drawLine(margin, y, rightEdge, y, paintLine)
+        y += 18f
+
+        fun drawSectionTable(sectionTitle: String, items: JSONArray) {
+            if (items.length() == 0) return
+            checkNewPage(44f)
+
+            // Section Header Bar
+            canvas.drawRoundRect(margin, y - 11f, rightEdge, y + 9f, 6f, 6f, paintHeaderBar)
+            paintMuted.textSize = 9.5f
+            paintMuted.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            canvas.drawText(sectionTitle, margin + 8f, y + 3f, paintMuted)
+            y += 20f
+
+            for (i in 0 until items.length()) {
+                checkNewPage(24f)
+                val item = items.optJSONObject(i) ?: continue
+                val name = item.optString("name", "")
+                val amount = item.optString("amount", "")
+
+                // Subtle alternating zebra fill
+                if (i % 2 == 1) {
+                    canvas.drawRect(margin, y - 12f, rightEdge, y + 6f, paintZebra)
+                }
+
+                paintText.textSize = 10.5f
+                paintText.typeface = Typeface.DEFAULT
+                canvas.drawText(name, margin + 8f, y, paintText)
+
+                paintText.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                val amtW = paintText.measureText(amount)
+                canvas.drawText(amount, rightEdge - 8f - amtW, y, paintText)
+
+                y += 6f
+                canvas.drawLine(margin, y, rightEdge, y, paintLine)
+                y += 14f
+            }
+            y += 14f
+        }
+
+        drawSectionTable("WHO PAID", payers)
+        drawSectionTable("EACH PERSON'S SHARE", shares)
+        drawSectionTable("SELECTED SPLITS (${splits.length()})", splits)
+
+        // Grand Total Box at the bottom of the document
+        checkNewPage(85f)
+        val boxPaint = Paint().apply {
+            color = Color.rgb(0xFF, 0xF1, 0xF1)
+        }
+        val borderPaint = Paint().apply {
+            color = Color.rgb(0xE5, 0x39, 0x35)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+        }
+        val accentStripPaint = Paint().apply {
+            color = Color.rgb(0xE5, 0x39, 0x35)
+        }
+        canvas.drawRoundRect(margin, y, rightEdge, y + 54f, 10f, 10f, boxPaint)
+        canvas.drawRoundRect(margin, y, rightEdge, y + 54f, 10f, 10f, borderPaint)
+        // Red accent indicator on left border of the box
+        canvas.drawRoundRect(margin, y, margin + 6f, y + 54f, 6f, 6f, accentStripPaint)
+
+        paintMuted.textSize = 10f
+        paintMuted.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        canvas.drawText("GRAND TOTAL", margin + 18f, y + 32f, paintMuted)
+
+        paintRed.textSize = 19f
+        paintRed.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val gtWidth = paintRed.measureText(grandTotal)
+        canvas.drawText(grandTotal, rightEdge - 16f - gtWidth, y + 34f, paintRed)
+        y += 76f
+
+        // Footer on final page
+        paintMuted.textSize = 8.5f
+        paintMuted.typeface = Typeface.DEFAULT
+        canvas.drawLine(margin, pageH - 32f, rightEdge, pageH - 32f, paintLine)
+        canvas.drawText("Generated with SplitIt • Symmetrical Ledger", margin, pageH - 20f, paintMuted)
+        val finalPgStr = "Page $pageNum"
+        canvas.drawText(finalPgStr, rightEdge - paintMuted.measureText(finalPgStr), pageH - 20f, paintMuted)
+
+        pdfDocument.finishPage(page)
+        val out = ByteArrayOutputStream()
+        pdfDocument.writeTo(out)
+        pdfDocument.close()
+        return out.toByteArray()
+    }
+
+    private fun shareSummaryPdfFromData(jsonData: String, fileName: String, result: MethodChannel.Result) {
+        try {
+            val pdfBytes = buildInvoicePdf(jsonData)
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").let {
+                if (it.endsWith(".pdf", ignoreCase = true)) it else "$it.pdf"
+            }
+            val cacheDir = File(cacheDir, "shared_files").apply { mkdirs() }
+            val file = File(cacheDir, safeName)
+            FileOutputStream(file).use { it.write(pdfBytes) }
+
+            val authority = "${applicationContext.packageName}.fileprovider"
+            val uri = FileProvider.getUriForFile(this, authority, file)
+
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, safeName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val resInfoList = packageManager.queryIntentActivities(shareIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            for (resolveInfo in resInfoList) {
+                grantUriPermission(resolveInfo.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val chooser = Intent.createChooser(shareIntent, "Share PDF Summary via…")
+            startActivity(chooser)
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("SHARE_PDF_ERROR", e.message, null)
+        }
+    }
+
+    private fun saveSummaryPdfFromData(jsonData: String, fileName: String, result: MethodChannel.Result) {
+        try {
+            val pdfBytes = buildInvoicePdf(jsonData)
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").let {
+                if (it.endsWith(".pdf", ignoreCase = true)) it else "$it.pdf"
+            }
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val resolver = contentResolver
+                val contentValues = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/SplitIt")
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { it.write(pdfBytes) }
+                    contentValues.clear()
+                    contentValues.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, contentValues, null, null)
+                    runOnUiThread {
+                        android.widget.Toast.makeText(applicationContext, "PDF saved to Downloads", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    result.success(true)
+                } else {
+                    result.success(false)
+                }
+            } else {
+                val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "SplitIt")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, safeName)
+                FileOutputStream(file).use { it.write(pdfBytes) }
+                runOnUiThread {
+                    android.widget.Toast.makeText(applicationContext, "PDF saved to Downloads", android.widget.Toast.LENGTH_LONG).show()
+                }
+                result.success(true)
+            }
+        } catch (e: Exception) {
+            result.error("SAVE_PDF_ERROR", e.message, null)
         }
     }
 

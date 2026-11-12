@@ -117,10 +117,10 @@ class PendingPaymentCard extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+            color: isDark ? const Color(0xFF141416) : Colors.white,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: isDark ? const Color(0xFF2E2E4A) : const Color(0xFFE2E8F0),
+              color: isDark ? const Color(0xFF26262B) : const Color(0xFFE2E8F0),
               width: 1,
             ),
             boxShadow: [
@@ -150,7 +150,7 @@ class PendingPaymentCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: isDark ? const Color(0xFFF0F0FF) : const Color(0xFF1A1A2E),
+                            color: isDark ? Colors.white : const Color(0xFF111113),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -158,7 +158,7 @@ class PendingPaymentCard extends StatelessWidget {
                           isMe ? 'Awaiting confirmation…' : 'Did you receive this payment?',
                           style: TextStyle(
                             fontSize: 12,
-                            color: isDark ? const Color(0xFF9999BB) : const Color(0xFF64748B),
+                            color: isDark ? const Color(0xFF888888) : const Color(0xFF64748B),
                           ),
                         ),
                       ],

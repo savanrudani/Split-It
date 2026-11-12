@@ -2,4 +2,5 @@
 <paths>
     <!-- Allows sharing files from the app's internal cache directory -->
     <cache-path name="qr_share" path="qr_share/" />
+    <cache-path name="shared_files" path="shared_files/" />
 </paths>
