@@ -6,6 +6,30 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261113-04`
+* **Date**: 2026-11-13
+* **User Requirement**:
+  - Eliminate the balance amount jump and delayed updates on the Home screen cards and header totals when opening the app, while keeping the splash screen animation duration at its natural, snappy 1.7s time with zero freeze or hang.
+* **Root Causes & Design**:
+  - `ledgerStream()` placed its Firestore snapshot listeners inside the `onListen` callback of `StreamController`, which meant listeners were only attached when `HomeScreen` mounted and subscribed at T = 1.7s. Consequently, amounts only refreshed 300ms after the Home screen was already visible.
+  - In addition, an earlier synchronous wait on `_dataPrewarmed` in `SplashScreen` caused the final docked logo frame to hold on screen for up to 2.4s on slow network calls.
+* **Implementation Details**:
+  - In `spilt_native/lib/data/services/firestore_service.dart`, decoupled ledger listener initialization from `onListen`, immediately attaching Firestore listeners and memoizing `_activeLedgerStream` so ledger snapshots are gathered concurrently starting at Second 0.
+  - In `spilt_native/lib/data/services/unread_service.dart`, added broadcast stream memoization so `watchUnread()` immediately gathers snapshots at Second 0 and reuses the active stream when `HomeScreen` mounts.
+  - In `spilt_native/lib/presentation/screens/splash/splash_screen.dart`, started `watchUnread()` and `ledgerStream()` at Frame 0 behind the splash animation, while completely decoupling the splash transition from network completion. The splash screen navigates immediately at 1.7s once its natural card animation finishes.
+* **Behavior Before**:
+  - Balance amounts jumped and shifted in front of the user after the Home screen mounted, or the splash screen stayed frozen on the logo for up to 2.4 seconds waiting for network calls.
+* **Behavior After**:
+  - Live streams connect at Second 0 behind the splash screen. By the time the 1.7s animation finishes docking, balances and sorted friends are already in memory. Frame 0 displays the exact, final amounts and positions with zero jumping and zero extra splash delay.
+* **Tests Performed**:
+  - Dart static analysis passed with 0 issues.
+  - Release APK built and installed to physical OnePlus 12R device via ADB.
+  - User physically verified and confirmed that both shuffling and amount jumps are completely eliminated.
+* **Related Commit**: `6a39061`
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261113-03`
 * **Date**: 2026-11-13
 * **User Requirement**:
@@ -28,7 +52,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Static analysis (`dart analyze lib`): 0 issues found.
   - Release APK built (`assembleRelease`) and installed to physical OnePlus 12R device via ADB.
   - User physically verified and confirmed the fix on device.
-* **Related Commit**: (Pending local commit)
+* **Related Commit**: `8a2f502`
 * **Remaining Limitations**: None.
 
 ---
@@ -57,7 +81,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Dart analyze executed with 0 issues.
   - Release APK built and installed onto physical device.
   - User physically verified and confirmed the fix on device.
-* **Related Commit**: (Pending local commit)
+* **Related Commit**: `19000ac`
 * **Remaining Limitations**: None.
 
 ---

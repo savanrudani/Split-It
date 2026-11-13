@@ -51,6 +51,8 @@ class FirestoreService {
   Map<String, double> _cachedLedger = {};
   Map<String, double> get cachedLedger => _cachedLedger;
   StreamController<Map<String, double>>? _activeLedgerController;
+  Stream<Map<String, double>>? _activeLedgerStream;
+  String? _activeLedgerKey;
 
   /// Sort Home friends:
   /// Group 1 (Top Group):
@@ -673,55 +675,60 @@ class FirestoreService {
       return Stream.value({});
     }
 
+    final sortedUids = List<String>.from(friendUids)..sort();
+    final key = '$myUid:${sortedUids.join(',')}';
+    if (_activeLedgerStream != null && _activeLedgerKey == key && _activeLedgerController != null && !_activeLedgerController!.isClosed) {
+      return _activeLedgerStream!;
+    }
+
     // Merge multiple ledger doc listeners into a single map stream
     final controllers = <StreamSubscription>[];
     final Map<String, double> currentLedger = Map<String, double>.from(_cachedLedger);
-    late StreamController<Map<String, double>> controller;
 
-    controller = StreamController<Map<String, double>>(
-      onListen: () {
-        _activeLedgerController = controller;
-        if (currentLedger.isNotEmpty && !controller.isClosed) {
+    final controller = StreamController<Map<String, double>>.broadcast();
+    _activeLedgerController = controller;
+    _activeLedgerStream = controller.stream;
+    _activeLedgerKey = key;
+
+    for (final fid in friendUids) {
+      final cid = getChatId(myUid, fid);
+      final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
+        double balance = 0.0;
+        if (snap.exists) {
+          final data = snap.data() ?? {};
+          balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
+        }
+        final oldBalance = currentLedger[fid] ?? 0.0;
+        final existenceMatches = snap.exists == currentLedger.containsKey(fid);
+        if (existenceMatches && (oldBalance - balance).abs() < 0.001) {
+          // Balance already identical to cache: do not emit redundant event
+          return;
+        }
+        if (snap.exists) {
+          currentLedger[fid] = balance;
+        } else {
+          currentLedger.remove(fid);
+        }
+        _cachedLedger = Map<String, double>.from(currentLedger);
+        _saveLedgerToPrefs(_cachedLedger);
+        if (!controller.isClosed) {
           controller.add(Map<String, double>.from(currentLedger));
         }
-        for (final fid in friendUids) {
-          final cid = getChatId(myUid, fid);
-          final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
-            double balance = 0.0;
-            if (snap.exists) {
-              final data = snap.data() ?? {};
-              balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
-            }
-            final oldBalance = currentLedger[fid] ?? 0.0;
-            final existenceMatches = snap.exists == currentLedger.containsKey(fid);
-            if (existenceMatches && (oldBalance - balance).abs() < 0.001) {
-              // Balance already identical to cache: do not emit redundant event
-              return;
-            }
-            if (snap.exists) {
-              currentLedger[fid] = balance;
-            } else {
-              currentLedger.remove(fid);
-            }
-            _cachedLedger = Map<String, double>.from(currentLedger);
-            _saveLedgerToPrefs(_cachedLedger);
-            if (!controller.isClosed) {
-              controller.add(Map<String, double>.from(currentLedger));
-            }
-          });
-          controllers.add(sub);
-        }
-      },
-      onCancel: () {
-        if (_activeLedgerController == controller) {
-          _activeLedgerController = null;
-        }
-        for (final sub in controllers) {
-          sub.cancel();
-        }
-        controllers.clear();
-      },
-    );
+      });
+      controllers.add(sub);
+    }
+
+    controller.onCancel = () {
+      if (_activeLedgerController == controller) {
+        _activeLedgerController = null;
+        _activeLedgerStream = null;
+        _activeLedgerKey = null;
+      }
+      for (final sub in controllers) {
+        sub.cancel();
+      }
+      controllers.clear();
+    };
 
     return controller.stream;
   }

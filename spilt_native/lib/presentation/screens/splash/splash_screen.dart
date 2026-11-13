@@ -28,7 +28,6 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _controller;
   bool _soundPlayed = false;
   bool _animationCompleted = false;
-  bool _dataPrewarmed = false;
   bool _hasNavigated = false;
 
   static const MethodChannel _platformChannel = MethodChannel('com.spiltapp/share');
@@ -86,41 +85,29 @@ class _SplashScreenState extends State<SplashScreen>
         precacheImage(NetworkImage(user.photo), context).catchError((_) {});
       }
 
-      // Prewarm network data while splash animation is playing (1700ms window)
+      // Start live unread and ledger streams immediately at Second 0 behind splash
       final currentUser = AuthService.instance.currentUser;
-      if (currentUser != null) {
-        try {
-          final userDoc = await AuthService.instance
-              .getUser(currentUser.uid)
-              .timeout(const Duration(milliseconds: 1200));
-          if (userDoc != null && userDoc.phone.isNotEmpty) {
-            final friends = await FirestoreService.instance
-                .prewarmFriends(userDoc.uid)
-                .timeout(const Duration(milliseconds: 1200));
-            if (friends.isNotEmpty) {
-              await Future.wait([
-                FirestoreService.instance
-                    .prewarmLedger(userDoc.uid, friends)
-                    .timeout(const Duration(milliseconds: 1000), onTimeout: () {}),
-                UnreadService.instance
-                    .prewarmUnread(userDoc.uid, friends)
-                    .timeout(const Duration(milliseconds: 1000), onTimeout: () {}),
-              ]);
-              FirestoreService.instance.reSortHomeFriends();
-            }
-            FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
-          }
-        } catch (_) {}
+      if (currentUser != null && friends.isNotEmpty) {
+        UnreadService.instance.watchUnread(currentUser.uid, friends);
+        final friendUids = friends.map((f) => f.uid).toList()..sort();
+        FirestoreService.instance.ledgerStream(currentUser.uid, friendUids);
       }
-    } catch (_) {} finally {
-      _dataPrewarmed = true;
-      _tryNavigate();
-    }
+
+      // Concurrently enrich profiles in background without delaying splash
+      if (currentUser != null) {
+        unawaited(() async {
+          try {
+            await FirestoreService.instance.prewarmFriends(currentUser.uid).timeout(const Duration(milliseconds: 1200));
+            FCMService.instance.registerToken(currentUser.uid).catchError((_) {});
+          } catch (_) {}
+        }());
+      }
+    } catch (_) {}
   }
 
   void _tryNavigate() {
-    // Navigate once BOTH the splash animation is complete AND initial data is pre-warmed
-    if (!_hasNavigated && _animationCompleted && _dataPrewarmed && mounted) {
+    // Navigate immediately once the splash animation is complete
+    if (!_hasNavigated && _animationCompleted && mounted) {
       _hasNavigated = true;
       _navigateToDestination();
     }

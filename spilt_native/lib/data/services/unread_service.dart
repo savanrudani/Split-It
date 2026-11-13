@@ -44,6 +44,8 @@ class UnreadService {
   UnreadState get cachedState => _cachedState;
 
   StreamController<UnreadState>? _activeController;
+  Stream<UnreadState>? _activeStream;
+  String? _activeKey;
   void Function(String friendUid, int timestamp)? _onNotificationReceived;
   void Function(String friendUid, int timestamp)? _onFriendMarkedRead;
   void Function(Map<String, bool> unread, Map<String, int> lastMsg, Map<String, int> lastRead)? _onBulkStateUpdated;
@@ -231,8 +233,16 @@ class UnreadService {
       return Stream.value(_cachedState.loaded ? _cachedState : const UnreadState(loaded: true));
     }
 
+    final friendUids = friends.map((f) => f.uid).toList()..sort();
+    final key = '$myUid:${friendUids.join(',')}';
+    if (_activeStream != null && _activeKey == key && _activeController != null && !_activeController!.isClosed) {
+      return _activeStream!;
+    }
+
     final controller = StreamController<UnreadState>.broadcast();
     _activeController = controller;
+    _activeStream = controller.stream;
+    _activeKey = key;
     final List<StreamSubscription> subscriptions = [];
 
     // Pre-populate with in-memory cached state so emissions start with known timestamps
@@ -391,6 +401,8 @@ class UnreadService {
       initialSafetyTimer?.cancel();
       if (_activeController == controller) {
         _activeController = null;
+        _activeStream = null;
+        _activeKey = null;
         _onNotificationReceived = null;
         _onFriendMarkedRead = null;
         _onBulkStateUpdated = null;
