@@ -6,6 +6,35 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261113-02`
+* **Date**: 2026-11-13
+* **User Requirement**:
+  - Tapping a notification must reliably open that friend's chat screen directly (across closed, background, and foreground states).
+  - Opening the chat from a notification must immediately clear the unread red dot on the Home screen upon return.
+* **Root Causes & Design**:
+  - `_localNotifs.getNotificationAppLaunchDetails()` was not inspected during cold launch, causing notifications shown by local notifications to open the default Home screen instead of the chat.
+  - Payload parsing only checked `data['friendUid']` without fallbacks for `senderUid` or `fromUid`.
+  - `_openChatForFriendUid` waited on an asynchronous Firestore network request `getUser(friendUid)` instead of looking up the friend synchronously in the local pre-warmed cache first, creating race conditions and silent failures on startup.
+  - `UnreadService` lacked an explicit `markAsRead(friendUid)` method. `ChatScreen._markRead()` wrote to Firestore but left `_cachedState.unread[friendUid] = true` and `unread_map_cache` in SharedPreferences untouched. Returning to Home rendered the red dot from the still-true cache.
+* **Implementation Details**:
+  - In `spilt_native/lib/data/services/unread_service.dart`, implemented `markAsRead(friendUid)` which synchronously sets `unread[friendUid] = false`, updates `lastReadSeconds[friendUid] = now`, persists to SharedPreferences, and emits the updated state to listeners.
+  - Integrated `markAsRead()` into `ChatScreen._markRead()`, `_openChat()`, and `MainShell`'s chat back navigation.
+  - In `spilt_native/lib/data/services/fcm_service.dart`, added `getNotificationAppLaunchDetails()` checking on cold launch and added fallbacks (`friendUid ?? senderUid ?? fromUid`) across all listeners.
+  - In `spilt_native/lib/presentation/navigation/main_shell.dart`, optimized `_openChatForFriendUid` to immediately check in-memory `cachedHomeFriends` / `cachedFriends` for instant 0ms chat opening without network latency.
+  - Added `PageStorageKey('main_shell')` to `MainShell` in `main.dart` to prevent widget tree resets during auth user profile updates.
+* **Behavior Before**:
+  - Some notifications opened the Home screen; tapping a notification and viewing the chat left the red dot on the friend's avatar upon returning to Home.
+* **Behavior After**:
+  - Every notification tap reliably opens that friend's chat screen directly, and returning to Home immediately displays the friend with the unread red dot cleared.
+* **Tests Performed**:
+  - Dart analyze executed with 0 issues.
+  - Release APK built and installed onto physical device.
+  - User physically verified and confirmed the fix on device.
+* **Related Commit**: (Pending local commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261113-01`
 * **Date**: 2026-11-13
 * **User Requirement**:
@@ -26,7 +55,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Dart analyze executed (`Analyzing lib... No issues found!`).
   - Release APK built (`flutter build apk --release --target-platform android-arm64`) and installed on physical device.
   - User physically verified and confirmed the fix on device.
-* **Related Commit**: (Pending local commit)
+* **Related Commit**: fcec6df
 * **Remaining Limitations**: None.
 
 ---

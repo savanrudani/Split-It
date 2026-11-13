@@ -19,6 +19,7 @@ import '../../../data/models/message_model.dart';
 import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
+import '../../../data/services/unread_service.dart';
 import '../split/split_modal.dart';
 import 'widgets/chat_bottom_bar.dart';
 import 'widgets/delete_request_card.dart';
@@ -145,6 +146,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _markRead() async {
+    UnreadService.instance.markAsRead(widget.friend.uid);
     await FirestoreService.instance.markChatAsRead(widget.user.uid, widget.friend.uid);
   }
 

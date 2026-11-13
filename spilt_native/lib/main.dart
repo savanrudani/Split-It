@@ -135,6 +135,7 @@ class AuthGate extends StatelessWidget {
               FCMService.instance.registerToken(user.uid);
 
               return MainShell(
+                key: const PageStorageKey('main_shell'),
                 user: user,
                 onLogout: () async {
                   FCMService.instance.deleteToken(user.uid).catchError((_) {});

@@ -156,6 +156,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _openChat(FriendModel friend, [double? balance]) {
+    UnreadService.instance.markAsRead(friend.uid);
     setState(() {
       _activeChatFriend = friend;
       _activeChatBalance = balance;
@@ -164,6 +165,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _openChatForFriendUid(String friendUid) async {
     if (_activeChatFriend?.uid == friendUid) return;
+
+    // 1. Check in-memory pre-warmed cache first (synchronous, 0ms, works offline)
+    final cached = FirestoreService.instance.cachedHomeFriends ??
+        FirestoreService.instance.cachedFriends ??
+        [];
+    for (final f in cached) {
+      if (f.uid == friendUid) {
+        _openChat(f);
+        return;
+      }
+    }
+
+    // 2. Fallback: query Firestore if friend isn't in local cache yet
     try {
       final user = await FirestoreService.instance.getUser(friendUid);
       if (user != null && mounted) {
@@ -270,10 +284,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       friend: _activeChatFriend!,
                       friends: friends,
                       initialBalance: _activeChatBalance,
-                      onBack: () => setState(() {
-                        _activeChatFriend = null;
-                        _activeChatBalance = null;
-                      }),
+                      onBack: () {
+                        if (_activeChatFriend != null) {
+                          UnreadService.instance.markAsRead(_activeChatFriend!.uid);
+                        }
+                        setState(() {
+                          _activeChatFriend = null;
+                          _activeChatBalance = null;
+                        });
+                      },
                     ),
                   ),
 

@@ -45,6 +45,7 @@ class UnreadService {
 
   StreamController<UnreadState>? _activeController;
   void Function(String friendUid, int timestamp)? _onNotificationReceived;
+  void Function(String friendUid, int timestamp)? _onFriendMarkedRead;
   void Function(Map<String, bool> unread, Map<String, int> lastMsg, Map<String, int> lastRead)? _onBulkStateUpdated;
 
   /// Load cached unread & last message timestamps from persistent storage on startup or resume
@@ -124,6 +125,32 @@ class UnreadService {
     }
   }
 
+  /// Immediately clears the unread dot in-memory and in persistent cache when opening chat
+  void markAsRead(String friendUid) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final updatedUnread = Map<String, bool>.from(_cachedState.unread);
+    final updatedLastMsg = Map<String, int>.from(_cachedState.lastMsgSeconds);
+    final updatedLastRead = Map<String, int>.from(_cachedState.lastReadSeconds);
+
+    updatedUnread[friendUid] = false;
+    updatedLastRead[friendUid] = now;
+
+    _cachedState = UnreadState(
+      unread: Map.unmodifiable(updatedUnread),
+      lastMsgSeconds: Map.unmodifiable(updatedLastMsg),
+      lastReadSeconds: Map.unmodifiable(updatedLastRead),
+      loaded: true,
+    );
+    _saveToPrefs(updatedUnread, updatedLastMsg, updatedLastRead);
+    FirestoreService.instance.reSortHomeFriends();
+
+    if (_onFriendMarkedRead != null) {
+      _onFriendMarkedRead!(friendUid, now);
+    } else if (_activeController != null && !_activeController!.isClosed) {
+      _activeController!.add(_cachedState);
+    }
+  }
+
   /// Stream of unread state & last message timestamps for a list of friends
   Stream<UnreadState> watchUnread(String myUid, List<FriendModel> friends) {
     if (friends.isEmpty) {
@@ -158,6 +185,12 @@ class UnreadService {
     _onNotificationReceived = (friendUid, ts) {
       unreadMap[friendUid] = true;
       lastMsgMap[friendUid] = ts;
+      emitIfReady();
+    };
+
+    _onFriendMarkedRead = (friendUid, ts) {
+      unreadMap[friendUid] = false;
+      lastReadMap[friendUid] = ts;
       emitIfReady();
     };
 
@@ -252,6 +285,7 @@ class UnreadService {
       if (_activeController == controller) {
         _activeController = null;
         _onNotificationReceived = null;
+        _onFriendMarkedRead = null;
         _onBulkStateUpdated = null;
       }
       for (final sub in subscriptions) {

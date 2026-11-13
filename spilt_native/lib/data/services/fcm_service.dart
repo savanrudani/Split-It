@@ -54,8 +54,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
   debugPrint('[FCM] Background message received: data=${message.data}, notif=${message.notification?.title}');
 
-  final friendUid = message.data['friendUid'] as String?;
-  final myUid = message.data['recipientUid'] as String? ?? FirebaseAuth.instance.currentUser?.uid;
+  final friendUid = (message.data['friendUid'] ?? message.data['senderUid'] ?? message.data['fromUid']) as String?;
+  final myUid = (message.data['recipientUid'] ?? message.data['toUid']) as String? ?? FirebaseAuth.instance.currentUser?.uid;
   if (myUid != null && myUid.isNotEmpty && friendUid != null && friendUid.isNotEmpty) {
     try {
       final cid = getChatId(myUid, friendUid);
@@ -238,7 +238,7 @@ class FCMService {
 
     // 6. Background message tap (app was backgrounded and resumed)
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      final friendUid = message.data['friendUid'] as String?;
+      final friendUid = (message.data['friendUid'] ?? message.data['senderUid'] ?? message.data['fromUid']) as String?;
       if (friendUid != null && friendUid.isNotEmpty) {
         UnreadService.instance.updateFromNotification(friendUid);
         _handleNotificationOpen(friendUid);
@@ -248,12 +248,24 @@ class FCMService {
     // 7. Cold start message tap (app was closed when user tapped notification)
     final initialMessage = await _fcm.getInitialMessage();
     if (initialMessage != null) {
-      final friendUid = initialMessage.data['friendUid'] as String?;
+      final friendUid = (initialMessage.data['friendUid'] ?? initialMessage.data['senderUid'] ?? initialMessage.data['fromUid']) as String?;
       if (friendUid != null && friendUid.isNotEmpty) {
         UnreadService.instance.updateFromNotification(friendUid);
         _handleNotificationOpen(friendUid);
       }
     }
+
+    // 7b. Cold start from FlutterLocalNotifications tap
+    try {
+      final localLaunchDetails = await _localNotifs.getNotificationAppLaunchDetails();
+      if (localLaunchDetails != null && localLaunchDetails.didNotificationLaunchApp) {
+        final payload = localLaunchDetails.notificationResponse?.payload;
+        if (payload != null && payload.isNotEmpty) {
+          UnreadService.instance.updateFromNotification(payload);
+          _handleNotificationOpen(payload);
+        }
+      }
+    } catch (_) {}
 
     // 8. Auto-listen for FCM token refresh
     _fcm.onTokenRefresh.listen((newToken) {
