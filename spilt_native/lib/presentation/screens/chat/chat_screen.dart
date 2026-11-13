@@ -18,6 +18,7 @@ import '../../../data/models/friend_model.dart';
 import '../../../data/models/message_model.dart';
 import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/services/fcm_service.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/unread_service.dart';
 import '../split/split_modal.dart';
@@ -59,15 +60,19 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   List<UPIAppInfo> _installedApps = [];
 
   // Read receipts tracking
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _chatReadsSub;
+  StreamSubscription<List<MessageModel>>? _messagesSub;
   int _friendLastRead = 0;
   int _friendLastDelivered = 0;
+
+  // Foreground / lifecycle tracking
+  bool _isAppResumed = true;
 
   // Reminder cooldown
   bool _isRemindCooldown = false;
@@ -85,6 +90,7 @@ class _ChatScreenState extends State<ChatScreen> {
   // Request Money Modal
   final _requestAmountController = TextEditingController();
   final _requestNoteController = TextEditingController();
+  final _requestAmountFocusNode = FocusNode();
   bool _showRequestModal = false;
   String _requestMoneyError = '';
   final _requestShakeKey = GlobalKey<ShakeWidgetState>();
@@ -117,8 +123,22 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    FCMService.instance.activeChatFriendUid = widget.friend.uid;
+
     _ledgerStream = FirestoreService.instance.ledgerStream(widget.user.uid, [widget.friend.uid]);
     _messagesStream = FirestoreService.instance.messagesStream(_chatId);
+
+    // Auto-mark read when new messages arrive live while chat is open in the foreground
+    _messagesSub = _messagesStream.listen((messages) {
+      final isForeground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (!mounted || !_isAppResumed || !isForeground) return;
+      if (messages.isEmpty) return;
+      if (messages.last.senderUid == widget.friend.uid) {
+        _markRead();
+      }
+    });
+
     _loadUPIApps();
     _markRead();
     _listenFriendReadReceipts();
@@ -127,13 +147,33 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final isForeground = (state == AppLifecycleState.resumed);
+    _isAppResumed = isForeground;
+
+    if (isForeground) {
+      FCMService.instance.activeChatFriendUid = widget.friend.uid;
+      _markRead();
+    } else {
+      // App is minimized, hidden, in app-switcher, or in background
+      FCMService.instance.activeChatFriendUid = null;
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (FCMService.instance.activeChatFriendUid == widget.friend.uid) {
+      FCMService.instance.activeChatFriendUid = null;
+    }
+    _messagesSub?.cancel();
     _chatReadsSub?.cancel();
     _cooldownTimer?.cancel();
     _textController.dispose();
     _scrollController.dispose();
     _requestAmountController.dispose();
     _requestNoteController.dispose();
+    _requestAmountFocusNode.dispose();
     _cashAmountController.dispose();
     _partialPayController.dispose();
     _deleteReasonController.dispose();
@@ -271,8 +311,8 @@ class _ChatScreenState extends State<ChatScreen> {
     if (msg.senderUid != widget.user.uid) return 'received';
     final sec = (msg.createdAt?.millisecondsSinceEpoch ?? 0) ~/ 1000;
     if (sec <= 0) return 'sending';
-    if (_friendLastRead > 0 && sec <= _friendLastRead) return 'seen';
-    if (_friendLastDelivered > 0 && sec <= _friendLastDelivered) return 'delivered';
+    if (_friendLastRead > 0 && sec <= (_friendLastRead + 5)) return 'seen';
+    if (_friendLastDelivered > 0 && sec <= (_friendLastDelivered + 5)) return 'delivered';
     return 'sent';
   }
 
@@ -361,6 +401,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     final note = _requestNoteController.text.trim();
 
+    _requestAmountFocusNode.unfocus();
     setState(() {
       _showRequestModal = false;
       _requestMoneyError = '';
@@ -477,10 +518,26 @@ class _ChatScreenState extends State<ChatScreen> {
 
     try {
       final amt = msg.amount ?? 0.0;
+      final amtStr = amt % 1 == 0 ? amt.toInt().toString() : amt.toStringAsFixed(2);
       await FirestoreService.instance.updateMessage(_chatId, msg.id, {
         'disputed': true,
         'disputeText': '${widget.user.name} did not receive ₹${amt.toStringAsFixed(2)} — please check your payment app.',
       });
+
+      // Dispatch push notification to payer that receiver claims payment was not received
+      if (msg.senderUid.isNotEmpty) {
+        FCMService.instance.sendNotificationToUser(
+          recipientUid: msg.senderUid,
+          title: 'Payment Not Received',
+          body: '${widget.user.name} reported they haven\'t received ₹$amtStr. Please verify or retry payment.',
+          data: {
+            'friendUid': widget.user.uid,
+            'recipientUid': msg.senderUid,
+            'msgId': msg.id,
+            'type': 'paymentDispute',
+          },
+        );
+      }
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -510,6 +567,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 return;
               }
               if (_showRequestModal) {
+                _requestAmountFocusNode.unfocus();
                 setState(() => _showRequestModal = false);
                 return;
               }
@@ -778,18 +836,32 @@ class _ChatScreenState extends State<ChatScreen> {
                         isBusy: _isBusy,
                         onPayTap: () => _openPaymentSheet(balance.abs()),
                         onRemindTap: () => _handleRemind(balance),
-                        onRequestTap: () => setState(() {
-                          _requestMoneyError = '';
-                          _showRequestModal = true;
-                        }),
-                        onPartialPayTap: () => setState(() {
-                          _partialPayError = '';
-                          _showPartialModal = true;
-                        }),
-                        onSettleTap: () => setState(() {
-                          _cashSettleError = '';
-                          _showCashModal = true;
-                        }),
+                        onRequestTap: () {
+                          FocusScope.of(context).unfocus();
+                          setState(() {
+                            _requestMoneyError = '';
+                            _showRequestModal = true;
+                          });
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _showRequestModal) {
+                              _requestAmountFocusNode.requestFocus();
+                            }
+                          });
+                        },
+                        onPartialPayTap: () {
+                          FocusScope.of(context).unfocus();
+                          setState(() {
+                            _partialPayError = '';
+                            _showPartialModal = true;
+                          });
+                        },
+                        onSettleTap: () {
+                          FocusScope.of(context).unfocus();
+                          setState(() {
+                            _cashSettleError = '';
+                            _showCashModal = true;
+                          });
+                        },
                         onSend: _handleSendMessage,
                       );
                     },
@@ -2090,127 +2162,143 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildRequestMoneyModal() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      color: Colors.black54,
-      alignment: Alignment.center,
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          width: 320,
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF141416) : Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: isDark ? Border.all(color: AppColors.borderDark) : null,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Request Money',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : Colors.black,
-                ),
+    return GestureDetector(
+      onTap: () {
+        _requestAmountFocusNode.unfocus();
+        setState(() {
+          _showRequestModal = false;
+          _requestMoneyError = '';
+        });
+      },
+      child: Container(
+        color: Colors.black54,
+        alignment: Alignment.center,
+        child: GestureDetector(
+          onTap: () {}, // Intercept taps inside modal so it doesn't dismiss
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              width: 320,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141416) : Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: isDark ? Border.all(color: AppColors.borderDark) : null,
               ),
-              const SizedBox(height: 14),
-              ShakeWidget(
-                key: _requestShakeKey,
-                child: TextField(
-                  controller: _requestAmountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  autofocus: true,
-                  style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
-                  decoration: InputDecoration(
-                    prefixText: '₹ ',
-                    prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
-                    hintText: '0.00',
-                    hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
-                    filled: true,
-                    fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
-                    ),
-                  ),
-                ),
-              ),
-              if (_requestMoneyError.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _requestMoneyError,
-                  style: const TextStyle(
-                    color: Color(0xFFEF4444),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              TextField(
-                controller: _requestNoteController,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black),
-                decoration: InputDecoration(
-                  hintText: 'Note (optional)',
-                  hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
-                  filled: true,
-                  fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => setState(() {
-                        _showRequestModal = false;
-                        _requestMoneyError = '';
-                      }),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: isDark ? Colors.white70 : Colors.black87,
-                        side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Text('Cancel'),
+                  Text(
+                    'Request Money',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _handleSendMoneyRequest,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDark ? Colors.white : Colors.black,
-                        foregroundColor: isDark ? Colors.black : Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  const SizedBox(height: 14),
+                  ShakeWidget(
+                    key: _requestShakeKey,
+                    child: TextField(
+                      controller: _requestAmountController,
+                      focusNode: _requestAmountFocusNode,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      autofocus: true,
+                      style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
+                      decoration: InputDecoration(
+                        prefixText: '₹ ',
+                        prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
+                        hintText: '0.00',
+                        hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                        ),
                       ),
-                      child: const Text('Send', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
+                  ),
+                  if (_requestMoneyError.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _requestMoneyError,
+                      style: const TextStyle(
+                        color: Color(0xFFEF4444),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _requestNoteController,
+                    style: TextStyle(color: isDark ? Colors.white : Colors.black),
+                    decoration: InputDecoration(
+                      hintText: 'Note (optional)',
+                      hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
+                      filled: true,
+                      fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            _requestAmountFocusNode.unfocus();
+                            setState(() {
+                              _showRequestModal = false;
+                              _requestMoneyError = '';
+                            });
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                            side: BorderSide(color: isDark ? AppColors.borderDark : const Color(0xFFE0E0E0)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _handleSendMoneyRequest,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isDark ? Colors.white : Colors.black,
+                            foregroundColor: isDark ? Colors.black : Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Send', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

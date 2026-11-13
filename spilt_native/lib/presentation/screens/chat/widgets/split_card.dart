@@ -92,7 +92,14 @@ class _SplitCardState extends State<SplitCard> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final double total = msg.total ?? 0.0;
-    final double myShare = msg.myShare ?? (total / (msg.allParticipants.isNotEmpty ? msg.allParticipants.length : 2));
+    final int pCount = msg.allParticipants.isNotEmpty ? msg.allParticipants.length : 2;
+
+    // Perspective-aware share:
+    // If viewing as the creator (isMe): display creator's own share.
+    // If viewing as the participant friend (!isMe): display that friend's share.
+    final double myShare = widget.isMe
+        ? (msg.creatorShare ?? (pCount == 2 && msg.friendShare != null ? (total - msg.friendShare!) : (msg.myShare ?? (total / pCount))))
+        : (msg.friendShare ?? msg.myShare ?? (total / pCount));
 
     return Align(
       alignment: widget.isMe ? Alignment.centerRight : Alignment.centerLeft,

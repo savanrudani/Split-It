@@ -816,7 +816,7 @@ class FirestoreService {
     return ref;
   }
 
-  void _sendNotificationForMessage(String cid, Map<String, dynamic> data, String msgId) {
+  void _sendNotificationForMessage(String cid, Map<String, dynamic> data, String msgId) async {
     try {
       final senderUid = data['senderUid'] as String?;
       final senderName = data['senderName'] as String? ?? 'SplitIt';
@@ -830,26 +830,45 @@ class FirestoreService {
       final recipientUid = parts[0] == senderUid ? parts[1] : parts[0];
       if (recipientUid.isEmpty) return;
 
+      String formatAmount(dynamic amt) {
+        if (amt == null) return '';
+        if (amt is num) {
+          return amt % 1 == 0 ? '₹${amt.toInt()}' : '₹${amt.toStringAsFixed(2)}';
+        }
+        return '₹$amt';
+      }
+
       String body;
       switch (type) {
         case 'text':
           body = text?.isNotEmpty == true ? text! : 'New message';
           break;
         case 'split':
-          body = '🧾 Created a split';
+          final splitName = data['splitName'] as String?;
+          final amt = data['total'] ?? data['amount'];
+          final amtStr = amt != null ? ' (${formatAmount(amt)})' : '';
+          body = '🧾 Created split${splitName != null && splitName.isNotEmpty ? ': $splitName' : ''}$amtStr';
           break;
         case 'pendingPayment':
-          body = '💳 Sent a payment';
+          final amt = data['amount'];
+          body = '💳 Sent payment of ${formatAmount(amt)} (awaiting confirmation)';
           break;
         case 'payment':
-          body = '✅ Payment confirmed';
+          final amt = data['amount'];
+          final method = data['method'] as String?;
+          if (method == 'cash') {
+            body = '🤝 Settled ${formatAmount(amt)}';
+          } else {
+            body = '✅ Payment of ${formatAmount(amt)} confirmed';
+          }
           break;
         case 'moneyRequest':
-          final amount = data['amount'];
-          body = amount != null ? '📩 Requested ₹$amount' : '📩 Requested money';
+          final amt = data['amount'];
+          body = '📩 Requested ${formatAmount(amt)}';
           break;
         case 'paymentRequest':
-          body = '🔔 Payment reminder';
+          final amt = data['amount'];
+          body = '🔔 Payment reminder for ${formatAmount(amt)}';
           break;
         default:
           body = text?.isNotEmpty == true ? text! : 'New message';

@@ -159,6 +159,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _openChat(FriendModel friend, [double? balance]) {
     UnreadService.instance.markAsRead(friend.uid);
+    FirestoreService.instance.markChatAsRead(widget.user.uid, friend.uid);
     setState(() {
       _activeChatFriend = friend;
       _activeChatBalance = balance;
@@ -166,7 +167,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _openChatForFriendUid(String friendUid) async {
-    if (_activeChatFriend?.uid == friendUid) return;
+    if (_activeChatFriend?.uid == friendUid) {
+      UnreadService.instance.markAsRead(friendUid);
+      FirestoreService.instance.markChatAsRead(widget.user.uid, friendUid);
+      return;
+    }
 
     // 1. Check in-memory pre-warmed cache first (synchronous, 0ms, works offline)
     final cached = FirestoreService.instance.cachedHomeFriends ??
@@ -282,6 +287,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 if (_activeChatFriend != null)
                   Positioned.fill(
                     child: ChatScreen(
+                      key: ValueKey(_activeChatFriend!.uid),
                       user: widget.user,
                       friend: _activeChatFriend!,
                       friends: friends,

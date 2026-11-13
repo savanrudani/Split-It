@@ -6,6 +6,41 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261114-01`
+* **Date**: 2026-11-14
+* **User Requirement**:
+  - Fix read receipt synchronization when opening a chat from an Android notification.
+  - Provide contextual, informative notification titles and formatted amounts for settlements (`"{Name} settled ₹{amount}"`), payment reminders, splits, and money requests.
+  - Send a push notification to the payer when the receiver taps "✕ Not Received" on a pending payment card (`"Payment Not Received: {Name} reported they haven't received ₹{amount}"`).
+  - Automatically transfer keyboard cursor focus from the chat message input directly to the amount field when opening the Request Money modal.
+  - Fix the split card perspective in chat so that "Your share" shows the viewer's own share (`creatorShare` for the creator, `friendShare` for the participant) rather than displaying the friend's share to both users.
+  - Ensure background/minimized apps reliably receive push notifications and do not trigger premature double green ticks.
+* **Root Causes & Design**:
+  - Notification tap read receipt: `_openChatForFriendUid` returned early if the active friend matched, and lacked explicit Firestore `markChatAsRead` synchronization. `ChatScreen` lacked a dynamic value key in `MainShell`.
+  - Notification formatting: `_sendNotificationForMessage` hardcoded generic strings like `"Payment confirmed"` for all `payment` types without amount context.
+  - Payment dispute: `_handlePaymentDisputed` only updated Firestore document state without notifying the payer.
+  - Request focus: `autofocus: true` does not unfocus an already-focused text field in Flutter; focus remained trapped in the underlying chat text field.
+  - Split card share: `SplitCard` always read `msg.myShare`, which was written with `friendShare`, causing creators to see the friend's share as their own.
+  - Background live chat: App lifecycle state wasn't invalidating `activeChatFriendUid` on `hidden` or `paused` states, allowing background Firestore streams to auto-mark read and suppress notifications.
+* **Implementation Details**:
+  - In `spilt_native/lib/presentation/navigation/main_shell.dart`, explicitly invoked `FirestoreService.markChatAsRead` on chat open and assigned `ValueKey(_activeChatFriend!.uid)` to `ChatScreen`.
+  - In `spilt_native/lib/data/services/firestore_service.dart`, formatted contextual notification titles and amounts for settle (`"🤝 Settled ₹{amount}"`), reminders, and splits. Removed flawed sender-side push suppression so FCM pushes are always delivered when the recipient is backgrounded.
+  - In `spilt_native/lib/presentation/screens/chat/chat_screen.dart`, added `_requestAmountFocusNode` to shift focus on Request tap; added dispute notification dispatch in `_handlePaymentDisputed`; and updated `didChangeAppLifecycleState` to invalidate `activeChatFriendUid` and prevent background `_markRead()` executions.
+  - In `spilt_native/lib/presentation/screens/chat/widgets/split_card.dart`, implemented perspective-aware share calculation (`creatorShare` for `widget.isMe`, `friendShare` for `!widget.isMe`).
+* **Behavior Before**:
+  - Notification opens didn't always update read receipts. Settle notifications said generic "Payment confirmed". Tapping Request left the cursor in the message field. Split cards showed the friend's share to the creator. Backgrounded apps sometimes fired double green ticks or suppressed push notifications.
+* **Behavior After**:
+  - Notification opens sync read receipts immediately. Settle and reminder notifications include amounts and descriptive action texts. Rejections notify the payer. Cursor jumps to the amount field on Request tap. Split cards show each user's exact share. Backgrounded apps reliably receive notifications and never trigger premature green ticks.
+* **Tests Performed**:
+  - Static analysis (`flutter analyze`): 0 issues found.
+  - Release APK built and installed to OnePlus 12R via ADB.
+  - Verified on-device that Request button focus, notification titles, and split card share calculations function properly.
+* **Related Commit**: `0edf6ae`
+* **Remaining Limitations**:
+  - The live chat simultaneous dual-screen read receipt behavior is not completely solved and will be resolved in the next commit with physical dual-device verification.
+
+---
+
 ### Task ID: `TASK-20261113-04`
 * **Date**: 2026-11-13
 * **User Requirement**:

@@ -199,6 +199,9 @@ class FCMService {
   String? _pendingFriendUid;
   void Function(String friendUid)? onNotificationTap;
 
+  /// Currently open chat friend UID (to suppress in-chat notification popups while talking live)
+  String? activeChatFriendUid;
+
   // Cached OAuth2 access token
   String? _accessToken;
   int _tokenExpiry = 0;
@@ -278,6 +281,12 @@ class FCMService {
       }
 
       debugPrint('[FCM] Foreground message received: title=$title, body=$body');
+
+      // If user is actively inside this chat right now, suppress foreground banner
+      if (friendUid != null && friendUid == activeChatFriendUid) {
+        debugPrint('[FCM] Suppressed foreground notification because chat with $friendUid is active');
+        return;
+      }
 
       if (body.isNotEmpty || title != 'SplitIt') {
         _localNotifs.show(
@@ -504,6 +513,7 @@ class FCMService {
               'default_vibrate_timings': true,
               'notification_priority': 'PRIORITY_MAX',
               'visibility': 'PUBLIC',
+              'icon': 'ic_launcher',
             },
           },
         },
