@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/fcm_service.dart';
 import '../../../data/services/firestore_service.dart';
+import '../../../data/services/unread_service.dart';
 import '../../../main.dart';
 
 /// Cold-launch splash screen with exact vector reconstruction of the SpiltPay card logo.
@@ -85,18 +86,31 @@ class _SplashScreenState extends State<SplashScreen>
         precacheImage(NetworkImage(user.photo), context).catchError((_) {});
       }
 
-      // Background network prewarm with short timeout so splash NEVER hangs on slow network
+      // Prewarm network data while splash animation is playing (1700ms window)
       final currentUser = AuthService.instance.currentUser;
       if (currentUser != null) {
-        unawaited(() async {
-          try {
-            final userDoc = await AuthService.instance.getUser(currentUser.uid).timeout(const Duration(seconds: 2));
-            if (userDoc != null && userDoc.phone.isNotEmpty) {
-              await FirestoreService.instance.prewarmFriends(userDoc.uid).timeout(const Duration(seconds: 2));
-              FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
+        try {
+          final userDoc = await AuthService.instance
+              .getUser(currentUser.uid)
+              .timeout(const Duration(milliseconds: 1200));
+          if (userDoc != null && userDoc.phone.isNotEmpty) {
+            final friends = await FirestoreService.instance
+                .prewarmFriends(userDoc.uid)
+                .timeout(const Duration(milliseconds: 1200));
+            if (friends.isNotEmpty) {
+              await Future.wait([
+                FirestoreService.instance
+                    .prewarmLedger(userDoc.uid, friends)
+                    .timeout(const Duration(milliseconds: 1000), onTimeout: () {}),
+                UnreadService.instance
+                    .prewarmUnread(userDoc.uid, friends)
+                    .timeout(const Duration(milliseconds: 1000), onTimeout: () {}),
+              ]);
+              FirestoreService.instance.reSortHomeFriends();
             }
-          } catch (_) {}
-        }());
+            FCMService.instance.registerToken(userDoc.uid).catchError((_) {});
+          }
+        } catch (_) {}
       }
     } catch (_) {} finally {
       _dataPrewarmed = true;

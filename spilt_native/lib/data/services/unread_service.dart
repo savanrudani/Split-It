@@ -151,6 +151,80 @@ class UnreadService {
     }
   }
 
+  /// Pre-warms unread status and latest message timestamps during startup
+  Future<void> prewarmUnread(String myUid, List<FriendModel> friends) async {
+    if (friends.isEmpty) return;
+    try {
+      final Map<String, bool> unreadMap = Map.from(_cachedState.unread);
+      final Map<String, int> lastMsgMap = Map.from(_cachedState.lastMsgSeconds);
+      final Map<String, int> lastReadMap = Map.from(_cachedState.lastReadSeconds);
+
+      final futures = friends.map((f) async {
+        final cid = getChatId(myUid, f.uid);
+        try {
+          final readDocFuture = _db
+              .collection('chatReads')
+              .doc('${cid}_$myUid')
+              .get()
+              .timeout(const Duration(milliseconds: 1500));
+          final msgQueryFuture = _db
+              .collection('chats')
+              .doc(cid)
+              .collection('messages')
+              .orderBy('createdAt', descending: true)
+              .limit(1)
+              .get()
+              .timeout(const Duration(milliseconds: 1500));
+
+          final results = await Future.wait([readDocFuture, msgQueryFuture]);
+          final readSnap = results[0] as DocumentSnapshot<Map<String, dynamic>>;
+          final msgSnap = results[1] as QuerySnapshot<Map<String, dynamic>>;
+
+          int lastReadSec = 0;
+          if (readSnap.exists) {
+            final lr = readSnap.data()?['lastRead'];
+            if (lr is Timestamp) {
+              lastReadSec = lr.seconds;
+            } else if (lr is DateTime) {
+              lastReadSec = lr.millisecondsSinceEpoch ~/ 1000;
+            }
+          }
+          lastReadMap[f.uid] = lastReadSec;
+
+          if (msgSnap.docs.isNotEmpty) {
+            final msgData = msgSnap.docs.first.data();
+            final ts = msgData['createdAt'];
+            int msgSec = 0;
+            if (ts is Timestamp) {
+              msgSec = ts.seconds;
+            } else if (ts is DateTime) {
+              msgSec = ts.millisecondsSinceEpoch ~/ 1000;
+            }
+            lastMsgMap[f.uid] = msgSec;
+
+            final senderUid = msgData['senderUid'] as String? ?? '';
+            final isFromFriend = senderUid == f.uid;
+            final isAfterRead = msgSec > lastReadSec;
+            unreadMap[f.uid] = isFromFriend && isAfterRead;
+          } else {
+            unreadMap[f.uid] = false;
+          }
+        } catch (_) {}
+      });
+
+      await Future.wait(futures);
+
+      _cachedState = UnreadState(
+        unread: Map.unmodifiable(unreadMap),
+        lastMsgSeconds: Map.unmodifiable(lastMsgMap),
+        lastReadSeconds: Map.unmodifiable(lastReadMap),
+        loaded: true,
+      );
+      _saveToPrefs(unreadMap, lastMsgMap, lastReadMap);
+      FirestoreService.instance.reSortHomeFriends();
+    } catch (_) {}
+  }
+
   /// Stream of unread state & last message timestamps for a list of friends
   Stream<UnreadState> watchUnread(String myUid, List<FriendModel> friends) {
     if (friends.isEmpty) {
@@ -168,19 +242,47 @@ class UnreadService {
     final Map<String, Map<String, dynamic>?> latestMsgDataMap = {};
     final Set<String> loadedFriends = {};
 
+    Timer? initialSafetyTimer;
+    bool hasTimedOut = false;
+
+    bool hasStateChanged(UnreadState a, UnreadState b) {
+      if (!a.loaded && b.loaded) return true;
+      if (a.unread.length != b.unread.length) return true;
+      for (final e in b.unread.entries) {
+        if (a.unread[e.key] != e.value) return true;
+      }
+      if (a.lastMsgSeconds.length != b.lastMsgSeconds.length) return true;
+      for (final e in b.lastMsgSeconds.entries) {
+        if (a.lastMsgSeconds[e.key] != e.value) return true;
+      }
+      return false;
+    }
+
     void emitIfReady() {
       if (controller.isClosed) return;
+      final isInitialLoading = loadedFriends.length < friends.length && !hasTimedOut;
+      if (isInitialLoading) {
+        // Gathering initial friend states: do not spam UI with intermediate partial re-sorts
+        return;
+      }
       final state = UnreadState(
         unread: Map.unmodifiable(unreadMap),
         lastMsgSeconds: Map.unmodifiable(lastMsgMap),
         lastReadSeconds: Map.unmodifiable(lastReadMap),
-        loaded: loadedFriends.length >= friends.length,
+        loaded: loadedFriends.length >= friends.length || hasTimedOut,
       );
-      _cachedState = state;
-      _saveToPrefs(unreadMap, lastMsgMap, lastReadMap);
-      FirestoreService.instance.reSortHomeFriends();
-      controller.add(state);
+      if (hasStateChanged(_cachedState, state)) {
+        _cachedState = state;
+        _saveToPrefs(unreadMap, lastMsgMap, lastReadMap);
+        FirestoreService.instance.reSortHomeFriends();
+        controller.add(state);
+      }
     }
+
+    initialSafetyTimer = Timer(const Duration(milliseconds: 600), () {
+      hasTimedOut = true;
+      emitIfReady();
+    });
 
     _onNotificationReceived = (friendUid, ts) {
       unreadMap[friendUid] = true;
@@ -202,6 +304,10 @@ class UnreadService {
     };
 
     void evaluateFriend(String friendUid) {
+      if (!latestMsgDataMap.containsKey(friendUid)) {
+        // Message listener has not arrived yet: preserve cached unread & lastMsg values!
+        return;
+      }
       final latest = latestMsgDataMap[friendUid];
       if (latest == null) {
         unreadMap[friendUid] = false;
@@ -282,6 +388,7 @@ class UnreadService {
     }
 
     controller.onCancel = () {
+      initialSafetyTimer?.cancel();
       if (_activeController == controller) {
         _activeController = null;
         _onNotificationReceived = null;

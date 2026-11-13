@@ -50,6 +50,7 @@ class FirestoreService {
 
   Map<String, double> _cachedLedger = {};
   Map<String, double> get cachedLedger => _cachedLedger;
+  StreamController<Map<String, double>>? _activeLedgerController;
 
   /// Sort Home friends:
   /// Group 1 (Top Group):
@@ -167,6 +168,7 @@ class FirestoreService {
   Future<void> loadFriendsFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final str = prefs.getString('cached_enriched_friends');
       if (str != null) {
         final decoded = jsonDecode(str) as List<dynamic>;
@@ -196,10 +198,14 @@ class FirestoreService {
   Future<void> loadLedgerFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final str = prefs.getString('cached_ledger_map');
       if (str != null) {
         final decoded = jsonDecode(str) as Map<String, dynamic>;
         _cachedLedger = decoded.map((k, v) => MapEntry(k, (v as num).toDouble()));
+        if (_activeLedgerController != null && !_activeLedgerController!.isClosed) {
+          _activeLedgerController!.add(Map<String, double>.from(_cachedLedger));
+        }
       }
     } catch (_) {}
   }
@@ -211,6 +217,34 @@ class FirestoreService {
         await prefs.setString('cached_ledger_map', jsonEncode(ledger));
       } catch (_) {}
     }());
+  }
+
+  /// Pre-warms ledger balances during startup so Home renders with up-to-date amounts
+  Future<void> prewarmLedger(String myUid, List<FriendModel> friends) async {
+    if (friends.isEmpty) return;
+    try {
+      final Map<String, double> ledger = Map.from(_cachedLedger);
+      final futures = friends.map((f) async {
+        final cid = getChatId(myUid, f.uid);
+        try {
+          final snap = await _db
+              .collection('ledger')
+              .doc(cid)
+              .get()
+              .timeout(const Duration(milliseconds: 1500));
+          if (snap.exists) {
+            final data = snap.data() ?? {};
+            ledger[f.uid] = (data[myUid] as num?)?.toDouble() ?? 0.0;
+          } else {
+            ledger.remove(f.uid);
+          }
+        } catch (_) {}
+      });
+      await Future.wait(futures);
+      _cachedLedger = ledger;
+      _saveLedgerToPrefs(ledger);
+      reSortHomeFriends();
+    } catch (_) {}
   }
 
   /// Pre-warms split frequencies when the app starts so Create Split displays immediately
@@ -365,8 +399,7 @@ class FirestoreService {
           _cachedFriends = enriched;
           _cachedHomeFriends = sortHomeFriends(enriched);
           _cachedSplitFriends = sortSplitFriends(enriched);
-      _saveFriendsToPrefs(enriched);
-          _saveFriendsToPrefs(enriched);
+          _saveFriendsToPrefs(_cachedHomeFriends ?? enriched);
         } catch (_) {}
       }());
 
@@ -439,8 +472,8 @@ class FirestoreService {
       _cachedFriends = enriched;
       _cachedHomeFriends = sortHomeFriends(enriched);
       _cachedSplitFriends = sortSplitFriends(enriched);
-      _saveFriendsToPrefs(enriched);
-      return enriched;
+      _saveFriendsToPrefs(_cachedHomeFriends ?? enriched);
+      return _cachedHomeFriends ?? enriched;
     });
   }
 
@@ -647,15 +680,25 @@ class FirestoreService {
 
     controller = StreamController<Map<String, double>>(
       onListen: () {
+        _activeLedgerController = controller;
         if (currentLedger.isNotEmpty && !controller.isClosed) {
           controller.add(Map<String, double>.from(currentLedger));
         }
         for (final fid in friendUids) {
           final cid = getChatId(myUid, fid);
           final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
+            double balance = 0.0;
             if (snap.exists) {
               final data = snap.data() ?? {};
-              final balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
+              balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
+            }
+            final oldBalance = currentLedger[fid] ?? 0.0;
+            final existenceMatches = snap.exists == currentLedger.containsKey(fid);
+            if (existenceMatches && (oldBalance - balance).abs() < 0.001) {
+              // Balance already identical to cache: do not emit redundant event
+              return;
+            }
+            if (snap.exists) {
               currentLedger[fid] = balance;
             } else {
               currentLedger.remove(fid);
@@ -670,6 +713,9 @@ class FirestoreService {
         }
       },
       onCancel: () {
+        if (_activeLedgerController == controller) {
+          _activeLedgerController = null;
+        }
         for (final sub in controllers) {
           sub.cancel();
         }

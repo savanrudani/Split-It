@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/friend_model.dart';
+import 'firestore_service.dart';
 import 'unread_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
@@ -55,7 +57,18 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('[FCM] Background message received: data=${message.data}, notif=${message.notification?.title}');
 
   final friendUid = (message.data['friendUid'] ?? message.data['senderUid'] ?? message.data['fromUid']) as String?;
-  final myUid = (message.data['recipientUid'] ?? message.data['toUid']) as String? ?? FirebaseAuth.instance.currentUser?.uid;
+  String? myUid = (message.data['recipientUid'] ?? message.data['toUid']) as String? ?? FirebaseAuth.instance.currentUser?.uid;
+  if (myUid == null || myUid.isEmpty) {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final userStr = prefs.getString('cached_user_profile');
+      if (userStr != null) {
+        final decoded = jsonDecode(userStr) as Map<String, dynamic>;
+        myUid = decoded['uid'] as String?;
+      }
+    } catch (_) {}
+  }
   if (myUid != null && myUid.isNotEmpty && friendUid != null && friendUid.isNotEmpty) {
     try {
       final cid = getChatId(myUid, friendUid);
@@ -69,6 +82,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
+
+      // 1. Update last message timestamp & unread indicator
       final lastMsgStr = prefs.getString('last_msg_map_cache');
       final unreadStr = prefs.getString('unread_map_cache');
       Map<String, int> lastMsg = {};
@@ -85,6 +100,52 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       unread[friendUid] = true;
       await prefs.setString('last_msg_map_cache', jsonEncode(lastMsg));
       await prefs.setString('unread_map_cache', jsonEncode(unread));
+
+      // 2. Sync authoritative ledger balance from Firestore in the background
+      final ledgerStr = prefs.getString('cached_ledger_map');
+      Map<String, double> ledgerMap = {};
+      if (ledgerStr != null) {
+        final decoded = jsonDecode(ledgerStr) as Map<String, dynamic>;
+        ledgerMap = decoded.map((k, v) => MapEntry(k, (v as num).toDouble()));
+      }
+
+      try {
+        final cid = getChatId(myUid, friendUid);
+        final ledgerDoc = await FirebaseFirestore.instance
+            .collection('ledger')
+            .doc(cid)
+            .get()
+            .timeout(const Duration(seconds: 4));
+        if (ledgerDoc.exists) {
+          final data = ledgerDoc.data() ?? {};
+          final balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
+          ledgerMap[friendUid] = balance;
+        } else {
+          ledgerMap.remove(friendUid);
+        }
+        await prefs.setString('cached_ledger_map', jsonEncode(ledgerMap));
+      } catch (e) {
+        debugPrint('[FCM] Error fetching ledger in background: $e');
+      }
+
+      // 3. Pre-sort cached friends so cold launch renders instantly with zero jump
+      final friendsStr = prefs.getString('cached_enriched_friends');
+      if (friendsStr != null) {
+        final decoded = jsonDecode(friendsStr) as List<dynamic>;
+        final friends = decoded
+            .map((e) => FriendModel.fromJsonMap(e as Map<String, dynamic>))
+            .toList();
+        if (friends.isNotEmpty) {
+          final unreadState = UnreadState(
+            unread: Map.unmodifiable(unread),
+            lastMsgSeconds: Map.unmodifiable(lastMsg),
+            loaded: true,
+          );
+          final sorted = FirestoreService.instance.sortHomeFriends(friends, unreadState, ledgerMap);
+          final jsonList = sorted.map((f) => f.toJsonMap()).toList();
+          await prefs.setString('cached_enriched_friends', jsonEncode(jsonList));
+        }
+      }
     } catch (_) {
     }
   }
@@ -115,8 +176,10 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     playSound: true,
   );
 
+  final notifId = (message.data['msgId'] as String?)?.hashCode ?? message.hashCode;
+
   await localNotifs.show(
-    message.hashCode,
+    notifId,
     title,
     body,
     const NotificationDetails(android: androidDetails),
@@ -418,8 +481,6 @@ class FCMService {
       }
 
       // 3. Dispatch both system notification and data payload with high priority.
-      // Top-level 'notification' ensures Android OS automatically displays the notification
-      // in the status bar even when the app is completely closed / killed.
       final payload = {
         'message': {
           'token': token,

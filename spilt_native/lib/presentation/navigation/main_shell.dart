@@ -93,10 +93,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeAppLifecycleState(AppLifecycleState state) async {
     if (state == AppLifecycleState.resumed) {
       _checkPendingConfirm();
-      UnreadService.instance.loadFromPrefs();
+      await UnreadService.instance.loadFromPrefs();
+      await FirestoreService.instance.loadLedgerFromPrefs();
+      FirestoreService.instance.reSortHomeFriends();
     }
   }
 

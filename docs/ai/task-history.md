@@ -6,6 +6,33 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261113-03`
+* **Date**: 2026-11-13
+* **User Requirement**:
+  - Eliminate the friend card shuffling and amount jumps on the Home screen when opening the app after receiving push notifications in closed/background mode.
+* **Root Causes & Design**:
+  - Cold launch previously mounted the Home screen on stale local disk cache while the splash screen animation was playing idle regarding unread messages and ledger balances.
+  - Upon mounting, `HomeScreen` rendered the old order on Frame 0, and 300ms later `watchUnread()` and `ledgerStream()` delivered new snapshots from Firestore, causing the UI to visibly jump and re-sort in front of the user.
+  - Furthermore, `watchUnread()` emitted intermediate partial snapshots as each individual friend's Firestore query resolved, triggering repeated rebuilds and multi-step shuffling.
+* **Implementation Details**:
+  - In `spilt_native/lib/presentation/screens/splash/splash_screen.dart`, utilized the existing 1,700ms splash screen animation window to pre-warm `prewarmFriends()`, `prewarmLedger()`, and `prewarmUnread()` concurrently in parallel (~300ms).
+  - Pre-warmed state is sorted into `cachedHomeFriends` and persisted before the splash screen completes, ensuring Frame 0 on `HomeScreen` renders the final sorted list immediately with zero shuffling.
+  - In `spilt_native/lib/data/services/unread_service.dart`, implemented `prewarmUnread()` for batch snapshot resolution and updated `watchUnread()` to suppress intermediate partial emissions until all friends have resolved (guarded by a 600ms safety timer).
+  - In `spilt_native/lib/data/services/firestore_service.dart`, implemented `prewarmLedger()` and guarded `ledgerStream` to suppress redundant duplicate emissions when balances match cache.
+* **Behavior Before**:
+  - When opening the app after a notification arrived in closed mode, the Home screen rendered the old list without the red dot and with old amounts, then visibly shuffled and jumped 500ms later when network data arrived.
+  - Multiple stream emissions caused friends to jump positions repeatedly.
+* **Behavior After**:
+  - Frame 0 of the Home screen directly renders the up-to-date, perfectly sorted friends list with correct amounts and unread red dots. Zero shuffling or jumping occurs.
+* **Tests Performed**:
+  - Static analysis (`dart analyze lib`): 0 issues found.
+  - Release APK built (`assembleRelease`) and installed to physical OnePlus 12R device via ADB.
+  - User physically verified and confirmed the fix on device.
+* **Related Commit**: (Pending local commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261113-02`
 * **Date**: 2026-11-13
 * **User Requirement**:
