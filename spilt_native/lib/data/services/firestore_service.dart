@@ -87,14 +87,9 @@ class FirestoreService {
 
       final aMsgSec = state.lastMsgSeconds[a.uid] ?? 0;
       final bMsgSec = state.lastMsgSeconds[b.uid] ?? 0;
-      final aReadSec = state.lastReadSeconds[a.uid] ?? 0;
-      final bReadSec = state.lastReadSeconds[b.uid] ?? 0;
 
-      final aActiveSec = aMsgSec > aReadSec ? aMsgSec : aReadSec;
-      final bActiveSec = bMsgSec > bReadSec ? bMsgSec : bReadSec;
-
-      final aIsTop = aPending || (aActiveSec > 0 && (nowSec - aActiveSec) < ttlSeconds);
-      final bIsTop = bPending || (bActiveSec > 0 && (nowSec - bActiveSec) < ttlSeconds);
+      final aIsTop = aPending || (aMsgSec > 0 && (nowSec - aMsgSec) < ttlSeconds);
+      final bIsTop = bPending || (bMsgSec > 0 && (nowSec - bMsgSec) < ttlSeconds);
 
       if (aIsTop != bIsTop) {
         return aIsTop ? -1 : 1;

@@ -6,6 +6,31 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261113-01`
+* **Date**: 2026-11-13
+* **User Requirement**:
+  - Fix home screen friend sorting: viewing or clicking on a settled friend's chat was causing them to jump to the top group above friends with pending money.
+* **Root Causes & Design**:
+  - `FirestoreService.sortHomeFriends()` calculated activity recency as `max(aMsgSec, aReadSec)`.
+  - When the user opened a chat with a settled friend (e.g. Aakash Dobariya or Tester 2), `lastRead` was updated to `now`.
+  - The 2-hour TTL condition `(nowSec - aActiveSec) < 7200` evaluated to true based on `aReadSec`, erroneously pulling the settled friend into the Top Group and trapping them there on every tap.
+* **Implementation Details**:
+  - In `spilt_native/lib/data/services/firestore_service.dart`, removed `aReadSec` and `bReadSec` from the Top Group eligibility check (`aIsTop`).
+  - Strict Top Group eligibility now requires either an unsettled pending balance (`aPending`) or an actual message received/sent within the last 2 hours (`aMsgSec > 0 && (nowSec - aMsgSec) < ttlSeconds`).
+  - Opening/reading a chat never alters a friend's position in the list.
+* **Behavior Before**:
+  - Tapping a settled friend placed them at the top of the home screen, pushing friends with pending balances down.
+* **Behavior After**:
+  - Settled friends remain in the settled bottom group regardless of chat opening. Only real messages or pending balances place a friend in the top group.
+* **Tests Performed**:
+  - Dart analyze executed (`Analyzing lib... No issues found!`).
+  - Release APK built (`flutter build apk --release --target-platform android-arm64`) and installed on physical device.
+  - User physically verified and confirmed the fix on device.
+* **Related Commit**: (Pending local commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261112-01`
 * **Date**: 2026-11-12
 * **User Requirement**:
