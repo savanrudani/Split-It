@@ -28,7 +28,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 * **Tests Performed**:
   - `flutter analyze` completed with 0 errors.
   - Verified on physical OnePlus device (`a12e2aa9`) confirming live ledger balance rendering, single-chat accuracy, and pull-to-refresh functionality.
-* **Related Commit**: Pending
+* **Related Commit**: `4f5c348`
 * **Remaining Limitations**: None.
 
 ---
