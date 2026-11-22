@@ -733,7 +733,7 @@ class FirestoreService {
     return controller.stream;
   }
 
-  /// Update ledger after a split
+  /// Update ledger after a split (atomic server-side increment — no read-modify-write race)
   Future<void> updateLedgerAfterSplit(
     String myUid,
     String friendUid,
@@ -742,18 +742,13 @@ class FirestoreService {
     final cid = getChatId(myUid, friendUid);
     final ref = _db.collection('ledger').doc(cid);
 
-    final snap = await ref.get();
-    final data = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
-    final currentMine = (data[myUid] as num?)?.toDouble() ?? 0.0;
-    final currentFriend = (data[friendUid] as num?)?.toDouble() ?? 0.0;
-
     await ref.set({
-      myUid: currentMine + friendOwesMe,
-      friendUid: currentFriend - friendOwesMe,
+      myUid: FieldValue.increment(friendOwesMe),
+      friendUid: FieldValue.increment(-friendOwesMe),
     }, SetOptions(merge: true));
   }
 
-  /// Settle a payment
+  /// Settle a payment (atomic server-side increment — no read-modify-write race)
   Future<void> settlePayment(
     String payerUid,
     String receiverUid,
@@ -762,14 +757,11 @@ class FirestoreService {
     final cid = getChatId(payerUid, receiverUid);
     final ref = _db.collection('ledger').doc(cid);
 
-    final snap = await ref.get();
-    final data = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
-    final receiverBalance = (data[receiverUid] as num?)?.toDouble() ?? 0.0;
-    final newReceiverBalance = receiverBalance - amount;
-
+    // payer's balance goes up by amount (they paid, so they owe less / are owed more)
+    // receiver's balance goes down by amount (they received, so they are owed less)
     await ref.set({
-      receiverUid: newReceiverBalance,
-      payerUid: -newReceiverBalance,
+      receiverUid: FieldValue.increment(-amount),
+      payerUid: FieldValue.increment(amount),
     }, SetOptions(merge: true));
   }
 
@@ -782,14 +774,9 @@ class FirestoreService {
     final cid = getChatId(payerUid, receiverUid);
     final ref = _db.collection('ledger').doc(cid);
 
-    final snap = await ref.get();
-    final data = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
-    final receiverBalance = (data[receiverUid] as num?)?.toDouble() ?? 0.0;
-    final newReceiverBalance = receiverBalance + amount;
-
     await ref.set({
-      receiverUid: newReceiverBalance,
-      payerUid: -newReceiverBalance,
+      receiverUid: FieldValue.increment(amount),
+      payerUid: FieldValue.increment(-amount),
     }, SetOptions(merge: true));
   }
 

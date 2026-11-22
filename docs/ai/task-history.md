@@ -6,6 +6,30 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261122-02`
+* **Date**: 2026-11-22
+* **User Requirement**:
+  - Fix Bug 1: Ledger race condition during simultaneous split creation, settlement, or payment rewinds.
+* **Root Causes & Design**:
+  - `updateLedgerAfterSplit()`, `settlePayment()`, and `rewindPayment()` used client-side read-modify-write patterns (`ref.get()`, followed by local arithmetic, and then `ref.set()`). If two transactions or splits occurred concurrently, writes could overwrite each other resulting in corrupted ledger balances.
+* **Implementation Details**:
+  - Replaced read-modify-write logic in `updateLedgerAfterSplit()`, `settlePayment()`, and `rewindPayment()` with server-side atomic `FieldValue.increment()` calls.
+  - In `updateLedgerAfterSplit()`: `myUid` is incremented by `friendOwesMe`, and `friendUid` is decremented by `-friendOwesMe`.
+  - In `settlePayment()`: `receiverUid` is decremented by `-amount`, and `payerUid` is incremented by `amount`.
+  - In `rewindPayment()`: `receiverUid` is incremented by `amount`, and `payerUid` is decremented by `-amount`.
+  - Preserved the financial invariant: $\text{balances}[A] + \text{balances}[B] == 0$ atomically at the database engine level.
+* **Behavior Before**:
+  - Concurrent writes between friends or simultaneous payments/splits could read stale snapshots and overwrite ledger totals.
+* **Behavior After**:
+  - All ledger operations execute as atomic server-side increments, preventing race conditions without needing Firebase Cloud Functions.
+* **Tests Performed**:
+  - `flutter analyze` completed with 0 errors.
+  - Physical device testing on OnePlus device (`a12e2aa9`) confirming split creation, settlements, and live balance synchronizations.
+* **Related Commit**: Pending
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261122-01`
 * **Date**: 2026-11-22
 * **User Requirement**:
