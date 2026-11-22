@@ -28,7 +28,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 * **Tests Performed**:
   - `flutter analyze` completed with 0 errors.
   - Physical device testing on OnePlus device (`a12e2aa9`) confirming dynamic month/year switching in Splits and Expense tabs.
-* **Related Commit**: Pending
+* **Related Commit**: `815f01b`
 * **Remaining Limitations**:
   - Full server-side query scoping requires creating a Composite Index on `splits` (participants + createdAt) in Firebase Console, deferred for future cloud architecture review.
 
