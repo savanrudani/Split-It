@@ -886,16 +886,17 @@ class FirestoreService {
 
   // ─── Chat Messages ──────────────────────────────────────────────────────────
 
-  /// Stream chat messages
-  Stream<List<MessageModel>> messagesStream(String cid, {int limit = 50}) {
+  /// Stream chat messages (paginated with limit, newest first reversed to chronological order)
+  Stream<List<MessageModel>> messagesStream(String cid, {int limit = 40}) {
     return _db
         .collection('chats')
         .doc(cid)
         .collection('messages')
-        .orderBy('createdAt', descending: false)
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
         .snapshots()
         .map((snap) =>
-            snap.docs.map((doc) => MessageModel.fromFirestore(doc)).toList());
+            snap.docs.reversed.map((doc) => MessageModel.fromFirestore(doc)).toList());
   }
 
   /// Clear existing pending payments for a chat

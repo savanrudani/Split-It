@@ -6,6 +6,35 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261123-01`
+* **Date**: 2026-11-23
+* **User Requirement**:
+  - Fix Bug 2: Implement paginated message loading for chat to prevent unbounded downloads and high latency on opening long chat threads.
+* **Root Causes & Design**:
+  - `messagesStream` fetched all messages from `chats/{cid}/messages` using unbounded queries without limits, streaming the entire historical thread into memory whenever a chat was opened.
+  - For active friends or long-term chats with hundreds of messages, this incurred high memory usage, heavy network downloads, and sluggish opening latency.
+* **Implementation Details**:
+  - In `firestore_service.dart`:
+    - Updated `messagesStream(cid, {int limit = 40})` to query with `.orderBy('createdAt', descending: true).limit(limit)`.
+    - Mapped documents in reverse order (`snap.docs.reversed.map(...)`) so only the newest 40 messages are initially fetched while preserving chronological order.
+  - In `chat_screen.dart`:
+    - Added dynamic limit tracking (`_messageLimit = 40`), `_isLoadingMore`, and `_hasMoreMessages`.
+    - Attached a scroll listener to `_scrollController` to trigger older message batch fetching (+30 messages) whenever the user reaches near the top of the history list (`maxScrollExtent - 250`).
+    - Handled end-of-list detection so pagination queries stop requesting once total documents are less than the batch limit.
+* **Behavior Before**:
+  - Every chat opened by downloading 100% of the historical messages in the thread, slowing down open times and consuming redundant bandwidth and memory on older threads.
+* **Behavior After**:
+  - Chat opens instantly by fetching only the latest 40 messages. Scrolling up smoothly loads older batches of 30 messages on demand without memory spikes or scroll jumps.
+* **Tests Performed**:
+  - `flutter analyze` completed with 0 errors (`No issues found!`).
+  - Built release APK and installed on physical OnePlus device (`a12e2aa9`).
+  - User confirmed pagination works properly and requested committing.
+* **Related Commit**: (Pending)
+* **Remaining Limitations**:
+  - None for chat pagination. Viewport initial layout anchoring is being addressed in a follow-up task.
+
+---
+
 ### Task ID: `TASK-20261122-05`
 * **Date**: 2026-11-22
 * **User Requirement**:

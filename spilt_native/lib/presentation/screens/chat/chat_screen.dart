@@ -121,7 +121,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String get _chatId => getChatId(widget.user.uid, widget.friend.uid);
 
   late final Stream<Map<String, double>> _ledgerStream;
-  late final Stream<List<MessageModel>> _messagesStream;
+  late Stream<List<MessageModel>> _messagesStream;
+  int _messageLimit = 40;
+  bool _isLoadingMore = false;
+  bool _hasMoreMessages = true;
+
+  void _onScroll() {
+    if (!_hasMoreMessages || _isLoadingMore) return;
+    if (_scrollController.hasClients &&
+        _scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 250) {
+      _loadMoreMessages();
+    }
+  }
+
+  void _loadMoreMessages() {
+    if (_isLoadingMore || !_hasMoreMessages) return;
+    _isLoadingMore = true;
+    setState(() {
+      _messageLimit += 30;
+      _messagesStream = FirestoreService.instance.messagesStream(_chatId, limit: _messageLimit);
+    });
+  }
 
   @override
   void initState() {
@@ -130,7 +150,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     FCMService.instance.activeChatFriendUid = widget.friend.uid;
 
     _ledgerStream = FirestoreService.instance.ledgerStream(widget.user.uid, [widget.friend.uid]);
-    _messagesStream = FirestoreService.instance.messagesStream(_chatId);
+    _messagesStream = FirestoreService.instance.messagesStream(_chatId, limit: _messageLimit);
+    _scrollController.addListener(_onScroll);
 
     _loadUPIApps();
     _markRead();
@@ -162,6 +183,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _chatReadsSub?.cancel();
     _cooldownTimer?.cancel();
     _textController.dispose();
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _requestAmountController.dispose();
     _requestNoteController.dispose();
@@ -757,6 +779,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       builder: (context, msgSnap) {
                         final rawMessages = msgSnap.data ?? [];
                         final messages = rawMessages.where((m) => !m.deletedFor.contains(widget.user.uid)).toList();
+
+                        if (msgSnap.hasData) {
+                          if (rawMessages.length < _messageLimit) {
+                            _hasMoreMessages = false;
+                          }
+                          _isLoadingMore = false;
+                        }
 
                         if (msgSnap.connectionState == ConnectionState.waiting && messages.isEmpty) {
                           return const SizedBox.shrink();
