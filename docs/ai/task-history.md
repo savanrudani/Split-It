@@ -27,7 +27,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 * **Tests Performed**:
   - `flutter analyze` completed with 0 errors.
   - Verified on physical OnePlus device (`a12e2aa9`) confirming non-contact users in the database are discoverable by name.
-* **Related Commit**: Pending
+* **Related Commit**: `0e007d6`
 * **Remaining Limitations**: None.
 
 ---
