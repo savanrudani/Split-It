@@ -6,6 +6,46 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261122-01`
+* **Date**: 2026-11-22
+* **User Requirement**:
+  - Fix settle/balance notch layout and styling at the top of chat: reduce height to 26dp with less padding, curvier rounded corners, mode-adaptive background/border, and status bar matching active theme.
+  - Fix rewound payment card UI: display full untruncated payment text with red strikethrough, position the `[Rewound]` badge directly below the text without strikethrough, and style rewound messages in muted gray.
+  - Implement full payment rewind capabilities: allow users to reverse settled payments, atomically restoring ledger balance symmetry ($balance_A == -balance_B$) and logging status cards.
+  - Allow payers to cancel unconfirmed payment claims to unlock their Pay button.
+  - Update Partial Pay logo to user's updated SVG design with proper dual-theme rendering (dark mode and light mode).
+  - Enforce persistent pill borders on bottom action buttons even when disabled, whole rupee formatting (`Pay ₹101`), and reposition floating SnackBars (`bottom: 190`) so they never obscure action buttons.
+  - Fix dark mode background of "You requested payment" card from blueish (`#1A1A2E`) to charcoal black (`#111218`).
+  - Add touch blocker below floating pill navbar in `MainShell` to prevent accidental clicks passing to items behind it.
+* **Root Causes & Design**:
+  - Settle notch had fixed 34dp height and wide 52dp padding causing excessive empty space and steep shoulders.
+  - Strikethrough on rewound payment used `Text.rich` cutting across `WidgetSpan` badges, and putting badge inline in `Row` truncated the sentence.
+  - No rewind method existed on FirestoreService for restoring settled balances.
+  - Payer had no way to cancel an accidental pending payment claim if the receiver was unresponsive.
+  - Partial pay used an inline CustomPainter instead of the user's vector SVG asset.
+  - Floating SnackBars positioned at default bottom obscured the action bar pills.
+* **Implementation Details**:
+  - In `chat_screen.dart`, tuned `_NotchPainter` with $C^1$ continuity control points ($x_1=16, y_1=0.28h, x_2=23, y_2=0.64h, x_3=36$), reduced container height to 26dp and padding to 40dp. Added `_executeRewindPayment` and `ConfirmDialog` flow. Positioned SnackBars at `bottom: 190`. Matched AppBar and status bar brightness to current theme.
+  - In `payment_card.dart`, restructured rewound layout into a `Column` with full untruncated text with line-through and standalone `[Rewound]` badge below it.
+  - In `firestore_service.dart`, implemented `rewindPayment(payerUid, receiverUid, amount)` updating both ledger balances symmetrically (`bal_A + bal_B == 0`).
+  - In `pending_payment_card.dart`, added `onCancelPending` for payers and neutral gray styling for cancelled claims.
+  - In `assets/icons/partial_pay.svg` and `partial_pay_light.svg`, imported and adapted user's SVG vector file with transparent background and theme-appropriate fills.
+  - In `chat_bottom_bar.dart`, linked `AppSvgIcon('partial_pay')`, preserved action button borders when disabled, and formatted whole rupee strings.
+  - In `payment_request_card.dart`, updated dark mode card background to `#111218`.
+  - In `main_shell.dart`, added opaque touch blocker below floating pill navbar.
+* **Behavior Before**:
+  - Settle notch took excessive space with uneven curves. Rewound payment text truncated with `...` or had strikethrough through the badge. No payment rewind or cancel payment claim was available. Partial pay used generic custom painted shapes. Request card was blueish. SnackBars blocked buttons.
+* **Behavior After**:
+  - Settle notch is sleek, compact, and balanced. Rewound card shows the entire message with clean strikethrough and badge below. Payments can be safely rewound with 100% ledger symmetry. Payers can cancel accidental pending claims. Partial pay uses user's SVG icon. All borders and colors adhere to SplitIt design specifications.
+* **Tests Performed**:
+  - Static analysis (`dart analyze lib`): 0 issues found.
+  - Release APK built (`flutter build apk --release --target-platform android-arm64`): 27.8MB.
+  - Installed via ADB to physical OnePlus 12R device (`a12e2aa9`) and verified on live screen.
+* **Related Commit**: `70c98a0`
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261114-01`
 * **Date**: 2026-11-14
 * **User Requirement**:

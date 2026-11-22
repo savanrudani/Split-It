@@ -25,6 +25,12 @@ class PaymentRequestCard extends StatelessWidget {
     final amount = message.amount ?? 0.0;
     final senderName = message.senderName.isNotEmpty ? message.senderName : 'Friend';
 
+    final Color cardBg = isDark ? const Color(0xFF111218) : const Color(0xFFEFF2FE);
+    final Color titleColor = isDark ? const Color(0xFF9E9EA8) : const Color(0xFF4B5563);
+    final Color amountColor = isDark ? Colors.white : const Color(0xFF111827);
+    final Color timeColor = isDark ? const Color(0xFF6B6B78) : const Color(0xFF9CA3AF);
+    const Color accentColor = Color(0xFFF59E0B);
+
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -33,14 +39,14 @@ class PaymentRequestCard extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 4),
           width: 250,
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+            color: cardBg,
             borderRadius: BorderRadius.circular(16),
             border: Border(
               left: isMe
-                  ? const BorderSide(color: Color(0xFFF39C12), width: 4)
+                  ? const BorderSide(color: accentColor, width: 4)
                   : BorderSide.none,
               right: !isMe
-                  ? const BorderSide(color: Color(0xFFF39C12), width: 4)
+                  ? const BorderSide(color: accentColor, width: 4)
                   : BorderSide.none,
             ),
             boxShadow: [
@@ -58,7 +64,7 @@ class PaymentRequestCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const AppSvgIcon('remind', size: 22),
+                  const AppSvgIcon('remind', size: 24),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -67,9 +73,9 @@ class PaymentRequestCard extends StatelessWidget {
                         Text(
                           isMe ? 'You requested payment' : '$senderName requested payment',
                           style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: isDark ? const Color(0xFF9999BB) : const Color(0xFF555555),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -78,9 +84,9 @@ class PaymentRequestCard extends StatelessWidget {
                         Text(
                           Formatters.currency(amount),
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: 20,
                             fontWeight: FontWeight.w800,
-                            color: isDark ? const Color(0xFFF0F0FF) : const Color(0xFF1A1A2E),
+                            color: amountColor,
                           ),
                         ),
                       ],
@@ -95,8 +101,8 @@ class PaymentRequestCard extends StatelessWidget {
                   Text(
                     timeStr,
                     style: TextStyle(
-                      fontSize: 10,
-                      color: isDark ? const Color(0xFF777799) : const Color(0xFF999999),
+                      fontSize: 10.5,
+                      color: timeColor,
                     ),
                   ),
                   if (isMe) ...[

@@ -773,6 +773,26 @@ class FirestoreService {
     }, SetOptions(merge: true));
   }
 
+  /// Rewind a settled payment (restores the previous balance)
+  Future<void> rewindPayment(
+    String payerUid,
+    String receiverUid,
+    double amount,
+  ) async {
+    final cid = getChatId(payerUid, receiverUid);
+    final ref = _db.collection('ledger').doc(cid);
+
+    final snap = await ref.get();
+    final data = snap.exists ? (snap.data() ?? {}) : <String, dynamic>{};
+    final receiverBalance = (data[receiverUid] as num?)?.toDouble() ?? 0.0;
+    final newReceiverBalance = receiverBalance + amount;
+
+    await ref.set({
+      receiverUid: newReceiverBalance,
+      payerUid: -newReceiverBalance,
+    }, SetOptions(merge: true));
+  }
+
   // ─── Chat Messages ──────────────────────────────────────────────────────────
 
   /// Stream chat messages

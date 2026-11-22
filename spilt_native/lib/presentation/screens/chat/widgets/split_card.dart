@@ -363,8 +363,10 @@ class _SplitCardState extends State<SplitCard> {
   Widget _buildParticipantAvatars(List<String> names, bool isDark) {
     const double size = 22.0;
     final displayed = names.take(5).toList();
+    final double totalWidth = displayed.isEmpty ? 0.0 : size + (displayed.length - 1) * 14.0;
 
     return SizedBox(
+      width: totalWidth,
       height: size,
       child: Stack(
         children: [

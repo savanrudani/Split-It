@@ -11,6 +11,7 @@ class PendingPaymentCard extends StatelessWidget {
   final bool isProcessing;
   final VoidCallback onReceived;
   final VoidCallback onNotReceived;
+  final VoidCallback? onCancelPending;
   final VoidCallback onLongPress;
 
   const PendingPaymentCard({
@@ -23,6 +24,7 @@ class PendingPaymentCard extends StatelessWidget {
     this.isProcessing = false,
     required this.onReceived,
     required this.onNotReceived,
+    this.onCancelPending,
     required this.onLongPress,
   });
 
@@ -31,6 +33,85 @@ class PendingPaymentCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final amount = message.amount ?? 0.0;
     final senderName = message.senderName.isNotEmpty ? message.senderName : 'Friend';
+
+    // ── Cancelled payment claim message ───────────────────────────────────────
+    if (message.status == 'cancelled') {
+      final text = isMe
+          ? 'You cancelled payment claim of ${Formatters.currency(amount)}'
+          : '$senderName cancelled payment claim of ${Formatters.currency(amount)}';
+
+      return Align(
+        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF3F4F6),
+              borderRadius: BorderRadius.circular(14),
+              border: Border(
+                left: isMe
+                    ? BorderSide(color: isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF), width: 4)
+                    : BorderSide.none,
+                right: !isMe
+                    ? BorderSide(color: isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF), width: 4)
+                    : BorderSide.none,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.undo_rounded,
+                  size: 18,
+                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  timeStr.isNotEmpty ? timeStr : Formatters.formatTime(message.createdAt),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: isDark ? const Color(0xFF777788) : const Color(0xFF999999),
+                  ),
+                ),
+                if (isMe) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: status == 'seen' ? const Color(0xFF22C55E) : const Color(0xFF999999),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     // ── Disputed payment message ──────────────────────────────────────────────
     if (message.disputed) {
@@ -220,6 +301,35 @@ class PendingPaymentCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ],
+
+              // Cancel / Rewind button shown to payer on latest pending payment
+              if (isMe && isLatestPending && onCancelPending != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: isProcessing ? null : onCancelPending,
+                  icon: const Icon(Icons.undo_rounded, size: 16, color: Color(0xFFEF4444)),
+                  label: isProcessing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFEF4444)),
+                        )
+                      : const Text(
+                          'Cancel / Rewind Payment',
+                          style: TextStyle(
+                            color: Color(0xFFEF4444),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFFCA5A5)),
+                    backgroundColor: isDark ? const Color(0xFF251A1A) : const Color(0xFFFEF2F2),
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                 ),
               ],
 

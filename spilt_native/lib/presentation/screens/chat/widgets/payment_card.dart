@@ -28,11 +28,16 @@ class PaymentCard extends StatelessWidget {
     final isCash = message.method == 'cash';
     final name = partnerName.isNotEmpty ? partnerName : 'Friend';
 
+    final isRewound = message.status == 'rewound';
     final Color bgColor;
     final Color borderColor;
     final Color textColor;
 
-    if (isCash) {
+    if (isRewound) {
+      borderColor = isDark ? const Color(0xFF4B5563) : const Color(0xFF9CA3AF);
+      bgColor = isDark ? const Color(0xFF1E2026) : const Color(0xFFF3F4F6);
+      textColor = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
+    } else if (isCash) {
       borderColor = const Color(0xFFF0A500);
       bgColor = isDark ? const Color(0xFF2E2A10) : const Color(0xFFFFFBE6);
       textColor = isDark ? const Color(0xFFF0C040) : const Color(0xFF946200);
@@ -78,41 +83,91 @@ class PaymentCard extends StatelessWidget {
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: isRewound ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
-              isCash
-                  ? const AppSvgIcon('settlement', size: 15, color: Color(0xFFF0A500))
-                  : const AppSvgIcon('pay', size: 18),
+              Padding(
+                padding: EdgeInsets.only(top: isRewound ? 2.0 : 0.0),
+                child: isRewound
+                    ? Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.replay_rounded, size: 14, color: Color(0xFFEF4444)),
+                      )
+                    : (isCash
+                        ? const AppSvgIcon('settlement', size: 15, color: Color(0xFFF0A500))
+                        : const AppSvgIcon('pay', size: 18)),
+              ),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: textColor,
+                        decoration: isRewound ? TextDecoration.lineThrough : null,
+                        decorationColor: const Color(0xFFEF4444),
+                        decorationThickness: 2.2,
+                      ),
+                    ),
+                    if (isRewound) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0x28EF4444),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFEF4444), width: 0.8),
+                        ),
+                        child: const Text(
+                          'Rewound',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFEF4444),
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                timeStr.isNotEmpty ? timeStr : Formatters.formatTime(message.createdAt),
-                style: TextStyle(
-                  fontSize: 10,
-                  color: isDark ? const Color(0xFF777799) : const Color(0xFF999999),
+              Padding(
+                padding: EdgeInsets.only(top: isRewound ? 2.0 : 0.0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      timeStr.isNotEmpty ? timeStr : Formatters.formatTime(message.createdAt),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: isDark ? const Color(0xFF777799) : const Color(0xFF999999),
+                      ),
+                    ),
+                    if (isMe) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: status == 'seen' ? const Color(0xFF22C55E) : const Color(0xFF999999),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (isMe) ...[
-                const SizedBox(width: 4),
-                Text(
-                  (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: status == 'seen' ? const Color(0xFF22C55E) : const Color(0xFF999999),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

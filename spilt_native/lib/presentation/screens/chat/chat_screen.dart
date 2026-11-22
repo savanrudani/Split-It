@@ -67,7 +67,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   // Read receipts tracking
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _chatReadsSub;
-  StreamSubscription<List<MessageModel>>? _messagesSub;
   int _friendLastRead = 0;
   int _friendLastDelivered = 0;
 
@@ -86,6 +85,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   MessageModel? _deleteTarget;
   bool _showDeleteConfirm = false;
   String _deleteScope = 'all'; // 'all' or 'me'
+  MessageModel? _rewindTarget;
+  bool _showRewindConfirm = false;
+  MessageModel? _pendingCancelTarget;
+  bool _showCancelPendingConfirm = false;
 
   // Request Money Modal
   final _requestAmountController = TextEditingController();
@@ -129,16 +132,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _ledgerStream = FirestoreService.instance.ledgerStream(widget.user.uid, [widget.friend.uid]);
     _messagesStream = FirestoreService.instance.messagesStream(_chatId);
 
-    // Auto-mark read when new messages arrive live while chat is open in the foreground
-    _messagesSub = _messagesStream.listen((messages) {
-      final isForeground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-      if (!mounted || !_isAppResumed || !isForeground) return;
-      if (messages.isEmpty) return;
-      if (messages.last.senderUid == widget.friend.uid) {
-        _markRead();
-      }
-    });
-
     _loadUPIApps();
     _markRead();
     _listenFriendReadReceipts();
@@ -166,7 +159,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (FCMService.instance.activeChatFriendUid == widget.friend.uid) {
       FCMService.instance.activeChatFriendUid = null;
     }
-    _messagesSub?.cancel();
     _chatReadsSub?.cancel();
     _cooldownTimer?.cancel();
     _textController.dispose();
@@ -234,21 +226,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
-    final todayTimes = times.where((t) => t >= todayStart).toList();
 
-    if (todayTimes.length >= 2) {
-      if (mounted) {
-        setState(() {
-          _isRemindCooldown = true;
-          _remindCooldownText = 'Max 2 reached';
-        });
-      }
-      return;
-    }
-
-    if (todayTimes.isNotEmpty) {
-      final lastTime = todayTimes.reduce((a, b) => a > b ? a : b);
+    if (times.isNotEmpty) {
+      final lastTime = times.reduce((a, b) => a > b ? a : b);
       final minsGap = (now.millisecondsSinceEpoch - lastTime) / (1000 * 60);
       if (minsGap < 30) {
         final nextIn = (30 - minsGap).ceil();
@@ -435,16 +415,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _handleRemind(double balance) async {
     if (_isBusy) return;
 
-    if (_isRemindCooldown) {
+    if (balance.abs() < 0.009) {
       if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.only(bottom: 90, left: 24, right: 24),
+            margin: const EdgeInsets.only(bottom: 190, left: 24, right: 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            backgroundColor: const Color(0xFF1A1A2E),
+            content: const Text(
+              'All settled up! No balance to remind.',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (_isRemindCooldown) {
+      if (mounted) {
+        final msg = 'Please wait: $_remindCooldownText remaining before sending another reminder.';
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.only(bottom: 190, left: 24, right: 24),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             backgroundColor: const Color(0xFF1A1A2E),
             content: Text(
-              'Reminder already sent. Cooldown: $_remindCooldownText remaining.',
+              msg,
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
             ),
             duration: const Duration(seconds: 2),
@@ -471,7 +473,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.only(bottom: 90, left: 24, right: 24),
+            margin: const EdgeInsets.only(bottom: 190, left: 24, right: 24),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             backgroundColor: const Color(0xFF1A1A2E),
             content: Text(
@@ -543,6 +545,158 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  // Cancel pending payment claim (Payer rewind before confirmation)
+  Future<void> _executeCancelPendingPayment(MessageModel msg) async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+
+    try {
+      final amt = msg.amount ?? 0.0;
+      await FirestoreService.instance.updateMessage(_chatId, msg.id, {
+        'status': 'cancelled',
+        'disputed': true,
+        'cancelledByUid': widget.user.uid,
+        'cancelledByName': widget.user.name,
+        'text': '${widget.user.name} cancelled the payment claim of ${Formatters.currency(amt)}.',
+      });
+
+      if (mounted) {
+        setState(() {
+          _showCancelPendingConfirm = false;
+          _pendingCancelTarget = null;
+        });
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.only(bottom: 190, left: 24, right: 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            backgroundColor: const Color(0xFF1A1A2E),
+            content: const Text(
+              'Payment claim cancelled. You can now pay again.',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  // Rewind a settled payment (restores the previous balance)
+  Future<void> _executeRewindPayment(MessageModel msg) async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+
+    try {
+      final amt = msg.amount ?? 0.0;
+      if (amt <= 0) return;
+
+      final isCash = msg.method == 'cash';
+      final String payerUid;
+      final String receiverUid;
+
+      if (isCash) {
+        // In cash settle, the person who settled was the receiver (who had the positive balance)
+        final recUid = msg.confirmedByUid ?? msg.senderUid;
+        receiverUid = recUid;
+        payerUid = recUid == widget.user.uid ? widget.friend.uid : widget.user.uid;
+      } else {
+        // In online payment, msg.senderUid was the payer who sent the money
+        payerUid = msg.senderUid;
+        receiverUid = payerUid == widget.user.uid ? widget.friend.uid : widget.user.uid;
+      }
+
+      // Reverse the ledger balance atomically
+      await FirestoreService.instance.rewindPayment(payerUid, receiverUid, amt);
+
+      // Mark the payment message as rewound
+      await FirestoreService.instance.updateMessage(_chatId, msg.id, {
+        'status': 'rewound',
+        'rewoundByUid': widget.user.uid,
+        'rewoundByName': widget.user.name,
+        'rewoundAt': FieldValue.serverTimestamp(),
+      });
+
+      // Post status notification message into chat
+      await FirestoreService.instance.addMessage(_chatId, {
+        'type': 'paymentRewound',
+        'senderUid': widget.user.uid,
+        'senderName': widget.user.name,
+        'amount': amt,
+        'text': 'Payment of ${Formatters.currency(amt)} was rewound by ${widget.user.name}. Balance restored.',
+        'createdAt': DateTime.now(),
+      });
+
+      if (mounted) {
+        setState(() {
+          _showRewindConfirm = false;
+          _rewindTarget = null;
+        });
+        _scrollToBottom(true);
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.only(bottom: 190, left: 24, right: 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            backgroundColor: const Color(0xFF1A1A2E),
+            content: Text(
+              'Payment of ${Formatters.currency(amt)} was rewound. Balance restored.',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  // Handle tap on disabled pay button
+  void _handleWaitingTap(List<MessageModel> msgs) {
+    final pending = msgs.cast<MessageModel?>().firstWhere(
+      (m) => m?.type == 'pendingPayment' && !(m?.disputed ?? false) && m?.status != 'cancelled',
+      orElse: () => null,
+    );
+    final amt = pending?.amount ?? (widget.initialBalance?.abs() ?? 0.0);
+    final isPayer = pending == null || pending.senderUid == widget.user.uid;
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(bottom: 190, left: 24, right: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: const Color(0xFF1A1A2E),
+        content: Text(
+          amt > 0
+              ? (isPayer
+                  ? 'Payment of ${Formatters.currency(amt)} is awaiting confirmation from ${widget.friend.name}.'
+                  : '${widget.friend.name}\'s payment of ${Formatters.currency(amt)} is awaiting your confirmation.')
+              : 'Payment is currently awaiting confirmation.',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
+        action: (isPayer && pending != null)
+            ? SnackBarAction(
+                label: 'Rewind',
+                textColor: const Color(0xFFF87171),
+                onPressed: () {
+                  setState(() {
+                    _pendingCancelTarget = pending;
+                    _showCancelPendingConfirm = true;
+                  });
+                },
+              )
+            : null,
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -554,7 +708,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
-            statusBarColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
+            statusBarColor: isDark ? Colors.black : Colors.white,
             statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
             statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
           ),
@@ -596,9 +750,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 Column(
                 children: [
-                  // Pending Bar (TO PAY / TO TAKE / SETTLED)
-                  _buildPendingBar(balance, isDark),
-
                   // Messages Stream
                   Expanded(
                     child: StreamBuilder<List<MessageModel>>(
@@ -608,7 +759,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         final messages = rawMessages.where((m) => !m.deletedFor.contains(widget.user.uid)).toList();
 
                         if (msgSnap.connectionState == ConnectionState.waiting && messages.isEmpty) {
-                          return const _DelayedSpinner();
+                          return const SizedBox.shrink();
+                        }
+
+                        // Auto-mark read when new messages arrive live while chat is open in foreground
+                        if (_isAppResumed && messages.isNotEmpty && messages.last.senderUid == widget.friend.uid) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _isAppResumed) _markRead();
+                          });
                         }
 
                         if (messages.isEmpty) {
@@ -629,7 +787,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         return ListView.builder(
                           controller: _scrollController,
                           reverse: true,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          padding: const EdgeInsets.fromLTRB(14, 42, 14, 12),
                           itemCount: chatItems.length,
                           itemBuilder: (context, index) {
                             final item = chatItems[index];
@@ -713,7 +871,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
                               case 'pendingPayment':
                                 final latestPending = messages.reversed.cast<MessageModel?>().firstWhere(
-                                  (m) => m?.type == 'pendingPayment' && !(m?.disputed ?? false),
+                                  (m) => m?.type == 'pendingPayment' && !(m?.disputed ?? false) && m?.status != 'cancelled',
                                   orElse: () => null,
                                 );
                                 final isLatest = latestPending?.id == msg.id;
@@ -727,6 +885,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   isProcessing: _isBusy,
                                   onReceived: () => _handlePaymentConfirmed(msg),
                                   onNotReceived: () => _handlePaymentDisputed(msg),
+                                  onCancelPending: () => setState(() {
+                                    _pendingCancelTarget = msg;
+                                    _showCancelPendingConfirm = true;
+                                  }),
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
 
@@ -792,7 +954,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
 
+                              case 'paymentRewound':
+                                return _buildPaymentRewoundCard(msg, isMe, timeStr, status);
+
                               default:
+                                if (msg.type == 'paymentRewound' ||
+                                    (msg.text != null && msg.text!.contains('was rewound by'))) {
+                                  return _buildPaymentRewoundCard(msg, isMe, timeStr, status);
+                                }
                                 if (msg.text != null &&
                                     (msg.text!.contains('approved the delete request') ||
                                      msg.text!.contains('declined the delete request'))) {
@@ -823,7 +992,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     builder: (context, msgSnap) {
                       final msgs = msgSnap.data ?? [];
                       final hasPending = msgs.any(
-                        (m) => m.type == 'pendingPayment' && m.senderUid == widget.user.uid && !m.disputed,
+                        (m) => m.type == 'pendingPayment' && m.senderUid == widget.user.uid && !m.disputed && m.status != 'cancelled',
                       );
 
                       return ChatBottomBar(
@@ -836,6 +1005,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         isBusy: _isBusy,
                         onPayTap: () => _openPaymentSheet(balance.abs()),
                         onRemindTap: () => _handleRemind(balance),
+                        onWaitingTap: () => _handleWaitingTap(msgs),
                         onRequestTap: () {
                           FocusScope.of(context).unfocus();
                           setState(() {
@@ -867,6 +1037,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     },
                   ),
                 ],
+              ),
+
+              // Floating Settlement Notch attached directly to the bottom of the AppBar
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: _buildPendingBar(balance, isDark),
+                ),
               ),
 
               // Request Money Modal
@@ -932,6 +1112,72 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       if (mounted) setState(() => _isBusy = false);
                     }
                   },
+                ),
+
+              // Rewind settled payment confirmation dialog
+              if (_showRewindConfirm && _rewindTarget != null)
+                ConfirmDialog(
+                  iconWidget: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF5A2525) : const Color(0xFFFECACA),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.replay_rounded,
+                      size: 28,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  title: 'Rewind payment?',
+                  subtitle: 'This will reverse the payment of ${Formatters.currency(_rewindTarget!.amount ?? 0)} and restore the previous ledger balance.',
+                  cancelText: 'Cancel',
+                  confirmText: 'Rewind',
+                  isDanger: true,
+                  isLoading: _isBusy,
+                  onCancel: () => setState(() {
+                    _showRewindConfirm = false;
+                    _rewindTarget = null;
+                  }),
+                  onConfirm: () => _executeRewindPayment(_rewindTarget!),
+                ),
+
+              // Cancel pending payment claim confirmation dialog
+              if (_showCancelPendingConfirm && _pendingCancelTarget != null)
+                ConfirmDialog(
+                  iconWidget: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF5A2525) : const Color(0xFFFECACA),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.undo_rounded,
+                      size: 28,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                  title: 'Cancel payment claim?',
+                  subtitle: 'Are you sure you want to cancel awaiting confirmation for ${Formatters.currency(_pendingCancelTarget!.amount ?? 0)}? This will unlock your Pay button.',
+                  cancelText: 'No, Keep',
+                  confirmText: 'Yes, Cancel',
+                  isDanger: true,
+                  isLoading: _isBusy,
+                  onCancel: () => setState(() {
+                    _showCancelPendingConfirm = false;
+                    _pendingCancelTarget = null;
+                  }),
+                  onConfirm: () => _executeCancelPendingPayment(_pendingCancelTarget!),
                 ),
             ],
           ),
@@ -1155,17 +1401,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return PreferredSize(
       preferredSize: const Size.fromHeight(56),
       child: Container(
-        color: isDark ? const Color(0xFF0F0F12) : Colors.white,
+        color: isDark ? Colors.black : Colors.white,
         child: SafeArea(
           bottom: false,
           child: Container(
             height: 56,
-            color: isDark ? Colors.white : const Color(0xFF141416),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white : const Color(0xFF141416),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               children: [
                 IconButton(
-                  icon: Icon(Icons.arrow_back, color: isDark ? Colors.black : Colors.white),
+                  icon: Icon(
+                    Icons.arrow_back,
+                    color: isDark ? Colors.black : Colors.white,
+                  ),
                   onPressed: widget.onBack,
                 ),
                 Expanded(
@@ -1230,50 +1481,68 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final isSettled = !iOwe && !friendOwes;
     final owedAmount = balance.abs();
 
-    final Color barBg;
-    final Color barTextColor;
-    final String barLabel;
+    final Color notchBg;
+    final Color notchTextColor;
+    final Color notchBorderColor;
+    final double notchBorderWidth;
+    final String notchLabel;
 
     if (isSettled) {
-      barBg = isDark ? const Color(0xFF0A2A1A) : const Color(0xFFD4F7E7);
-      barTextColor = const Color(0xFF1A7A4A);
-      barLabel = 'SETTLED';
+      notchBg = isDark ? const Color(0xFFD6F8E3) : const Color(0xFFD1FAE5);
+      notchTextColor = isDark ? const Color(0xFF0F5132) : const Color(0xFF065F46);
+      notchBorderColor = isDark ? const Color(0xFF86EFAC).withValues(alpha: 0.7) : Colors.transparent;
+      notchBorderWidth = isDark ? 1.0 : 0.0;
+      notchLabel = 'SETTLED';
     } else if (iOwe) {
-      barBg = isDark ? const Color(0xFF2A1A00) : const Color(0xFFFFF4E6);
-      barTextColor = const Color(0xFFE67E00);
-      barLabel = 'TO PAY';
+      notchBg = const Color(0xFFFEE2E2);
+      notchTextColor = const Color(0xFF991B1B);
+      notchBorderColor = isDark ? const Color(0xFFFCA5A5).withValues(alpha: 0.7) : Colors.transparent;
+      notchBorderWidth = isDark ? 1.0 : 0.0;
+      notchLabel = 'YOU OWE';
     } else {
-      barBg = isDark ? const Color(0xFF0A2A1A) : const Color(0xFFEAFAF1);
-      barTextColor = const Color(0xFF1A7A4A);
-      barLabel = 'TO TAKE';
+      notchBg = isDark ? const Color(0xFFD6F8E3) : const Color(0xFFD1FAE5);
+      notchTextColor = isDark ? const Color(0xFF0F5132) : const Color(0xFF065F46);
+      notchBorderColor = isDark ? const Color(0xFF86EFAC).withValues(alpha: 0.7) : Colors.transparent;
+      notchBorderWidth = isDark ? 1.0 : 0.0;
+      notchLabel = 'OWES YOU';
     }
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-      color: barBg,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            barLabel,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-              color: barTextColor,
+    final String amountStr = isSettled ? '₹0.00' : Formatters.currency(owedAmount);
+
+    return CustomPaint(
+      painter: _NotchPainter(
+        backgroundColor: notchBg,
+        borderColor: notchBorderColor,
+        borderWidth: notchBorderWidth,
+        isDark: isDark,
+      ),
+      child: Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              notchLabel,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+                color: notchTextColor,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '₹${owedAmount.toStringAsFixed(2)}',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: barTextColor,
+            const SizedBox(width: 8),
+            Text(
+              amountStr,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: notchTextColor,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1639,14 +1908,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     required String label,
     required VoidCallback onTap,
     bool isDanger = false,
+    bool isWarning = false,
+    IconData? icon,
     required bool isDark,
   }) {
+    final itemColor = isDanger
+        ? AppColors.negativeRed
+        : (isWarning
+            ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
+            : (isDark ? Colors.white : const Color(0xFF1A1A2E)));
+    final bgColor = isDanger
+        ? (isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2))
+        : (isWarning
+            ? (isDark ? const Color(0xFF2C2210) : const Color(0xFFFEF3C7))
+            : (isDark ? const Color(0xFF1E1E24) : const Color(0xFFF3F4F6)));
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: isDanger
-            ? (isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2))
-            : (isDark ? const Color(0xFF1E1E24) : const Color(0xFFF3F4F6)),
+        color: bgColor,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: onTap,
@@ -1655,15 +1935,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
             alignment: Alignment.center,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: isDanger
-                    ? AppColors.negativeRed
-                    : (isDark ? Colors.white : const Color(0xFF1A1A2E)),
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: itemColor),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: itemColor,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1673,6 +1961,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _showMessageDeleteSheet(MessageModel msg) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isPayment = msg.type == 'payment';
+    final isRewound = msg.status == 'rewound';
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -1696,6 +1987,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (isPayment && !isRewound)
+              _buildSheetAction(
+                label: 'Rewind payment (${Formatters.currency(msg.amount ?? 0)})',
+                icon: Icons.undo_rounded,
+                isWarning: true,
+                isDark: isDark,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() {
+                    _rewindTarget = msg;
+                    _showRewindConfirm = true;
+                  });
+                },
+              ),
+            if (msg.type == 'pendingPayment' && msg.senderUid == widget.user.uid && !msg.disputed && msg.status != 'cancelled')
+              _buildSheetAction(
+                label: 'Cancel payment claim',
+                icon: Icons.undo_rounded,
+                isDanger: true,
+                isDark: isDark,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() {
+                    _pendingCancelTarget = msg;
+                    _showCancelPendingConfirm = true;
+                  });
+                },
+              ),
             _buildSheetAction(
               label: 'Delete for me',
               isDark: isDark,
@@ -1708,7 +2027,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 });
               },
             ),
-            if (msg.senderUid == widget.user.uid)
+            if (msg.senderUid == widget.user.uid && !isPayment)
               _buildSheetAction(
                 label: 'Delete for everyone',
                 isDanger: true,
@@ -2605,36 +2924,233 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _buildPaymentRewoundCard(MessageModel msg, bool isMe, String timeStr, String status) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final amt = msg.amount ?? 0.0;
+    final name = isMe ? 'You' : (msg.senderName.isNotEmpty ? msg.senderName : widget.friend.name);
+    final text = amt > 0
+        ? (isMe
+            ? 'You rewound payment of ${Formatters.currency(amt)}'
+            : '$name rewound payment of ${Formatters.currency(amt)}')
+        : (isMe
+            ? 'You rewound a payment'
+            : '$name rewound a payment');
+
+    return Align(
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: GestureDetector(
+        onLongPress: () => _showMessageDeleteSheet(msg),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E2026) : const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(14),
+            border: Border(
+              left: isMe ? const BorderSide(color: Color(0xFFEF4444), width: 4) : BorderSide.none,
+              right: !isMe ? const BorderSide(color: Color(0xFFEF4444), width: 4) : BorderSide.none,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF2A1515) : const Color(0xFFFEE2E2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.replay_rounded, size: 15, color: Color(0xFFEF4444)),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ledger balance restored',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                timeStr.isNotEmpty
+                    ? timeStr
+                    : (msg.createdAt != null ? Formatters.formatTime(msg.createdAt!) : ''),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: isDark ? const Color(0xFF999999) : const Color(0xFF888888),
+                ),
+              ),
+              if (isMe) ...[
+                const SizedBox(width: 4),
+                Text(
+                  (status == 'seen' || status == 'delivered') ? '✓✓' : '✓',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: status == 'seen' ? const Color(0xFF22C55E) : const Color(0xFF999999),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _DelayedSpinner extends StatefulWidget {
-  const _DelayedSpinner();
+class _NotchPainter extends CustomPainter {
+  final Color backgroundColor;
+  final Color borderColor;
+  final double borderWidth;
+  final bool isDark;
+
+  const _NotchPainter({
+    required this.backgroundColor,
+    required this.borderColor,
+    this.borderWidth = 1.0,
+    required this.isDark,
+  });
 
   @override
-  State<_DelayedSpinner> createState() => _DelayedSpinnerState();
-}
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
 
-class _DelayedSpinnerState extends State<_DelayedSpinner> {
-  bool _visible = false;
-  Timer? _timer;
+    // Geometric control points for a smooth, curvier notch with a 100% straight diagonal slope
+    // 1. Top concave shoulder flare with wider, deeper curve from (0, 0) to (x1, y1)
+    // 2. 100% straight diagonal slope from (x1, y1) to (x2, y2)
+    // 3. Bottom convex corner round with larger, softer radius from (x2, y2) to (x3, h)
+    // 4. Flat bottom from x3 to w - x3
+    // Symmetrical right side with C1 tangent continuity (no bumps or kinks)
+    const double x1 = 16.0;
+    final double y1 = 0.28 * h;
+    const double x2 = 23.0;
+    final double y2 = 0.64 * h;
+    const double x3 = 36.0;
 
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(milliseconds: 200), () {
-      if (mounted) setState(() => _visible = true);
-    });
+    const double slopeDx = x2 - x1; // 7.0
+    final double slopeDy = y2 - y1; // 0.36 * h
+
+    final path = Path()
+      ..moveTo(0, 0)
+      // Top shoulder flare: starts horizontal at (0, 0), meets slope at (x1, y1)
+      ..cubicTo(
+        x1 * 0.55, 0,
+        x1 - 0.28 * slopeDx, y1 - 0.28 * slopeDy,
+        x1, y1,
+      )
+      // 100% straight diagonal slope
+      ..lineTo(x2, y2)
+      // Bottom corner round: leaves slope at (x2, y2), meets bottom at (x3, h) horizontally
+      ..cubicTo(
+        x2 + 0.35 * slopeDx, y2 + 0.35 * slopeDy,
+        x3 - 5.0, h,
+        x3, h,
+      )
+      // Flat bottom
+      ..lineTo(w - x3, h)
+      // Right side bottom corner round
+      ..cubicTo(
+        w - (x3 - 5.0), h,
+        w - (x2 + 0.35 * slopeDx), y2 + 0.35 * slopeDy,
+        w - x2, y2,
+      )
+      // 100% straight diagonal slope
+      ..lineTo(w - x1, y1)
+      // Top right shoulder flare
+      ..cubicTo(
+        w - (x1 - 0.28 * slopeDx), y1 - 0.28 * slopeDy,
+        w - x1 * 0.55, 0,
+        w, 0,
+      )
+      ..lineTo(0, 0)
+      ..close();
+
+    // 1. Soft drop shadow
+    canvas.drawShadow(
+      path,
+      Colors.black.withValues(alpha: isDark ? 0.45 : 0.10),
+      isDark ? 6.0 : 4.0,
+      false,
+    );
+
+    // 2. Fill notch background
+    final fillPaint = Paint()
+      ..color = backgroundColor
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(path, fillPaint);
+
+    // 3. Crisp border along bottom and sides (only when borderWidth > 0 and borderColor != transparent)
+    if (borderWidth > 0 && borderColor != Colors.transparent) {
+      final borderPath = Path()
+        ..moveTo(0, 0)
+        ..cubicTo(
+          x1 * 0.55, 0,
+          x1 - 0.28 * slopeDx, y1 - 0.28 * slopeDy,
+          x1, y1,
+        )
+        ..lineTo(x2, y2)
+        ..cubicTo(
+          x2 + 0.35 * slopeDx, y2 + 0.35 * slopeDy,
+          x3 - 5.0, h,
+          x3, h,
+        )
+        ..lineTo(w - x3, h)
+        ..cubicTo(
+          w - (x3 - 5.0), h,
+          w - (x2 + 0.35 * slopeDx), y2 + 0.35 * slopeDy,
+          w - x2, y2,
+        )
+        ..lineTo(w - x1, y1)
+        ..cubicTo(
+          w - (x1 - 0.28 * slopeDx), y1 - 0.28 * slopeDy,
+          w - x1 * 0.55, 0,
+          w, 0,
+        );
+
+      final borderPaint = Paint()
+        ..color = borderColor
+        ..strokeWidth = borderWidth
+        ..style = PaintingStyle.stroke;
+      canvas.drawPath(borderPath, borderPaint);
+    }
   }
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_visible) return const SizedBox.shrink();
-    return const Center(child: CircularProgressIndicator());
+  bool shouldRepaint(covariant _NotchPainter oldDelegate) {
+    return oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.borderColor != borderColor ||
+        oldDelegate.borderWidth != borderWidth ||
+        oldDelegate.isDark != isDark;
   }
 }

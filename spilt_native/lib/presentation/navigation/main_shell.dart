@@ -374,6 +374,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     ),
                   ),
 
+                  // Area below navbar pill touch blocker: absorbs any accidental taps in the empty margin/padding
+                  // below the pill navbar so clicks do not hit friends or list items scrolled behind it.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: (MediaQuery.of(context).padding.bottom > 0
+                            ? MediaQuery.of(context).padding.bottom + 6
+                            : 12),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {}, // absorbs tap
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+
                   // Floating Pill Navbar
                   Positioned(
                     left: 12,
