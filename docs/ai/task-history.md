@@ -6,6 +6,33 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261123-02`
+* **Date**: 2026-11-23
+* **User Requirement**:
+  - Fix chat initial scroll anchoring so opening any chat (e.g. Dhola Danish, Pratham Kakadiya, Jay Rudani, Meet Polra) opens cleanly at the very bottom every single time with zero scrolling needed and zero visual jump/jerk.
+* **Root Causes & Design**:
+  - `ScrollController` in Flutter defaults to `keepScrollOffset: true`, which automatically saves and restores previous scroll positions from internal `PageStorage`. Opening a chat that was previously scrolled or visited restored the old non-zero offset.
+  - The pagination scroll listener (`_onScroll`) lacked a lower-bound threshold check (`pixels > 50`), causing it to trigger an immediate load-more pass on frame 1 for short chats or during initial layout calculation.
+  - The messages `ListView.builder` lacked a friend-scoped unique key, allowing Flutter's element tree to retain scroll dimensions across friend transitions.
+* **Implementation Details**:
+  - In `chat_screen.dart`:
+    - Initialized `ScrollController` with `keepScrollOffset: false` to strictly guarantee all chat screens start at scroll offset `0.0` (the bottom) on every open.
+    - Assigned `key: ValueKey('chat_list_${widget.friend.uid}')` to `ListView.builder` to prevent scroll state sharing or reuse between different friend chats.
+    - Added guards (`_scrollController.position.pixels > 50 && _scrollController.position.maxScrollExtent > 250`) to `_onScroll` so pagination is only triggered when actively scrolling upwards, never during initial mount.
+* **Behavior Before**:
+  - Opening certain chats (especially older chats or chats with multi-item split cards like Danish Dhola or Jay Rudani) opened in the middle or scrolled up, requiring manual scrolling down to see the latest message.
+* **Behavior After**:
+  - Opening any chat opens directly pinned to the latest message at the very bottom every single time with zero scrolling required and zero visual jerk.
+* **Tests Performed**:
+  - Static analysis (`flutter analyze`): 0 issues found.
+  - Built release APK and installed on physical device (`a12e2aa9`).
+  - Tested on-device across multiple chats; verified by user.
+* **Related Commit**: Pending local commit
+* **Remaining Limitations**:
+  - None. Chat initial anchoring is fully resolved.
+
+---
+
 ### Task ID: `TASK-20261123-01`
 * **Date**: 2026-11-23
 * **User Requirement**:

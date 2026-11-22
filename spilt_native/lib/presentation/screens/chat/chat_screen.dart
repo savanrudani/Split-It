@@ -62,7 +62,7 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _textController = TextEditingController();
-  final _scrollController = ScrollController();
+  final _scrollController = ScrollController(keepScrollOffset: false);
   List<UPIAppInfo> _installedApps = [];
 
   // Read receipts tracking
@@ -129,6 +129,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _onScroll() {
     if (!_hasMoreMessages || _isLoadingMore) return;
     if (_scrollController.hasClients &&
+        _scrollController.position.pixels > 50 &&
+        _scrollController.position.maxScrollExtent > 250 &&
         _scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 250) {
       _loadMoreMessages();
     }
@@ -814,6 +816,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         final chatItems = _buildGroupedChatItems(messages).reversed.toList();
 
                         return ListView.builder(
+                          key: ValueKey('chat_list_${widget.friend.uid}'),
                           controller: _scrollController,
                           reverse: true,
                           padding: const EdgeInsets.fromLTRB(14, 42, 14, 12),
