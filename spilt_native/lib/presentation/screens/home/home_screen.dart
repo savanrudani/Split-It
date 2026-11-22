@@ -108,7 +108,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _handleRefresh() async {
-    await Future.delayed(const Duration(milliseconds: 300));
+    final friends = FirestoreService.instance.cachedHomeFriends ?? FirestoreService.instance.cachedFriends ?? [];
+    final friendUids = friends.map((f) => f.uid).toList();
+    await Future.wait([
+      FirestoreService.instance.refreshLedger(widget.user.uid, friendUids),
+      Future.delayed(const Duration(milliseconds: 300)),
+    ]);
   }
 
   @override

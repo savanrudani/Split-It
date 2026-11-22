@@ -6,6 +6,33 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261122-04`
+* **Date**: 2026-11-22
+* **User Requirement**:
+  - Fix Bug 7: Home screen opening N individual Firestore document listeners for every friend in the ledger.
+* **Root Causes & Design**:
+  - `ledgerStream()` looped over each friend UID and opened an independent `.snapshots()` WebSocket listener on `ledger/{chatId}`. For a user with 30–50 friends, this held 30–50 continuous real-time listener connections open simultaneously.
+* **Implementation Details**:
+  - In `firestore_service.dart`:
+    - Updated `ledgerStream()` to differentiate single-friend vs multi-friend contexts.
+    - When `friendUids.length == 1` (e.g. within an individual chat), retained the direct document snapshot listener.
+    - When `friendUids.length > 1` (e.g. Home screen and Splash screen prewarming), chunked friend IDs into batches of 30 using `FieldPath.documentId` with `whereIn`, reducing listener counts by 30x while preserving real-time updates.
+    - Added `refreshLedger(myUid, friendUids)` allowing batch one-time updates.
+  - In `home_screen.dart`:
+    - Connected `_handleRefresh()` pull-to-refresh to `refreshLedger()` to synchronize balances on demand.
+* **Behavior Before**:
+  - N real-time listeners held open for N friends on Home screen, wasting network connections and battery.
+  - Pull-to-refresh was a static mock delay that did not refresh ledger balances from Firestore.
+* **Behavior After**:
+  - Batched real-time listening with 30x fewer open connections, full real-time synchronization retained, and active pull-to-refresh synchronization.
+* **Tests Performed**:
+  - `flutter analyze` completed with 0 errors.
+  - Verified on physical OnePlus device (`a12e2aa9`) confirming live ledger balance rendering, single-chat accuracy, and pull-to-refresh functionality.
+* **Related Commit**: Pending
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261122-03`
 * **Date**: 2026-11-22
 * **User Requirement**:

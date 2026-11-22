@@ -690,7 +690,8 @@ class FirestoreService {
     _activeLedgerStream = controller.stream;
     _activeLedgerKey = key;
 
-    for (final fid in friendUids) {
+    if (friendUids.length == 1) {
+      final fid = friendUids.first;
       final cid = getChatId(myUid, fid);
       final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
         double balance = 0.0;
@@ -716,6 +717,57 @@ class FirestoreService {
         }
       });
       controllers.add(sub);
+    } else {
+      // Multiple friends (Home screen / Splash screen)
+      // Batch into chunks of 30 using FieldPath.documentId to reduce N listeners by 30x
+      const chunkSize = 30;
+      for (int i = 0; i < friendUids.length; i += chunkSize) {
+        final chunk = friendUids.sublist(
+          i,
+          (i + chunkSize > friendUids.length) ? friendUids.length : i + chunkSize,
+        );
+        final chatIds = chunk.map((fid) => getChatId(myUid, fid)).toList();
+        final sub = _db
+            .collection('ledger')
+            .where(FieldPath.documentId, whereIn: chatIds)
+            .snapshots()
+            .listen((snap) {
+          bool changed = false;
+          final foundInChunk = <String>{};
+          for (final doc in snap.docs) {
+            final parts = doc.id.split('_');
+            final fid = (parts.length == 2)
+                ? (parts[0] == myUid ? parts[1] : parts[0])
+                : null;
+            if (fid != null && chunk.contains(fid)) {
+              foundInChunk.add(fid);
+              final balance = (doc.data()[myUid] as num?)?.toDouble() ?? 0.0;
+              final oldBalance = currentLedger[fid] ?? 0.0;
+              if (!currentLedger.containsKey(fid) || (oldBalance - balance).abs() >= 0.001) {
+                currentLedger[fid] = balance;
+                changed = true;
+              }
+            }
+          }
+          // For any friends in this chunk that have no ledger doc in Firestore
+          for (final fid in chunk) {
+            if (!foundInChunk.contains(fid)) {
+              if (currentLedger.containsKey(fid)) {
+                currentLedger.remove(fid);
+                changed = true;
+              }
+            }
+          }
+          if (changed) {
+            _cachedLedger = Map<String, double>.from(currentLedger);
+            _saveLedgerToPrefs(_cachedLedger);
+            if (!controller.isClosed) {
+              controller.add(Map<String, double>.from(currentLedger));
+            }
+          }
+        });
+        controllers.add(sub);
+      }
     }
 
     controller.onCancel = () {
@@ -731,6 +783,58 @@ class FirestoreService {
     };
 
     return controller.stream;
+  }
+
+  /// Manually refresh all ledger balances in batch (e.g. pull-to-refresh on Home)
+  Future<void> refreshLedger(String myUid, List<String> friendUids) async {
+    if (friendUids.isEmpty) return;
+    const chunkSize = 30;
+    final Map<String, double> updated = Map.from(_cachedLedger);
+    bool changed = false;
+
+    for (int i = 0; i < friendUids.length; i += chunkSize) {
+      final chunk = friendUids.sublist(
+        i,
+        (i + chunkSize > friendUids.length) ? friendUids.length : i + chunkSize,
+      );
+      final chatIds = chunk.map((fid) => getChatId(myUid, fid)).toList();
+      try {
+        final snap = await _db
+            .collection('ledger')
+            .where(FieldPath.documentId, whereIn: chatIds)
+            .get();
+        final found = <String>{};
+        for (final doc in snap.docs) {
+          final parts = doc.id.split('_');
+          final fid = (parts.length == 2)
+              ? (parts[0] == myUid ? parts[1] : parts[0])
+              : null;
+          if (fid != null && chunk.contains(fid)) {
+            found.add(fid);
+            final balance = (doc.data()[myUid] as num?)?.toDouble() ?? 0.0;
+            final oldBalance = updated[fid] ?? 0.0;
+            if (!updated.containsKey(fid) || (oldBalance - balance).abs() >= 0.001) {
+              updated[fid] = balance;
+              changed = true;
+            }
+          }
+        }
+        for (final fid in chunk) {
+          if (!found.contains(fid) && updated.containsKey(fid)) {
+            updated.remove(fid);
+            changed = true;
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (changed) {
+      _cachedLedger = updated;
+      _saveLedgerToPrefs(updated);
+      if (_activeLedgerController != null && !_activeLedgerController!.isClosed) {
+        _activeLedgerController!.add(Map<String, double>.from(_cachedLedger));
+      }
+    }
   }
 
   /// Update ledger after a split (atomic server-side increment — no read-modify-write race)
