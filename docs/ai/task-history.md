@@ -6,6 +6,34 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261122-05`
+* **Date**: 2026-11-22
+* **User Requirement**:
+  - Address Bug 5: Month filter data tagging and schema preparation for splits and custom expenses.
+* **Root Causes & Design**:
+  - `splits` documents historically stored only a raw server timestamp without explicit month/year integer attributes.
+  - Server-side date filtering via `arrayContains` + range/equality requires custom Firestore Composite Indexes in Firebase Console; running server-side month queries without manual index deployment would cause immediate runtime crashes (`failed-precondition`).
+  - Safe client-side in-memory presentation is preserved while tagging all incoming records with month/year attributes for future server-side index migration.
+* **Implementation Details**:
+  - In `firestore_service.dart`:
+    - Updated `saveSplit()` to record `month` and `year` attributes on all new split documents.
+    - Updated `saveCustomExpense()` and `updateCustomExpense()` to record `month` and `year` attributes on manual expenses.
+    - Maintained safe, reliable in-memory filtering for `mySplitsStream`, `myExpensesStream`, and `yearlyExpenseTotalStream` ensuring full backwards compatibility with legacy documents and zero composite index crash risk.
+  - In `split_model.dart` and `expense_model.dart`:
+    - Added fallback date extraction from `year` and `month` fields when `createdAt` is pending during local optimistic writes.
+* **Behavior Before**:
+  - Splits had no explicit month/year attributes. Pending server timestamps could result in temporarily null date references during write intervals.
+* **Behavior After**:
+  - All new splits and expenses are stamped with integer `month` and `year`. Pending optimistic writes resolve their date immediately via month/year attributes. Safe client-side month navigation operates cleanly without composite index requirements.
+* **Tests Performed**:
+  - `flutter analyze` completed with 0 errors.
+  - Physical device testing on OnePlus device (`a12e2aa9`) confirming dynamic month/year switching in Splits and Expense tabs.
+* **Related Commit**: Pending
+* **Remaining Limitations**:
+  - Full server-side query scoping requires creating a Composite Index on `splits` (participants + createdAt) in Firebase Console, deferred for future cloud architecture review.
+
+---
+
 ### Task ID: `TASK-20261122-04`
 * **Date**: 2026-11-22
 * **User Requirement**:

@@ -1057,8 +1057,11 @@ class FirestoreService {
 
   /// Save split record
   Future<String> saveSplit(Map<String, dynamic> splitData) async {
+    final now = DateTime.now();
     final ref = await _db.collection('splits').add({
       ...splitData,
+      'month': now.month,
+      'year': now.year,
       'createdAt': FieldValue.serverTimestamp(),
     });
     return ref.id;
@@ -1496,6 +1499,7 @@ class FirestoreService {
     DateTime? date,
     String category = '',
   }) async {
+    final effectiveDate = date ?? DateTime.now();
     final ts = date != null
         ? Timestamp.fromDate(date)
         : FieldValue.serverTimestamp();
@@ -1507,6 +1511,8 @@ class FirestoreService {
       'total': amount,
       'note': note,
       'createdAt': ts,
+      'month': effectiveDate.month,
+      'year': effectiveDate.year,
       'isCustom': true,
       if (category.trim().isNotEmpty) 'category': category.trim(),
     });
@@ -1528,7 +1534,11 @@ class FirestoreService {
       data['total'] = amount;
     }
     if (note != null) data['note'] = note.trim();
-    if (date != null) data['createdAt'] = Timestamp.fromDate(date);
+    if (date != null) {
+      data['createdAt'] = Timestamp.fromDate(date);
+      data['month'] = date.month;
+      data['year'] = date.year;
+    }
     if (category != null) data['category'] = category.trim();
 
     if (data.isNotEmpty) {

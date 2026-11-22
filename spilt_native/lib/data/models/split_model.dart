@@ -44,7 +44,14 @@ class SplitModel {
       }
 
       DateTime? parseDate(dynamic val) {
-        if (val == null) return null;
+        if (val == null) {
+          final y = (data['year'] as num?)?.toInt();
+          final m = (data['month'] as num?)?.toInt();
+          if (y != null && m != null) {
+            return DateTime(y, m);
+          }
+          return null;
+        }
         if (val is Timestamp) return val.toDate();
         if (val is DateTime) return val;
         if (val is int) return DateTime.fromMillisecondsSinceEpoch(val);
