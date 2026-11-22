@@ -58,6 +58,8 @@ class AuthService {
       final model = UserModel.fromFirestore(doc);
       _cachedUser = model;
       _saveUserToPrefs(model);
+      // Self-heal: write nameLower if it's missing so name search works
+      _healNameLower(uid, doc.data(), model.name);
       return model;
     });
   }
@@ -73,10 +75,26 @@ class AuthService {
       final model = UserModel.fromFirestore(doc);
       _cachedUser = model;
       _saveUserToPrefs(model);
+      // Self-heal: write nameLower if it's missing so name search works
+      _healNameLower(uid, doc.data(), model.name);
       return model;
     } catch (_) {
       return _cachedUser;
     }
+  }
+
+  /// Silently writes nameLower to the user's own document if the field is absent.
+  /// Called whenever the user's own profile is loaded so existing accounts
+  /// become searchable by name without requiring a manual migration.
+  void _healNameLower(String uid, Map<String, dynamic>? data, String name) {
+    if (data == null || data.containsKey('nameLower')) return;
+    final lower = name.trim().toLowerCase();
+    if (lower.isEmpty) return;
+    unawaited(() async {
+      try {
+        await _db.collection('users').doc(uid).update({'nameLower': lower});
+      } catch (_) {}
+    }());
   }
 
   /// Perform Google Sign-In:
@@ -133,6 +151,7 @@ class AuthService {
     final docRef = _db.collection('users').doc(uid);
     final profile = {
       'name': name,
+      'nameLower': name.trim().toLowerCase(),
       'email': email,
       'photo': photo,
       'phone': phone,
@@ -159,6 +178,10 @@ class AuthService {
 
   /// Update user profile (name, phone, upi, etc.)
   Future<void> updateProfile(String uid, Map<String, dynamic> updates) async {
+    // Keep nameLower in sync whenever name changes
+    if (updates.containsKey('name')) {
+      updates['nameLower'] = (updates['name'] as String).trim().toLowerCase();
+    }
     await _db.collection('users').doc(uid).update(updates);
 
     // Propagate profile updates to all friends' subcollections so their lists stay in sync

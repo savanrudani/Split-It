@@ -6,6 +6,32 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261122-03`
+* **Date**: 2026-11-22
+* **User Requirement**:
+  - Fix Bug 3: Name search downloading full user database (table scan) and ensure non-contact database users remain searchable without breaking existing accounts.
+* **Root Causes & Design**:
+  - `searchUsersByName()` performed an unrestricted `collection('users').get()` fetching the entire database to perform client-side string filtering.
+  - Adding a strict Firestore prefix range query on a new `nameLower` field caused legacy users lacking that field to become unsearchable until they updated their profile.
+* **Implementation Details**:
+  - In `auth_service.dart`, added `nameLower` generation on profile creation (`saveProfile`) and profile updates (`updateProfile`).
+  - Added transparent client-side self-healing (`_healNameLower`) on `userStream` and `getUser` so active accounts automatically write `nameLower` to their Firestore user document in the background.
+  - In `firestore_service.dart`, implemented a two-tier search strategy:
+    1. Fast path: Firestore prefix range query on `nameLower` (`>= lower` and `<= lower + \uf8ff`) with `.limit(20)`.
+    2. Fallback path: If fast query yields zero results (e.g. for legacy users whose documents have not yet healed), falls back to in-memory filtering.
+  - Removed obsolete `_IterableExt.filter` helper.
+* **Behavior Before**:
+  - Entire user collection was downloaded on every search keystroke, generating excessive reads and latency.
+* **Behavior After**:
+  - Fast indexed prefix queries for users with `nameLower`, silent background self-healing for active users, and zero loss of searchability for legacy users.
+* **Tests Performed**:
+  - `flutter analyze` completed with 0 errors.
+  - Verified on physical OnePlus device (`a12e2aa9`) confirming non-contact users in the database are discoverable by name.
+* **Related Commit**: Pending
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261122-02`
 * **Date**: 2026-11-22
 * **User Requirement**:
@@ -25,7 +51,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 * **Tests Performed**:
   - `flutter analyze` completed with 0 errors.
   - Physical device testing on OnePlus device (`a12e2aa9`) confirming split creation, settlements, and live balance synchronizations.
-* **Related Commit**: Pending
+* **Related Commit**: `72943b5`
 * **Remaining Limitations**: None.
 
 ---

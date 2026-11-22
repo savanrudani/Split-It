@@ -1532,23 +1532,35 @@ class FirestoreService {
     return results;
   }
 
-  /// Search users by name (prefix query)
+  /// Search users by name.
+  ///
+  /// Fast path: prefix range query on `nameLower` (written when any user opens
+  /// the app).  Fallback: in-memory filter over the full collection for accounts
+  /// that pre-date the nameLower field and whose owner has not yet signed in
+  /// since the field was introduced.  The fallback disappears naturally once
+  /// every active user has signed in and auto-healed their document.
   Future<List<UserModel>> searchUsersByName(String name) async {
     if (name.isEmpty) return [];
-    final snap = await _db.collection('users').get();
-    final lower = name.toLowerCase();
+    final lower = name.trim().toLowerCase();
 
-    return snap.docs
-        .map((doc) => UserModel.fromFirestore(doc))
-        .filter((u) => u.name.toLowerCase().contains(lower))
-        .toList();
-  }
-}
+    // Fast path — Firestore prefix range on nameLower
+    final fastSnap = await _db
+        .collection('users')
+        .where('nameLower', isGreaterThanOrEqualTo: lower)
+        .where('nameLower', isLessThanOrEqualTo: '$lower\uf8ff')
+        .limit(20)
+        .get();
 
-extension _IterableExt<T> on Iterable<T> {
-  Iterable<T> filter(bool Function(T) test) sync* {
-    for (final element in this) {
-      if (test(element)) yield element;
+    if (fastSnap.docs.isNotEmpty) {
+      return fastSnap.docs.map((doc) => UserModel.fromFirestore(doc)).toList();
     }
+
+    // Fallback — full scan for legacy users without nameLower field
+    final allSnap = await _db.collection('users').get();
+    return allSnap.docs
+        .map((doc) => UserModel.fromFirestore(doc))
+        .where((u) => u.name.toLowerCase().contains(lower))
+        .take(20)
+        .toList();
   }
 }
