@@ -27,7 +27,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Static analysis (`flutter analyze`): 0 issues found.
   - Built release APK and installed on physical device (`a12e2aa9`).
   - Tested on-device across multiple chats; verified by user.
-* **Related Commit**: Pending local commit
+* **Related Commit**: `8a21fca`
 * **Remaining Limitations**:
   - None. Chat initial anchoring is fully resolved.
 
