@@ -783,9 +783,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         final messages = rawMessages.where((m) => !m.deletedFor.contains(widget.user.uid)).toList();
 
                         if (msgSnap.hasData) {
-                          if (rawMessages.length < _messageLimit) {
-                            _hasMoreMessages = false;
-                          }
+                          _hasMoreMessages = rawMessages.length >= _messageLimit;
                           _isLoadingMore = false;
                         }
 

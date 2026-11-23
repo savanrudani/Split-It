@@ -6,6 +6,35 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261123-03`
+* **Date**: 2026-11-23
+* **User Requirement**:
+  - Fix chat pagination boundary condition so older historical messages continue to load seamlessly on scroll-up without prematurely disabling pagination.
+* **Root Causes & Design**:
+  - In `chat_screen.dart`, `_hasMoreMessages` was only ever mutated to `false` when `rawMessages.length < _messageLimit`, but lacked an assignment to reset to `true` when a full limit batch of messages was loaded.
+  - This caused the pagination stream to stop requesting additional historical message chunks if the message count matched the limit threshold.
+* **Implementation Details**:
+  - In `chat_screen.dart`:
+    - Updated the snapshot data handler to evaluate `_hasMoreMessages = rawMessages.length >= _messageLimit`, ensuring pagination remains enabled whenever the current batch is full and older historical documents may exist.
+* **Behavior Before**:
+  - Scrolling to the top of certain chats could prematurely stop loading older messages if the total documents loaded matched the limit batch boundary.
+* **Behavior After**:
+  - Scrolling up consistently loads older historical messages batch-by-batch until the very beginning of the chat conversation is reached.
+* **Tests Performed**:
+  - Static analysis (`flutter analyze`): 0 issues found.
+  - Release APK built and installed on physical device (`a12e2aa9`).
+  - Verified on-device across chat threads; confirmed by user.
+* **Related Commit**: Pending local commit
+* **Remaining Limitations & Future Scaling Architecture**:
+  - **Bug 5 (Month/Year Filtering at Scale)**:
+    - Current State: Documents are tagged with `month` and `year` upon creation, and filtered client-side in memory to avoid query crashes.
+    - Future Scaled Plan: To support thousands of historical splits without downloading complete datasets, a one-time data backfill migration script will populate missing `month` and `year` attributes on legacy documents. Next, a Firestore Composite Index (`uid` ASC, `year` ASC, `month` ASC) will be deployed via Firebase Console (supported on the free Firebase Spark plan without requiring Blaze). Finally, queries will switch to server-side partition queries.
+  - **Name Search at Scale**:
+    - Current State: Two-tiered query using Firestore prefix range query on indexed `nameLower` with a fallback full scan for accounts that have not yet self-healed.
+    - Future Scaled Plan: For substring / full-text search across 2,000+ users, options include in-house tokenized n-gram prefixes (runnable on free Spark plan) or an external search engine (Algolia / Typesense via Cloud Functions, which requires the Blaze pay-as-you-go plan for external HTTP networking).
+
+---
+
 ### Task ID: `TASK-20261123-02`
 * **Date**: 2026-11-23
 * **User Requirement**:
