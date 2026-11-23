@@ -24,7 +24,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Static analysis (`flutter analyze`): 0 issues found.
   - Release APK built and installed on physical device (`a12e2aa9`).
   - Verified on-device across chat threads; confirmed by user.
-* **Related Commit**: Pending local commit
+* **Related Commit**: `f91b10b`
 * **Remaining Limitations & Future Scaling Architecture**:
   - **Bug 5 (Month/Year Filtering at Scale)**:
     - Current State: Documents are tagged with `month` and `year` upon creation, and filtered client-side in memory to avoid query crashes.
