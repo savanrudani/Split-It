@@ -97,9 +97,18 @@ class _SplitCardState extends State<SplitCard> {
     // Perspective-aware share:
     // If viewing as the creator (isMe): display creator's own share.
     // If viewing as the participant friend (!isMe): display that friend's share.
-    final double myShare = widget.isMe
-        ? (msg.creatorShare ?? (pCount == 2 && msg.friendShare != null ? (total - msg.friendShare!) : (msg.myShare ?? (total / pCount))))
-        : (msg.friendShare ?? msg.myShare ?? (total / pCount));
+    final double myShare;
+    if (!widget.isMe) {
+      myShare = msg.friendShare ?? msg.myShare ?? (total / pCount);
+    } else if (msg.creatorShare != null && msg.creatorShare! > 0) {
+      myShare = msg.creatorShare!;
+    } else if (pCount == 2 && msg.friendShare != null && msg.friendShare! > 0) {
+      myShare = total - msg.friendShare!;
+    } else if (pCount == 2 && msg.myShare != null && msg.myShare! > 0) {
+      myShare = total - msg.myShare!;
+    } else {
+      myShare = total > 0 && pCount > 0 ? (total / pCount) : (msg.myShare ?? 0.0);
+    }
 
     return Align(
       alignment: widget.isMe ? Alignment.centerRight : Alignment.centerLeft,

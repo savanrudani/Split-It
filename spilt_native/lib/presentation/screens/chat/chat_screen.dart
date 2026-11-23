@@ -2122,7 +2122,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       } else {
         final total = msg.total ?? 0.0;
         final fShare = msg.friendShare ?? msg.myShare ?? (total / 2);
-        final cShare = msg.creatorShare ?? (total - fShare);
+        final cShare = (msg.creatorShare != null && msg.creatorShare! > 0)
+            ? msg.creatorShare!
+            : (total - fShare);
         split = SplitModel(
           id: msg.splitDocId ?? msg.id,
           createdBy: msg.senderUid,

@@ -6,6 +6,38 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261123-04`
+* **Date**: 2026-11-23
+* **User Requirement**:
+  - Fix split cards in chat displaying "Your share ₹0.00" on legacy/historical splits created in past months (e.g., "Chhole" ₹340.00, "Petrol" ₹100.00).
+  - Guarantee that zero modifications are made to current settlement calculations, ledger balances, or modern split handling.
+* **Root Causes & Design**:
+  - In the legacy web client (`money-manager/src/App.js`), split message documents were stored with `creatorShare: splitDetails[user.uid] || 0`. Because the user key in the modal state dictionary was `'me'` rather than `user.uid`, `splitDetails[user.uid]` was undefined and evaluated to `0`, writing `creatorShare: 0` directly into Firestore documents.
+  - In `split_card.dart`, `msg.creatorShare ?? ...` checked for nullness. Since `0.0 != null`, Dart evaluated `0.0` directly without triggering the fallback calculation.
+  - In contrast, modern splits created in the native Flutter app (`split_modal.dart`) correctly write `_splitDetails['me']`, yielding strictly positive `creatorShare` values.
+* **Implementation Details**:
+  - In `split_card.dart`:
+    - Refactored perspective share calculation: if `msg.creatorShare != null && msg.creatorShare! > 0`, use the verified modern creator share.
+    - If `creatorShare` is legacy zero/null:
+      - For 2-person splits (`pCount == 2`), derive creator portion via `total - msg.friendShare!` (or `total - msg.myShare!`).
+      - For 3+ person splits (`pCount > 2`), derive creator portion via `total / pCount`.
+    - Purely visual presentation layer update; zero mutation to Firestore documents, ledger transactions, or settlement balances.
+  - In `chat_screen.dart`:
+    - Updated `_handleEditSplitFromChat` to guard `(msg.creatorShare != null && msg.creatorShare! > 0)` before falling back to `total - fShare` when creating local fallback `SplitModel` instances for legacy splits.
+* **Behavior Before**:
+  - Legacy split cards in chat (e.g. "Chhole" ₹340.00 and "Petrol" ₹100.00 from August 2026) displayed "Your share ₹0.00" for the split creator.
+* **Behavior After**:
+  - Legacy split cards in chat correctly display the creator's calculated portion ("Your share ₹113.33" for Chhole, "Your share ₹50.00" for Petrol) while modern splits and ledger balances remain completely intact and unaffected.
+* **Tests Performed**:
+  - Dart static analysis (`flutter analyze`): 0 issues found.
+  - Release APK built and installed to physical device (`a12e2aa9`).
+  - Verified on-device with user confirmation: "ok done fixed".
+* **Related Commit**: `5aa8543`
+* **Remaining Limitations**:
+  - None.
+
+---
+
 ### Task ID: `TASK-20261123-03`
 * **Date**: 2026-11-23
 * **User Requirement**:
