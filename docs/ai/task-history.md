@@ -56,7 +56,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Dart static analysis (`flutter analyze`): 0 issues found.
   - Release APK built (`flutter build apk --release --target-platform android-arm64`) and installed on physical device (`OnePlus 12R`, `a12e2aa9`).
   - Tested and confirmed on device by user: "Yes, now I am satisfied with that. ... it's complete."
-* **Related Commit**: (pending local commit)
+* **Related Commit**: `31c1347`
 * **Remaining Limitations**: None.
 
 ---
