@@ -1587,6 +1587,15 @@ class FirestoreService {
     }, SetOptions(merge: true));
   }
 
+  /// Delete a custom category for the user
+  Future<void> deleteCustomCategory(String uid, String categoryName) async {
+    final trimmed = categoryName.trim();
+    if (trimmed.isEmpty) return;
+    await _db.collection('users').doc(uid).set({
+      'customCategories': FieldValue.arrayRemove([trimmed]),
+    }, SetOptions(merge: true));
+  }
+
   /// Delete custom expense
   Future<void> deleteCustomExpense(String expenseId) async {
     await _db.collection('customExpenses').doc(expenseId).delete();

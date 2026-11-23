@@ -381,8 +381,8 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> with SingleTickerProv
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Text('🧾', style: TextStyle(fontSize: 48)),
-                                const SizedBox(height: 10),
+                                const AppSvgIcon('receipt', size: 56),
+                                const SizedBox(height: 12),
                                 Text(
                                   'No splits in ${kMonthsFull[_selMonth]} $_selYear.',
                                   style: const TextStyle(

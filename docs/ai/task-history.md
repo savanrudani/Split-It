@@ -6,6 +6,61 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261123-05`
+* **Date**: 2026-11-23
+* **User Requirement**:
+  - Overhaul Expense and Statistics screens with custom high-resolution themed icons replacing emojis across all 10 predefined categories.
+  - Fix year/month header text coloring inconsistency in Statistics tab.
+  - Implement permanent "Set Category" button for uncategorized expenses (permanently removing the 3-day timeout).
+  - Convert category badge under amount on expense cards into a display-only indicator (unclickable) to avoid accidental category picker triggers when expanding cards.
+  - Redesign category picker bottom sheet: single-column vertical layout, compact padding, high initial expansion (`0.85 * screenHeight`), smooth scrolling, and custom category creation with native `AppSvgIcon('add')`.
+  - Add custom category deletion capability (`deleteCustomCategory` in Firestore via `FieldValue.arrayRemove`) with confirmation dialog on the trash action; preserving historical expenses using that category.
+  - Implement deterministic 10-color harmonious palette for custom categories.
+  - Convert Add Expense modal from inline stack overlay to `showDialog(useRootNavigator: true)` to prevent bottom navigation bar overlap and translucent gradient visual clashing.
+  - Fix Android hardware back button handling in Statistics category drill-down view so pressing back navigates back to the month overview instead of jumping to the Home tab.
+  - Redesign Statistics uncategorized banner into a sleek single-row card (`[Icon] $count expenses uncategorized ₹total ›`) without redundant subtitle text.
+  - Replace emoji receipt (`🧾`) with vector `AppSvgIcon('receipt', size: 56)` across both Splits and Expense empty state screens.
+* **Root Causes & Design**:
+  - Predefined categories relied on generic system emojis with inconsistent rendering across Android vendors and theme modes.
+  - Category badges under amount in expense cards were wrapped in an `InkWell` category picker trigger, colliding with user taps intended to expand the expense card.
+  - `DropdownButton` inside Add/Edit Expense dialog had erratic layout jumps when scrolling extensive category lists (20+ items) due to Flutter's native dropdown positioning trying to match item offset.
+  - `MainShell` intercepted system back press in a global `PopScope` that unconditionally switched to tab 0 (Home), bypassing child state machines like category drill-down views in `ExpenseTabScreen`.
+  - Uncategorized expenses hid the "Set Category" action after 3 days (`now.difference(e.date).inDays > 3`), leaving older expenses permanently uncategorized without an edit cycle.
+  - Add Expense stack overlay rendered underneath the floating bottom navigation bar and translucent gradient mask.
+* **Implementation Details**:
+  - In `spilt_native/lib/data/models/expense_category.dart`:
+    - Defined 10 static category instances with dedicated light/dark asset paths under `assets/icons/categories/`.
+    - Implemented `getAsset(bool isDark)` for automatic theme resolution.
+    - Implemented `customCategoryColor(String name)` generating deterministic colors from a 10-color harmonious palette.
+    - Added `AppSvgIcon` custom category icon fallback.
+  - In `spilt_native/lib/data/services/firestore_service.dart`:
+    - Implemented `deleteCustomCategory(String uid, String categoryName)` utilizing `FieldValue.arrayRemove([categoryName])` on `users/{uid}`.
+  - In `spilt_native/lib/presentation/screens/expense_tab/expense_tab_screen.dart`:
+    - Refactored category selection into a dedicated modal bottom sheet (`_openCategorySelectionSheet`) with compact vertical spacing, high top sheet launch, and direct custom category addition/deletion.
+    - Made category badge on expense cards read-only.
+    - Removed 3-day restriction on `Set Category` button, making it permanently accessible on uncategorized expenses.
+    - Converted Add/Edit Expense modal to `showDialog(useRootNavigator: true)` for complete isolation above nav bars.
+    - Made `ExpenseTabScreenState` public and added `bool handleBackPress()`, popping category drill-down, filter, or selection before delegating.
+    - Redesigned uncategorized alert banner in Statistics to a single-row summary card.
+  - In `spilt_native/lib/presentation/navigation/main_shell.dart`:
+    - Attached `GlobalKey<ExpenseTabScreenState>` to `ExpenseTabScreen` and wired `onPopInvokedWithResult` to check `_expenseTabKey.currentState?.handleBackPress()` before switching tabs.
+  - In `spilt_native/lib/presentation/screens/splits_tab/splits_tab_screen.dart`:
+    - Replaced `🧾` emoji in empty state with `AppSvgIcon('receipt', size: 56)`.
+  - In `spilt_native/pubspec.yaml`:
+    - Registered `assets/icons/categories/` asset folder.
+* **Behavior Before**:
+  - Emojis used for categories; category badges triggered picker when user tried to tap card; "Set Category" button vanished after 3 days; Add Expense collided with bottom bar; back button in Statistics drill-down exited to Home screen; custom categories could not be deleted; dropdown jumped around vertically.
+* **Behavior After**:
+  - High-resolution custom category themed PNG icons in dark/light mode; display-only category badges; permanent "Set Category" button; sleek modal bottom sheet category selector; custom categories can be deleted; back button smoothly returns to Statistics month view; empty states use high-fidelity vector receipt icons.
+* **Tests Performed**:
+  - Dart static analysis (`flutter analyze`): 0 issues found.
+  - Release APK built (`flutter build apk --release --target-platform android-arm64`) and installed on physical device (`OnePlus 12R`, `a12e2aa9`).
+  - Tested and confirmed on device by user: "Yes, now I am satisfied with that. ... it's complete."
+* **Related Commit**: (pending local commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261123-04`
 * **Date**: 2026-11-23
 * **User Requirement**:

@@ -84,3 +84,20 @@ This document records the foundational architectural decisions made in SpiltPay,
 * **Rationale & Trade-offs**:
   * **Pros**: Zero distortion, instant compatibility with PhonePe/Paytm photo-scan flows, automatic adaptation to device-installed app versions, 100% theme contrast.
   * **Rejected Alternative**: Storing static PNGs for every potential Indian UPI app or relying strictly on deep links that fail on Android 11+.
+
+---
+
+## ADR 7: Themed Vector Category Assets & Bottom Sheet Navigation Architecture
+* **Date**: November 2026
+* **Status**: **Accepted & Implemented**
+* **Context**:
+  1. Default system emojis for expense categories rendered inconsistently across Android OEM flavors (Samsung, Xiaomi, OnePlus) and lacked dark-mode contrast tuning.
+  2. Native Flutter `DropdownButton` caused noticeable layout jump and jitter when displaying extensive category lists (20+ items) inside dialogs.
+  3. Global `PopScope` on `MainShell` was intercepting the Android hardware back gesture and unilaterally jumping to tab 0, ignoring nested screen drill-down states.
+* **Decision**:
+  1. Replace system emojis with dedicated light/dark asset pairings under `assets/icons/categories/` resolved dynamically via `ExpenseCategory.getAsset(isDark)`.
+  2. Standardize all category selections across Add Expense, Edit Expense, and Set Category onto a unified modal bottom sheet (`_openCategorySelectionSheet`) opening at 85% screen height with compact vertical density.
+  3. Expose `handleBackPress()` on `ExpenseTabScreenState` and link via `GlobalKey<ExpenseTabScreenState>` to `MainShell`'s `PopScope` to unwind drill-downs and active filters prior to triggering root tab changes.
+* **Rationale & Trade-offs**:
+  * **Pros**: Pixel-perfect aesthetic consistency across all devices, zero layout jitter with arbitrary number of categories, intuitive Android back button behavior matching platform standards.
+

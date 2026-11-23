@@ -39,6 +39,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _activeTab = 0; // 0: Home, 1: Splits, 2: Expense
+  final _expenseTabKey = GlobalKey<ExpenseTabScreenState>();
 
   // Sub-screens stack
   FriendModel? _activeChatFriend;
@@ -242,6 +243,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 setState(() => _showAddFriend = false);
               } else if (_showEditProfile) {
                 setState(() => _showEditProfile = false);
+              } else if (_activeTab == 2 && (_expenseTabKey.currentState?.handleBackPress() ?? false)) {
+                return;
               } else if (_activeTab != 0) {
                 setState(() => _activeTab = 0);
               }
@@ -270,6 +273,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       onEditSplit: (split) => _openSplitModal(editSplit: split),
                     ),
                     ExpenseTabScreen(
+                      key: _expenseTabKey,
                       user: widget.user,
                       friends: friends,
                       isActive: _activeTab == 2 && _activeChatFriend == null && !_showAddFriend && !_showEditProfile && !_showSplitModal,

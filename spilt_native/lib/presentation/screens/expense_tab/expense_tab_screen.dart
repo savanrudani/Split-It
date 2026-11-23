@@ -27,10 +27,29 @@ class ExpenseTabScreen extends StatefulWidget {
   });
 
   @override
-  State<ExpenseTabScreen> createState() => _ExpenseTabScreenState();
+  ExpenseTabScreenState createState() => ExpenseTabScreenState();
 }
 
-class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerProviderStateMixin {
+class ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerProviderStateMixin {
+  bool handleBackPress() {
+    if (_statCategoryFilter != null) {
+      setState(() => _statCategoryFilter = null);
+      return true;
+    }
+    if (_categoryFilter != null) {
+      setState(() => _categoryFilter = null);
+      return true;
+    }
+    if (_selectedExpense != null || _expandedExpenseId != null) {
+      setState(() {
+        _selectedExpense = null;
+        _expandedExpenseId = null;
+      });
+      _splitController.reset();
+      return true;
+    }
+    return false;
+  }
   late int _selMonth;
   late int _selYear;
   String _activeTab = 'expense'; // 'expense' | 'statistics'
@@ -41,7 +60,6 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
   final _noteController = TextEditingController();
   String _addExpenseCategory = 'general';
   DateTime _selectedDate = DateTime.now();
-  bool _showAddModal = false;
   bool _savingExpense = false;
   String _expenseError = '';
   final _expenseNameShakeKey = GlobalKey<ShakeWidgetState>();
@@ -52,6 +70,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
   ExpenseModel? _selectedExpense;
   bool _isDeleting = false;
   String? _categoryFilter; // Optional category filter in expense list
+  String? _statCategoryFilter; // In-place category drill-down in statistics tab
   final ScrollController _expenseScrollController = ScrollController();
 
   late AnimationController _splitController;
@@ -90,10 +109,16 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
   void didUpdateWidget(covariant ExpenseTabScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive && !widget.isActive) {
-      if (_selectedExpense != null || _expandedExpenseId != null || _splitController.value > 0) {
+      if (_selectedExpense != null ||
+          _expandedExpenseId != null ||
+          _splitController.value > 0 ||
+          _statCategoryFilter != null ||
+          _categoryFilter != null) {
         setState(() {
           _selectedExpense = null;
           _expandedExpenseId = null;
+          _statCategoryFilter = null;
+          _categoryFilter = null;
         });
         _splitController.reset();
       }
@@ -113,66 +138,33 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
     super.dispose();
   }
 
-  Future<void> _handleSaveExpense() async {
-    if (_savingExpense) return;
-    final name = _nameController.text.trim();
-    if (name.isEmpty) {
-      setState(() => _expenseError = 'Please enter an expense name');
-      _expenseNameShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
-      return;
-    }
-    final amt = double.tryParse(_amountController.text.trim()) ?? 0.0;
-    if (amt <= 0) {
-      setState(() => _expenseError = 'Please enter a valid amount');
-      _expenseAmountShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
-      return;
-    }
-    if (amt > 999999.0) {
-      setState(() => _expenseError = 'Expense cannot exceed ₹9,99,999');
-      _expenseAmountShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
-      return;
-    }
-
-    setState(() {
-      _savingExpense = true;
-      _expenseError = '';
-    });
-    final note = _noteController.text.trim();
-
-    try {
-      await FirestoreService.instance.saveCustomExpense(
-        uid: widget.user.uid,
-        name: name,
-        amount: amt,
-        note: note,
-        date: _selectedDate,
-        category: _addExpenseCategory,
-      );
-
-      _nameController.clear();
-      _amountController.clear();
-      _noteController.clear();
-      _selectedDate = DateTime.now();
-      _addExpenseCategory = 'general';
-      setState(() {
-        _showAddModal = false;
-        _expenseError = '';
-        _savingExpense = false;
-      });
-    } catch (_) {
-      setState(() => _savingExpense = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final padding = MediaQuery.of(context).padding;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return PopScope(
+      canPop: !widget.isActive ||
+          (_statCategoryFilter == null &&
+              _categoryFilter == null &&
+              _selectedExpense == null &&
+              _expandedExpenseId == null),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_statCategoryFilter != null) {
+          setState(() => _statCategoryFilter = null);
+        } else if (_categoryFilter != null) {
+          setState(() => _categoryFilter = null);
+        } else if (_selectedExpense != null || _expandedExpenseId != null) {
+          setState(() {
+            _selectedExpense = null;
+            _expandedExpenseId = null;
+          });
+          _splitController.reset();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -219,6 +211,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                             year: _selYear,
                             onMonthChanged: (m) => setState(() {
                               _selMonth = m;
+                              _categoryFilter = null;
+                              _statCategoryFilter = null;
                               _selectedExpense = null;
                               _expandedExpenseId = null;
                               _splitController.reset();
@@ -226,6 +220,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                             }),
                             onYearChanged: (y) => setState(() {
                               _selYear = y;
+                              _categoryFilter = null;
+                              _statCategoryFilter = null;
                               _selectedExpense = null;
                               _expandedExpenseId = null;
                               _splitController.reset();
@@ -409,11 +405,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                         if (t < 0.4) {
                                           HapticFeedback.lightImpact();
                                           setState(() {
-                                            _expenseError = '';
-                                            _showAddModal = true;
                                             _selectedExpense = null;
                                             _expandedExpenseId = null;
                                           });
+                                          _openAddExpenseDialog(isDark);
                                         } else {
                                           final isLeft = details.localPosition.dx < (currentWidth / 2);
                                           HapticFeedback.mediumImpact();
@@ -444,8 +439,6 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                     ),
                   ),
 
-                // ── Add Expense Modal ───────────────────────────────────────
-                if (_showAddModal) _buildAddExpenseModal(isDark),
 
                 // ── Delete Confirmation Dialog ──────────────────────────────
                 if (_deleteTarget != null)
@@ -478,6 +471,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -533,6 +527,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                     if (_activeTab != 'expense') {
                       setState(() {
                         _activeTab = 'expense';
+                        _statCategoryFilter = null;
                         _selectedExpense = null;
                         _expandedExpenseId = null;
                         _splitController.reset();
@@ -563,6 +558,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                     if (_activeTab != 'statistics') {
                       setState(() {
                         _activeTab = 'statistics';
+                        _statCategoryFilter = null;
                         _selectedExpense = null;
                         _expandedExpenseId = null;
                         _splitController.reset();
@@ -663,8 +659,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Text('🧾', style: TextStyle(fontSize: 48)),
-                            const SizedBox(height: 10),
+                            const AppSvgIcon('receipt', size: 56),
+                            const SizedBox(height: 12),
                             Text(
                               _categoryFilter != null
                                   ? 'No expenses in this category.'
@@ -691,12 +687,9 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                           final isExpanded = _expandedExpenseId == e.id;
                           final isSelected = _selectedExpense?.id == e.id;
 
-                          // ── 3-Day Rule & Category State ───────────────────
+                          // ── Category State ────────────────────────────────
                           final isCategorized = e.category.trim().isNotEmpty &&
                               e.category.toLowerCase() != 'uncategorized';
-                          final isWithin3Days = e.createdAt != null &&
-                              DateTime.now().difference(e.createdAt!).inDays < 3;
-                          final showQuickSetButton = !isCategorized && isWithin3Days;
                           final cat = ExpenseCategory.find(e.category);
 
                           return Container(
@@ -768,7 +761,12 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                           ),
                                           alignment: Alignment.center,
                                           child: isCategorized
-                                              ? Text(cat.emoji, style: const TextStyle(fontSize: 19))
+                                              ? Image.asset(
+                                                  cat.getAsset(isDark),
+                                                  width: 22,
+                                                  height: 22,
+                                                  fit: BoxFit.contain,
+                                                )
                                               : const AppSvgIcon('receipt', size: 27),
                                         ),
                                         const SizedBox(width: 12),
@@ -854,10 +852,8 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                                 ),
                                               ],
                                             ),
-
-                                            // Categorized Badge (Unclickable display chip)
-                                            if (isCategorized) ...[
-                                              const SizedBox(height: 3),
+                                            const SizedBox(height: 3),
+                                            if (isCategorized)
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                                 decoration: BoxDecoration(
@@ -867,8 +863,13 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                                 child: Row(
                                                   mainAxisSize: MainAxisSize.min,
                                                   children: [
-                                                    Text(cat.emoji, style: const TextStyle(fontSize: 10)),
-                                                    const SizedBox(width: 3),
+                                                    Image.asset(
+                                                      cat.getAsset(isDark),
+                                                      width: 11,
+                                                      height: 11,
+                                                      fit: BoxFit.contain,
+                                                    ),
+                                                    const SizedBox(width: 4),
                                                     Text(
                                                       cat.name,
                                                       style: TextStyle(
@@ -879,45 +880,45 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                                     ),
                                                   ],
                                                 ),
+                                              )
+                                            else
+                                              GestureDetector(
+                                                behavior: HitTestBehavior.opaque,
+                                                onTap: () => _openCategoryPickerSheet(e, isDark),
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                                                    decoration: BoxDecoration(
+                                                      color: isDark ? const Color(0xFF281316) : const Color(0xFFFFF0F2),
+                                                      borderRadius: BorderRadius.circular(7),
+                                                      border: Border.all(
+                                                        color: AppColors.brandRed,
+                                                        width: 1.1,
+                                                      ),
+                                                    ),
+                                                    child: const Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        Icon(Icons.label_outline_rounded, size: 11.5, color: AppColors.brandRed),
+                                                        SizedBox(width: 4),
+                                                        Text(
+                                                          'Set Category',
+                                                          style: TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight: FontWeight.w700,
+                                                            color: AppColors.brandRed,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                            ],
                                           ],
                                         ),
                                       ],
                                     ),
-
-                                    // ── Case 1: Fresh Split (< 3 Days & Uncategorized) ──
-                                    if (showQuickSetButton) ...[
-                                      const SizedBox(height: 8),
-                                      Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          borderRadius: BorderRadius.circular(10),
-                                          onTap: () => _openCategoryPickerSheet(e, isDark),
-                                          child: Container(
-                                            height: 38,
-                                            decoration: BoxDecoration(
-                                              color: isDark ? const Color(0xFF1E1315) : const Color(0xFFFFF5F5),
-                                              borderRadius: BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: AppColors.brandRed,
-                                                width: 1.2,
-                                              ),
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: const Text(
-                                              'Set Category',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppColors.brandRed,
-                                                letterSpacing: 0.3,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
 
                                     // ── Expanded Details ──────────────────────────
                                     if (isExpanded) ...[
@@ -948,13 +949,25 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                           GestureDetector(
                                             onTap: () => _openCategoryPickerSheet(e, isDark),
                                             child: isCategorized
-                                                ? Text(
-                                                    '${cat.emoji} ${cat.name}',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w700,
-                                                      color: isDark ? Colors.white : Colors.black87,
-                                                    ),
+                                                ? Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Image.asset(
+                                                        cat.getAsset(isDark),
+                                                        width: 14,
+                                                        height: 14,
+                                                        fit: BoxFit.contain,
+                                                      ),
+                                                      const SizedBox(width: 5),
+                                                      Text(
+                                                        cat.name,
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w700,
+                                                          color: isDark ? Colors.white : Colors.black87,
+                                                        ),
+                                                      ),
+                                                    ],
                                                   )
                                                 : const Text(
                                                     'Uncategorized',
@@ -966,32 +979,6 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                                   ),
                                           ),
                                         ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      // Centered Outlined Edit Button using AppSvgIcon('edit')
-                                      Center(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => _openEditExpenseSheet(e, isDark),
-                                          icon: const AppSvgIcon('edit', size: 14),
-                                          label: Text(
-                                            e.isCustom ? 'Edit Expense' : 'Edit Name & Category',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: isDark ? Colors.white : Colors.black87,
-                                            ),
-                                          ),
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: isDark ? Colors.white : Colors.black87,
-                                            side: BorderSide(
-                                              color: isDark ? const Color(0xFF33333E) : const Color(0xFFDDDDE6),
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(10),
-                                            ),
-                                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                          ),
-                                        ),
                                       ),
                                     ],
                                   ],
@@ -1009,6 +996,9 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
 
   // ── Statistics Content ──────────────────────────────────────────────────────
   Widget _buildStatisticsContent(List<ExpenseModel> expenses, bool isDark) {
+    if (_statCategoryFilter != null) {
+      return _buildStatisticsCategoryDrillDown(expenses, isDark);
+    }
     try {
       final monthTotal = expenses.fold(0.0, (acc, e) => acc + e.myShare);
 
@@ -1092,10 +1082,10 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                                   const SizedBox(height: 3),
                                   Text(
                                     '${kMonthsShort[_selMonth]} $_selYear',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
-                                      color: AppColors.brandRed,
-                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? const Color(0xFFAAAAAA) : const Color(0xFF666666),
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
@@ -1171,83 +1161,75 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                 },
               ),
 
-              // ── Uncategorized Notice (not an alarm/warning) ──────────────────
+              // ── Uncategorized Card (Premium Action Card) ───────────────────
               if (uncategorizedTotal > 0) ...[
-                const SizedBox(height: 10),
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _activeTab = 'expense';
-                      _categoryFilter = 'uncategorized';
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF7F7FA),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isDark ? const Color(0xFF2A2A32) : const Color(0xFFE5E5EB),
-                        width: 1,
+                const SizedBox(height: 12),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      setState(() {
+                        _statCategoryFilter = 'uncategorized';
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E1618) : const Color(0xFFFFF4F5),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isDark ? AppColors.brandRed.withValues(alpha: 0.35) : AppColors.brandRed.withValues(alpha: 0.20),
+                          width: 1.2,
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        const AppSvgIcon('receipt', size: 16),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '₹${uncategorizedTotal.toStringAsFixed(2)} ',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: isDark ? Colors.white : Colors.black,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: '($uncategorizedCount ${uncategorizedCount == 1 ? 'expense' : 'expenses'}) is Uncategorized',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: isDark ? Colors.white70 : const Color(0xFF666666),
-                                  ),
-                                ),
-                              ],
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.brandRed.withValues(alpha: 0.20)
+                                  : AppColors.brandRed.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            alignment: Alignment.center,
+                            child: Image.asset(
+                              ExpenseCategory.uncategorized.getAsset(isDark),
+                              width: 20,
+                              height: 20,
+                              fit: BoxFit.contain,
                             ),
                           ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: isDark ? Colors.white54 : Colors.black45,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-
-              // ── Multi-Segment Progress Bar ─────────────────────────────────
-              if (monthTotal > 0 && sortedCategoryKeys.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: SizedBox(
-                    height: 10,
-                    width: double.infinity,
-                    child: Row(
-                      children: sortedCategoryKeys.map((catKey) {
-                        final amt = categoryTotals[catKey] ?? 0;
-                        final flexVal = ((amt / monthTotal) * 1000).round().clamp(1, 100000);
-                        final cat = ExpenseCategory.find(catKey);
-                        return Expanded(
-                          flex: flexVal,
-                          child: Container(color: cat.color),
-                        );
-                      }).toList(),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '$uncategorizedCount ${uncategorizedCount == 1 ? 'expense' : 'expenses'} uncategorized',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : const Color(0xFF111113),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '₹${uncategorizedTotal.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.brandRed,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: isDark ? Colors.white38 : Colors.black38,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1300,88 +1282,80 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                         color: isDark ? const Color(0xFF24242A) : const Color(0xFFEBEBEF),
                       ),
                     ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        setState(() {
-                          _activeTab = 'expense';
-                          _categoryFilter = catKey;
-                        });
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: catKey == 'uncategorized'
-                                        ? (isDark ? const Color(0xFF222228) : const Color(0xFFF3F4F6))
-                                        : cat.color.withValues(alpha: isDark ? 0.2 : 0.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: cat.emoji.isNotEmpty
-                                      ? Text(cat.emoji, style: const TextStyle(fontSize: 18))
-                                      : const AppSvgIcon('receipt', size: 18),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(15),
+                        onTap: () {
+                          setState(() {
+                            _statCategoryFilter = catKey;
+                          });
+                        },
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Full-height left block for category icon
+                              Container(
+                                width: 56,
+                                decoration: BoxDecoration(
+                                  color: catKey == 'uncategorized'
+                                      ? (isDark ? const Color(0xFF222228) : const Color(0xFFF3F4F6))
+                                      : cat.color.withValues(alpha: isDark ? 0.22 : 0.12),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                alignment: Alignment.center,
+                                child: Image.asset(
+                                  cat.getAsset(isDark),
+                                  width: 32,
+                                  height: 32,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  child: Row(
                                     children: [
-                                      Text(
-                                        cat.name,
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: catKey == 'uncategorized'
-                                              ? AppColors.negativeRed
-                                              : (isDark ? Colors.white : const Color(0xFF111113)),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              cat.name,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                                color: catKey == 'uncategorized'
+                                                    ? AppColors.negativeRed
+                                                    : (isDark ? Colors.white : const Color(0xFF111113)),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '$count ${count == 1 ? 'expense' : 'expenses'} · $pct%',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                color: Color(0xFF888888),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(height: 1),
                                       Text(
-                                        '$count ${count == 1 ? 'expense' : 'expenses'} · $pct%',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF888888),
+                                        '₹${amt.toStringAsFixed(2)}',
+                                        style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: isDark ? Colors.white : Colors.black,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                Text(
-                                  '₹${amt.toStringAsFixed(2)}',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: isDark ? Colors.white : Colors.black,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            // Progress bar using FractionallySizedBox (never throws layout error)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
-                              child: Container(
-                                height: 3,
-                                width: double.infinity,
-                                color: isDark ? const Color(0xFF242428) : const Color(0xFFEFEFF4),
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: monthTotal > 0 ? (amt / monthTotal).clamp(0.0, 1.0) : 0.0,
-                                  child: Container(
-                                    color: catKey == 'uncategorized' ? const Color(0xFFFCA5A5) : cat.color,
-                                  ),
-                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1402,6 +1376,226 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
             ),
           );
         }
+  }
+
+  // ── Statistics In-Place Category Drill-Down ─────────────────────────────────
+  Widget _buildStatisticsCategoryDrillDown(List<ExpenseModel> allExpenses, bool isDark) {
+    final filterKey = _statCategoryFilter!;
+    final isUncat = filterKey.toLowerCase() == 'uncategorized';
+    final cat = isUncat ? ExpenseCategory.uncategorized : ExpenseCategory.find(filterKey);
+
+    final catExpenses = allExpenses.where((e) {
+      final c = e.category.trim();
+      if (isUncat) {
+        return c.isEmpty || c.toLowerCase() == 'uncategorized';
+      }
+      return c.toLowerCase() == cat.name.toLowerCase() ||
+          c.toLowerCase() == cat.id.toLowerCase() ||
+          ExpenseCategory.find(c).id.toLowerCase() == cat.id.toLowerCase();
+    }).toList();
+
+    final catTotal = catExpenses.fold(0.0, (acc, e) => acc + e.myShare);
+    final monthName = (_selMonth >= 0 && _selMonth < kMonthsFull.length) ? kMonthsFull[_selMonth] : 'Month';
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 140),
+      children: [
+        // Navigation Header: Back button + Category name + Category Total
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() => _statCategoryFilter = null),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 16,
+                      color: isDark ? Colors.white : const Color(0xFF111113),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      cat.name,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : const Color(0xFF111113),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Text(
+              '₹${catTotal.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: isDark ? Colors.white : Colors.black,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        if (catExpenses.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            alignment: Alignment.center,
+            child: Text(
+              'No expenses recorded in $monthName $_selYear.',
+              style: TextStyle(fontSize: 13, color: isDark ? Colors.white38 : Colors.black38),
+            ),
+          )
+        else
+          ...catExpenses.map((e) {
+            final isCategorized = e.category.trim().isNotEmpty &&
+                e.category.toLowerCase() != 'uncategorized';
+            final itemCat = isCategorized ? ExpenseCategory.find(e.category) : ExpenseCategory.uncategorized;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF161618) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF24242A) : const Color(0xFFEBEBEF),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: isCategorized
+                            ? itemCat.color.withValues(alpha: isDark ? 0.20 : 0.12)
+                            : (isDark ? const Color(0xFF222228) : const Color(0xFFF3F4F6)),
+                        borderRadius: BorderRadius.circular(11),
+                        border: isCategorized
+                            ? Border.all(
+                                color: itemCat.color.withValues(alpha: isDark ? 0.35 : 0.25),
+                                width: 1,
+                              )
+                            : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Image.asset(
+                        itemCat.getAsset(isDark),
+                        width: 22,
+                        height: 22,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            e.displayName.isNotEmpty ? e.displayName : 'Expense',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : const Color(0xFF111113),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            e.isCustom ? 'Personal' : (e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : 'Group Split'),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF888888),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (e.createdAt != null) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              Formatters.formatDate(e.createdAt),
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: Color(0xFFAAAAAA),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '₹${e.myShare.toStringAsFixed(2)}',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
+                        ),
+                        if (!isCategorized) ...[
+                          const SizedBox(height: 3),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _openCategoryPickerSheet(e, isDark),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFF281316) : const Color(0xFFFFF0F2),
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(
+                                    color: AppColors.brandRed,
+                                    width: 1.1,
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.label_outline_rounded, size: 11.5, color: AppColors.brandRed),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Set Category',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.brandRed,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else if (!e.isCustom && e.total > 0 && e.total != e.myShare) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Total ₹${e.total.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Color(0xFF888888),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
   }
 
   Widget _buildDetailRow(String label, String value, bool isDark, {bool isHighlight = false}) {
@@ -1430,119 +1624,303 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
     );
   }
 
-  // ── Category Dropdown Widget (Clean Dropdown, replaces horizontal scroll) ───
+  // ── Category Selector Field (Predictable Bottom Sheet Picker) ───────────────
   Widget _buildCategoryDropdown({
     required String selectedCategory,
     required ValueChanged<String> onCategoryChanged,
     required bool isDark,
     required BuildContext context,
   }) {
-    return StreamBuilder<List<String>>(
-      stream: _customCategoriesStream,
-      builder: (context, catSnap) {
-        final customCats = catSnap.data ?? [];
-        final List<ExpenseCategory> allCats = [
-          ...ExpenseCategory.predefined,
-          ...customCats.map((name) => ExpenseCategory(
-                id: name,
-                name: name,
-                emoji: '🏷️',
-                icon: Icons.label_rounded,
-                color: const Color(0xFF64748B),
-              )),
-        ];
+    final cat = ExpenseCategory.find(selectedCategory);
 
-        String? matchedValue;
-        for (final cat in allCats) {
-          if (cat.name.toLowerCase() == selectedCategory.toLowerCase() ||
-              cat.id.toLowerCase() == selectedCategory.toLowerCase()) {
-            matchedValue = cat.name;
-            break;
-          }
-        }
-
-        return Container(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          _openCategorySelectionSheet(
+            currentCategory: selectedCategory,
+            onSelected: onCategoryChanged,
+            isDark: isDark,
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isDark ? const Color(0xFF282830) : const Color(0xFFE5E5EB),
+              width: 1.0,
+            ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: matchedValue,
-              hint: Row(
-                children: [
-                  const Text('🏷️', style: TextStyle(fontSize: 15)),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Select category',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? const Color(0xFF888888) : const Color(0xFF777777),
-                    ),
-                  ),
-                ],
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: cat.color.withValues(alpha: isDark ? 0.20 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Image.asset(
+                  cat.getAsset(isDark),
+                  width: 18,
+                  height: 18,
+                  fit: BoxFit.contain,
+                ),
               ),
-              isExpanded: true,
-              dropdownColor: isDark ? const Color(0xFF1C1C20) : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              icon: Icon(
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  cat.name,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : const Color(0xFF111113),
+                  ),
+                ),
+              ),
+              Icon(
                 Icons.keyboard_arrow_down_rounded,
                 color: isDark ? Colors.white60 : Colors.black54,
+                size: 20,
               ),
-              items: [
-                ...allCats.map((cat) {
-                  return DropdownMenuItem<String>(
-                    value: cat.name,
-                    child: Row(
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Category Selection Bottom Sheet (Smooth Scrolling, Handles 20+ Categories) ──
+  void _openCategorySelectionSheet({
+    required String currentCategory,
+    required ValueChanged<String> onSelected,
+    required bool isDark,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StreamBuilder<List<String>>(
+          stream: _customCategoriesStream,
+          builder: (context, catSnap) {
+            final customCats = catSnap.data ?? [];
+            final allCategories = [
+              ...ExpenseCategory.predefined,
+              ...customCats.map((name) => ExpenseCategory(
+                    id: name,
+                    name: name,
+                    emoji: '🏷️',
+                    icon: Icons.label_rounded,
+                    color: ExpenseCategory.customCategoryColor(name),
+                  )),
+            ];
+
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.85,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.black12,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(cat.emoji, style: const TextStyle(fontSize: 15)),
-                        const SizedBox(width: 10),
                         Text(
-                          cat.name,
+                          'Select Category',
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
                             color: isDark ? Colors.white : const Color(0xFF111113),
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _showAddCategoryDialog(sheetCtx, isDark, onCategoryCreated: (newCat) {
+                            onSelected(newCat);
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF222228) : const Color(0xFFF1F2F6),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF33333E) : const Color(0xFFE2E4EB),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const AppSvgIcon('add', size: 11),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Add Custom',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.white : const Color(0xFF111113),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  );
-                }),
-                const DropdownMenuItem<String>(
-                  value: '__ADD_NEW__',
-                  child: Row(
-                    children: [
-                      Text('➕', style: TextStyle(fontSize: 14)),
-                      SizedBox(width: 10),
-                      Text(
-                        'Add Custom Category...',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF2563EB),
-                        ),
+                    const SizedBox(height: 14),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: allCategories.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 4),
+                        itemBuilder: (context, idx) {
+                          final cat = allCategories[idx];
+                          final isSelected = currentCategory.toLowerCase() == cat.name.toLowerCase() ||
+                              currentCategory.toLowerCase() == cat.id.toLowerCase();
+                          final isCustomCat = customCats.contains(cat.name);
+
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                onSelected(cat.name);
+                                Navigator.pop(sheetCtx);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4.5),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? cat.color.withValues(alpha: isDark ? 0.22 : 0.12)
+                                      : (isDark ? const Color(0xFF19191D) : const Color(0xFFF9F9FB)),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? cat.color
+                                        : (isDark ? const Color(0xFF26262E) : const Color(0xFFE8E8EE)),
+                                    width: isSelected ? 1.5 : 1.0,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color: cat.color.withValues(alpha: isDark ? 0.20 : 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Image.asset(
+                                        cat.getAsset(isDark),
+                                        width: 18,
+                                        height: 18,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        cat.name,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                          color: isSelected
+                                              ? (isDark ? Colors.white : cat.color)
+                                              : (isDark ? Colors.white : const Color(0xFF111113)),
+                                        ),
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        color: cat.color,
+                                        size: 18,
+                                      ),
+                                    if (isCustomCat) ...[
+                                      const SizedBox(width: 8),
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () async {
+                                          final confirmed = await showDialog<bool>(
+                                            context: sheetCtx,
+                                            builder: (dlgCtx) => AlertDialog(
+                                              backgroundColor: isDark ? const Color(0xFF1C1C20) : Colors.white,
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                              title: const Text('Delete Category?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                              content: Text(
+                                                'Remove "${cat.name}" from your category list? Existing expenses will not be affected.',
+                                                style: const TextStyle(fontSize: 13),
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dlgCtx, false),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dlgCtx, true),
+                                                  child: const Text('Delete', style: TextStyle(color: AppColors.negativeRed, fontWeight: FontWeight.bold)),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (confirmed == true) {
+                                            await FirestoreService.instance.deleteCustomCategory(widget.user.uid, cat.name);
+                                          }
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(4),
+                                          child: Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 19,
+                                            color: isDark ? Colors.white54 : Colors.black45,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-              onChanged: (val) {
-                if (val == '__ADD_NEW__') {
-                  _showAddCategoryDialog(context, isDark, onCategoryCreated: onCategoryChanged);
-                } else if (val != null) {
-                  onCategoryChanged(val);
-                }
-              },
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
   }
 
-  // ── Edit Expense Bottom Sheet (Edit Action) ─────────────────────────────────
   void _openEditExpenseSheet(ExpenseModel e, bool isDark) {
     final nameEditController = TextEditingController(
       text: e.displayName.isNotEmpty ? e.displayName : e.splitName,
@@ -1874,6 +2252,7 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
   void _openCategoryPickerSheet(ExpenseModel e, bool isDark) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1890,97 +2269,287 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
                     name: name,
                     emoji: '🏷️',
                     icon: Icons.label_rounded,
-                    color: const Color(0xFF64748B),
+                    color: ExpenseCategory.customCategoryColor(name),
                   )),
             ];
 
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Select Category',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : const Color(0xFF111113),
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.85,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Top drag pill
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.black12,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: () => _showAddCategoryDialog(ctx, isDark),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Add Custom', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: allCategories.map((cat) {
-                          final isSelected = e.category.toLowerCase() == cat.name.toLowerCase() ||
-                              e.category.toLowerCase() == cat.id.toLowerCase();
+                    ),
+                    const SizedBox(height: 14),
 
-                          return GestureDetector(
-                            onTap: () async {
-                              HapticFeedback.lightImpact();
-                              Navigator.pop(ctx);
-                              if (e.isCustom) {
-                                await FirestoreService.instance.updateCustomExpense(
-                                  expenseId: e.id,
-                                  category: cat.name,
-                                );
-                              } else {
-                                await FirestoreService.instance.updateSplitExpenseMeta(
-                                  splitId: e.id,
-                                  myUid: widget.user.uid,
-                                  category: cat.name,
-                                );
-                              }
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? cat.color.withValues(alpha: isDark ? 0.35 : 0.2)
-                                    : (isDark ? const Color(0xFF1C1C20) : const Color(0xFFF0F0F4)),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected ? cat.color : Colors.transparent,
-                                  width: 1.5,
+                    // Header: Title & Add Custom pill button
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Set Category',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : const Color(0xFF111113),
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _showAddCategoryDialog(ctx, isDark),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF222228) : const Color(0xFFF1F2F6),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF33333E) : const Color(0xFFE2E4EB),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const AppSvgIcon('add', size: 11),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Add Custom',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.white : const Color(0xFF111113),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Expense Context Card (Split Name & Amount)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4.5),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F8),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF282830) : const Color(0xFFE5E5EB),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF26262E) : const Color(0xFFEBEBF2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            alignment: Alignment.center,
+                            child: const AppSvgIcon('receipt', size: 16),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  e.displayName,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.white : const Color(0xFF111113),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  '${e.isCustom ? 'Personal Expense' : (e.createdByName.isNotEmpty ? 'by ${e.createdByName}' : 'Group Split')}${e.createdAt != null ? ' · ${Formatters.formatDate(e.createdAt)}' : ''}',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF888888),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '₹${e.myShare.toStringAsFixed(2)}',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark ? Colors.white : Colors.black,
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(cat.emoji, style: const TextStyle(fontSize: 15)),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    cat.name,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                      color: isSelected
-                                          ? (isDark ? Colors.white : cat.color)
-                                          : (isDark ? Colors.white70 : Colors.black87),
-                                    ),
+                              const SizedBox(height: 1),
+                              const Text(
+                                'Your share',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  color: Color(0xFF888888),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Structured 1-Column Category List with tight vertical spacing
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: allCategories.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 4),
+                        itemBuilder: (context, idx) {
+                          final cat = allCategories[idx];
+                          final isSelected = e.category.toLowerCase() == cat.name.toLowerCase() ||
+                              e.category.toLowerCase() == cat.id.toLowerCase();
+                          final isCustomCat = customCats.contains(cat.name);
+
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () async {
+                                HapticFeedback.lightImpact();
+                                Navigator.pop(ctx);
+                                if (e.isCustom) {
+                                  await FirestoreService.instance.updateCustomExpense(
+                                    expenseId: e.id,
+                                    category: cat.name,
+                                  );
+                                } else {
+                                  await FirestoreService.instance.updateSplitExpenseMeta(
+                                    splitId: e.id,
+                                    myUid: widget.user.uid,
+                                    category: cat.name,
+                                  );
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4.5),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? cat.color.withValues(alpha: isDark ? 0.22 : 0.12)
+                                      : (isDark ? const Color(0xFF19191D) : const Color(0xFFF9F9FB)),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? cat.color
+                                        : (isDark ? const Color(0xFF26262E) : const Color(0xFFE8E8EE)),
+                                    width: isSelected ? 1.5 : 1.0,
                                   ),
-                                ],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color: cat.color.withValues(alpha: isDark ? 0.20 : 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Image.asset(
+                                        cat.getAsset(isDark),
+                                        width: 18,
+                                        height: 18,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        cat.name,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                          color: isSelected
+                                              ? (isDark ? Colors.white : cat.color)
+                                              : (isDark ? Colors.white : const Color(0xFF111113)),
+                                        ),
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        color: cat.color,
+                                        size: 18,
+                                      ),
+                                    if (isCustomCat) ...[
+                                      const SizedBox(width: 8),
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () async {
+                                          final confirmed = await showDialog<bool>(
+                                            context: ctx,
+                                            builder: (dlgCtx) => AlertDialog(
+                                              backgroundColor: isDark ? const Color(0xFF1C1C20) : Colors.white,
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                              title: const Text('Delete Category?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                              content: Text(
+                                                'Remove "${cat.name}" from your category list? Existing expenses will not be affected.',
+                                                style: const TextStyle(fontSize: 13),
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dlgCtx, false),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dlgCtx, true),
+                                                  child: const Text('Delete', style: TextStyle(color: AppColors.negativeRed, fontWeight: FontWeight.bold)),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (confirmed == true) {
+                                            await FirestoreService.instance.deleteCustomCategory(widget.user.uid, cat.name);
+                                          }
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(4),
+                                          child: Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 19,
+                                            color: isDark ? Colors.white54 : Colors.black45,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
                             ),
                           );
-                        }).toList(),
+                        },
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -2043,233 +2612,293 @@ class _ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPr
     );
   }
 
-  // ── Add Expense Modal ───────────────────────────────────────────────────────
-  Widget _buildAddExpenseModal(bool isDark) {
-    return Positioned.fill(
-      child: GestureDetector(
-        onTap: () => setState(() {
-          _expenseError = '';
-          _showAddModal = false;
-        }),
-        child: Container(
-          color: Colors.black.withValues(alpha: 0.6),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: GestureDetector(
-            onTap: () {}, // prevent tap from dismissing
-            child: Material(
-              color: isDark ? const Color(0xFF141416) : Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              elevation: 12,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '📝 Add Expense',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : const Color(0xFF111113),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      ShakeWidget(
-                        key: _expenseNameShakeKey,
-                        child: TextField(
-                          controller: _nameController,
-                          style: TextStyle(
-                            color: isDark ? Colors.white : const Color(0xFF111113),
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Expense name *',
-                            hintStyle: TextStyle(
-                              color: isDark ? Colors.white38 : const Color(0xFF888888),
-                            ),
-                            filled: true,
-                            fillColor: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ShakeWidget(
-                        key: _expenseAmountShakeKey,
-                        child: TextField(
-                          controller: _amountController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: TextStyle(
-                            color: isDark ? Colors.white : const Color(0xFF111113),
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Amount ₹ *',
-                            hintStyle: TextStyle(
-                              color: isDark ? Colors.white38 : const Color(0xFF888888),
-                            ),
-                            filled: true,
-                            fillColor: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+  // ── Add Expense Dialog (Native Root Dialog, covers bottom navbar seamlessly) ──
+  Future<void> _openAddExpenseDialog(bool isDark) async {
+    _nameController.clear();
+    _amountController.clear();
+    _noteController.clear();
+    _selectedDate = DateTime.now();
+    _addExpenseCategory = ExpenseCategory.predefined.first.name;
+    _expenseError = '';
 
-                      // Category Dropdown in Add Modal
-                      Text(
-                        'Category',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      _buildCategoryDropdown(
-                        selectedCategory: _addExpenseCategory,
-                        onCategoryChanged: (cat) => setState(() => _addExpenseCategory = cat),
-                        isDark: isDark,
-                        context: context,
-                      ),
-                      const SizedBox(height: 10),
-
-                      TextField(
-                        controller: _noteController,
-                        style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF111113),
-                        ),
-                        decoration: InputDecoration(
-                          hintText: 'Note (optional)',
-                          hintStyle: TextStyle(
-                            color: isDark ? Colors.white38 : const Color(0xFF888888),
-                          ),
-                          filled: true,
-                          fillColor: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Date picker button
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: _selectedDate,
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime.now(),
-                          );
-                          if (picked != null) {
-                            setState(() => _selectedDate = picked);
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              const Text('📅', style: TextStyle(fontSize: 16)),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'Date: ',
-                                style: TextStyle(fontSize: 13, color: Color(0xFF888888)),
-                              ),
-                              Text(
-                                Formatters.formatDate(_selectedDate),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white : const Color(0xFF111113),
-                                ),
-                              ),
-                              const Spacer(),
-                              const Icon(Icons.chevron_right, size: 18, color: Color(0xFF888888)),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (_expenseError.isNotEmpty) ...[
+    await showDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: Material(
+                color: isDark ? const Color(0xFF141416) : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                elevation: 16,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Text(
-                          _expenseError,
-                          style: const TextStyle(
-                            color: Color(0xFFEF4444),
-                            fontSize: 12,
+                          '📝 Add Expense',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : const Color(0xFF111113),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        ShakeWidget(
+                          key: _expenseNameShakeKey,
+                          child: TextField(
+                            controller: _nameController,
+                            style: TextStyle(
+                              color: isDark ? Colors.white : const Color(0xFF111113),
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Expense name *',
+                              hintStyle: TextStyle(
+                                color: isDark ? Colors.white38 : const Color(0xFF888888),
+                              ),
+                              filled: true,
+                              fillColor: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        ShakeWidget(
+                          key: _expenseAmountShakeKey,
+                          child: TextField(
+                            controller: _amountController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            style: TextStyle(
+                              color: isDark ? Colors.white : const Color(0xFF111113),
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Amount ₹ *',
+                              hintStyle: TextStyle(
+                                color: isDark ? Colors.white38 : const Color(0xFF888888),
+                              ),
+                              filled: true,
+                              fillColor: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Category Dropdown in Add Modal
+                        Text(
+                          'Category',
+                          style: TextStyle(
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _buildCategoryDropdown(
+                          selectedCategory: _addExpenseCategory,
+                          onCategoryChanged: (cat) => setDialogState(() => _addExpenseCategory = cat),
+                          isDark: isDark,
+                          context: context,
+                        ),
+                        const SizedBox(height: 10),
+
+                        TextField(
+                          controller: _noteController,
+                          style: TextStyle(
+                            color: isDark ? Colors.white : const Color(0xFF111113),
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Note (optional)',
+                            hintStyle: TextStyle(
+                              color: isDark ? Colors.white38 : const Color(0xFF888888),
+                            ),
+                            filled: true,
+                            fillColor: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           ),
                         ),
                         const SizedBox(height: 12),
-                      ],
 
-                      // Actions
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => setState(() {
-                                _expenseError = '';
-                                _showAddModal = false;
-                              }),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                side: BorderSide(
-                                  color: isDark ? const Color(0xFF2C2C32) : const Color(0xFFDDDDDD),
+                        // Date picker button
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: _selectedDate,
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime.now(),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => _selectedDate = picked);
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF1C1C20) : const Color(0xFFF5F5F7),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const Text('📅', style: TextStyle(fontSize: 16)),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Date: ',
+                                  style: TextStyle(fontSize: 13, color: Color(0xFF888888)),
                                 ),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: Text(
-                                'Cancel',
-                                style: TextStyle(
-                                  color: isDark ? Colors.white70 : const Color(0xFF555555),
-                                  fontWeight: FontWeight.w600,
+                                Text(
+                                  Formatters.formatDate(_selectedDate),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark ? Colors.white : const Color(0xFF111113),
+                                  ),
                                 ),
-                              ),
+                                const Spacer(),
+                                const Icon(Icons.chevron_right, size: 18, color: Color(0xFF888888)),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _savingExpense ? null : _handleSaveExpense,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isDark ? Colors.white : Colors.black,
-                                foregroundColor: isDark ? Colors.black : Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: Text(
-                                _savingExpense ? 'Saving…' : 'Save',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
-                              ),
+                        ),
+                        const SizedBox(height: 16),
+                        if (_expenseError.isNotEmpty) ...[
+                          Text(
+                            _expenseError,
+                            style: const TextStyle(
+                              color: Color(0xFFEF4444),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                          const SizedBox(height: 12),
                         ],
-                      ),
-                    ],
+
+                        // Actions
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () {
+                                  _expenseError = '';
+                                  Navigator.pop(dialogCtx);
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  side: BorderSide(
+                                    color: isDark ? const Color(0xFF2C2C32) : const Color(0xFFDDDDDD),
+                                  ),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                child: Text(
+                                  'Cancel',
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : const Color(0xFF555555),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: _savingExpense
+                                    ? null
+                                    : () async {
+                                        final name = _nameController.text.trim();
+                                        if (name.isEmpty) {
+                                          setDialogState(() => _expenseError = 'Please enter an expense name');
+                                          _expenseNameShakeKey.currentState?.shake();
+                                          HapticFeedback.vibrate();
+                                          return;
+                                        }
+                                        final amt = double.tryParse(_amountController.text.trim()) ?? 0.0;
+                                        if (amt <= 0) {
+                                          setDialogState(() => _expenseError = 'Please enter a valid amount');
+                                          _expenseAmountShakeKey.currentState?.shake();
+                                          HapticFeedback.vibrate();
+                                          return;
+                                        }
+                                        if (amt > 999999.0) {
+                                          setDialogState(() => _expenseError = 'Expense cannot exceed ₹9,99,999');
+                                          _expenseAmountShakeKey.currentState?.shake();
+                                          HapticFeedback.vibrate();
+                                          return;
+                                        }
+
+                                        setDialogState(() {
+                                          _savingExpense = true;
+                                          _expenseError = '';
+                                        });
+
+                                        try {
+                                          await FirestoreService.instance.saveCustomExpense(
+                                            uid: widget.user.uid,
+                                            name: name,
+                                            amount: amt,
+                                            note: _noteController.text.trim(),
+                                            date: _selectedDate,
+                                            category: _addExpenseCategory,
+                                          );
+
+                                          _nameController.clear();
+                                          _amountController.clear();
+                                          _noteController.clear();
+                                          _savingExpense = false;
+                                          _expenseError = '';
+                                          if (dialogCtx.mounted) {
+                                            Navigator.pop(dialogCtx);
+                                          }
+                                        } catch (err) {
+                                          setDialogState(() {
+                                            _expenseError = 'Failed to save expense: $err';
+                                            _savingExpense = false;
+                                          });
+                                        }
+                                      },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: isDark ? Colors.white : Colors.black,
+                                  foregroundColor: isDark ? Colors.black : Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                child: Text(
+                                  _savingExpense ? 'Saving…' : 'Save',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }
