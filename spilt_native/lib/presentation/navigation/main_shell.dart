@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/circular_reveal.dart';
+import '../../core/widgets/day_night_capsule_pill.dart';
 import '../../core/utils/chat_id.dart';
 import '../../data/models/friend_model.dart';
 import '../../data/models/split_model.dart';
@@ -40,6 +43,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _activeTab = 0; // 0: Home, 1: Splits, 2: Expense
   final _expenseTabKey = GlobalKey<ExpenseTabScreenState>();
+  final _editProfileKey = GlobalKey<EditProfileScreenState>();
 
   // Sub-screens stack
   FriendModel? _activeChatFriend;
@@ -220,13 +224,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       builder: (context, friendsSnap) {
         final friends = friendsSnap.data ?? FirestoreService.instance.cachedHomeFriends ?? FirestoreService.instance.cachedFriends ?? [];
 
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-          ),
-          child: PopScope(
+        return ListenableBuilder(
+          listenable: ThemeTransitionController.instance,
+          builder: (context, _) {
+            final tr = ThemeTransitionController.instance;
+            final effectiveStatusBarDark = (tr.isTransitioning && tr.waveTouchedTop)
+                ? tr.targetIsDark
+                : isDark;
+
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: effectiveStatusBarDark ? Brightness.light : Brightness.dark,
+                statusBarBrightness: effectiveStatusBarDark ? Brightness.dark : Brightness.light,
+              ),
+              child: PopScope(
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
@@ -242,6 +254,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               } else if (_showAddFriend) {
                 setState(() => _showAddFriend = false);
               } else if (_showEditProfile) {
+                if (_editProfileKey.currentState?.handleBackPress() ?? false) {
+                  return;
+                }
                 setState(() => _showEditProfile = false);
               } else if (_activeTab == 2 && (_expenseTabKey.currentState?.handleBackPress() ?? false)) {
                 return;
@@ -322,6 +337,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 if (_showEditProfile)
                   Positioned.fill(
                     child: EditProfileScreen(
+                      key: _editProfileKey,
                       user: widget.user,
                       onBack: () => setState(() => _showEditProfile = false),
                     ),
@@ -404,6 +420,122 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     child: _buildPillBottomNav(isDark),
                   ),
                 ],
+
+                // Full-Screen Circular Theme Wave Reveal Overlay (Covers both Profile tab and Floating Pill Navbar)
+                ListenableBuilder(
+                  listenable: ThemeTransitionController.instance,
+                  builder: (context, _) {
+                    final tr = ThemeTransitionController.instance;
+                    if (!tr.isTransitioning || tr.progress <= 0) return const SizedBox.shrink();
+
+                    final size = MediaQuery.of(context).size;
+                    final maxR = calculateMaxRadius(tr.toggleCenter, size);
+                    final radius = maxR * tr.progress;
+
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: ClipPath(
+                              clipper: CircularRevealClipper(
+                                center: tr.toggleCenter,
+                                radius: radius,
+                              ),
+                              child: Stack(
+                                children: [
+                                  // Full-screen background in target theme
+                                  Positioned.fill(
+                                    child: Container(
+                                      color: tr.targetIsDark ? AppColors.bgDark : AppColors.bgLight,
+                                    ),
+                                  ),
+
+                                  // Target theme profile screen content
+                                  Positioned.fill(
+                                    child: ProfileTabScreen(
+                                      user: widget.user,
+                                      isActive: true,
+                                      onEditProfile: () => setState(() => _showEditProfile = true),
+                                      onLogout: widget.onLogout,
+                                      forcedDark: tr.targetIsDark,
+                                      isOverlay: true,
+                                    ),
+                                  ),
+
+                                  // Bottom masking shield in target theme
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    height: (MediaQuery.of(context).padding.bottom > 0
+                                            ? MediaQuery.of(context).padding.bottom + 6
+                                            : 12) +
+                                        64,
+                                    child: IgnorePointer(
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            stops: const [0.0, 0.22, 0.45, 1.0],
+                                            colors: [
+                                              (tr.targetIsDark ? AppColors.bgDark : AppColors.bgLight).withValues(alpha: 0.0),
+                                              (tr.targetIsDark ? AppColors.bgDark : AppColors.bgLight).withValues(alpha: 0.65),
+                                              tr.targetIsDark ? AppColors.bgDark : AppColors.bgLight,
+                                              tr.targetIsDark ? AppColors.bgDark : AppColors.bgLight,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+
+                                  // Floating Pill Navbar in target theme!
+                                  Positioned(
+                                    left: 12,
+                                    right: 12,
+                                    bottom: MediaQuery.of(context).padding.bottom > 0
+                                        ? MediaQuery.of(context).padding.bottom + 6
+                                        : 12,
+                                    child: _buildPillBottomNav(tr.targetIsDark),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Glowing shockwave perimeter ring above everything
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: WaveRingPainter(
+                                center: tr.toggleCenter,
+                                radius: radius,
+                                isTargetDark: tr.targetIsDark,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Foreground Day/Night Toggle Pill: sits ON TOP of the circular wave and shockwave ring,
+                        // so the circular wave and color transition emerge and expand from BEHIND the pill!
+                        if (tr.toggleRect != Rect.zero)
+                          Positioned(
+                            left: tr.toggleRect.left,
+                            top: tr.toggleRect.top,
+                            width: tr.toggleRect.width,
+                            height: tr.toggleRect.height,
+                            child: IgnorePointer(
+                              child: DayNightCapsulePill(
+                                effectiveOrbFraction: tr.targetIsDark ? tr.progress : (1.0 - tr.progress),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
 
                 // 7. Global "Did you pay?" confirm dialog
                 if (_pendingConfirm != null)
@@ -525,7 +657,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         ),
       );
     },
-    );
+  );
+},
+);
   }
 
   Widget _buildPillBottomNav(bool isDark) {

@@ -6,6 +6,69 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261124-01`
+* **Date**: 2026-11-24
+* **User Requirement**:
+  - Overhaul Profile Screen UI:
+    - Redesign Profile header with a thin vertical red accent line between profile picture and name.
+    - Sizing of UPI pill with 20% larger UPI logo, fixed copy button, and flexible center text.
+    - Clean action pills for "View QR" and "Edit Profile" with pure OLED black/white styling.
+    - Redesign Log Out pill: reposition door icon to far-left without circle enclosure, centered bold red label, and high-contrast borders.
+  - Interactive Theme Toggle with Circular Shockwave Reveal:
+    - Reusable `DayNightCapsulePill` component with daytime clouds, night stars, and animated sun/cratered moon celestial orb.
+    - Swipe/drag gesture support on celestial orb updating theme state dynamically.
+    - Full-screen circular wave transition expanding across screen and bottom navbar from behind the pill.
+    - Real-time status bar icon brightness inversion synchronized with wave touching screen top without platform flickering.
+    - Inverted theme toggle state bug resolved (displaying moon/dark mode in light mode and sun/light mode in dark mode).
+  - Edit Profile & UPI Management Enhancements:
+    - Long-press on UPI card expands centralized full-width Edit & Delete action buttons with app-standard vector icons.
+    - Direct card / checkbox tap to switch active primary UPI ID.
+    - Redesign Add UPI ID modal dialog with bank/app identifier field and full-width buttons.
+    - Unsaved changes interception: intercept both AppBar back arrow and hardware/gesture back swipe.
+    - Show minimal, high-contrast confirmation dialog ("Save Changes?") with three full-width pill buttons:
+      - "Save & Exit" (Brand Red).
+      - "Discard Changes" (Black in Light Mode, White in Dark Mode).
+      - "Keep Editing" (Black in Light Mode, White in Dark Mode).
+    - Eliminate duplicate dialog trigger (card opening twice on back press) by removing redundant nested `PopScope` and enforcing a re-entrancy lock.
+* **Root Causes & Design**:
+  - In `EditProfileScreen`, wrapping the body with a redundant `PopScope` while `MainShell` already intercepted back navigation globally caused both handlers to execute concurrently on Android back press, displaying two stacked confirmation dialogs.
+  - Absence of a re-entrancy boolean guard allowed rapid gesture triggers to instantiate multiple dialog routes.
+  - Theme toggle state logic was previously inverted relative to system brightness, showing light mode when dark and dark mode when light.
+  - Fragmented button styling in dialogs (mix of elevated, outlined, and text buttons) created visual inconsistency.
+* **Implementation Details**:
+  - In `spilt_native/lib/core/widgets/day_night_capsule_pill.dart`:
+    - Created reusable `DayNightCapsulePill` and `MoonCratersPainter` rendering daytime clouds, nighttime stars, and sliding sun/moon orb.
+  - In `spilt_native/lib/core/theme/circular_reveal.dart` & `app_theme.dart`:
+    - Implemented circular reveal clipper and transition controller with `toggleRect`, `maxRadius`, and `waveTouchedTop` (with hysteresis deadband for status bar).
+  - In `spilt_native/lib/presentation/navigation/main_shell.dart`:
+    - Wrapped root `AnnotatedRegion<SystemUiOverlayStyle>` in `ListenableBuilder(listenable: ThemeTransitionController.instance)` for declarative status bar switching.
+    - Rendered `DayNightCapsulePill` as top layer so circular wave sweeps from behind the toggle pill across the screen and floating navbar.
+    - Attached `GlobalKey<EditProfileScreenState>` to `EditProfileScreen` and wired `MainShell`'s `PopScope` to `_editProfileKey.currentState?.handleBackPress()`.
+  - In `spilt_native/lib/presentation/screens/profile_tab/profile_tab_screen.dart`:
+    - Updated Profile header layout with thin red vertical separator line between avatar and name.
+    - Increased UPI logo size by 20% in the profile UPI pill.
+    - Redesigned "View QR" and "Edit Profile" buttons with pure OLED black / white cards.
+    - Redesigned Log Out button with raw multi-color door SVG on far left without circular container and centered red text.
+  - In `spilt_native/lib/presentation/screens/edit_profile/edit_profile_screen.dart`:
+    - Added form state tracking (`_initialName`, `_initialPhone`, `_initialUpiIds`) and `_hasUnsavedChanges()`.
+    - Added `_isShowingUnsavedDialog` re-entrancy lock and removed redundant `PopScope`.
+    - Designed minimal "Save Changes?" confirmation dialog with 3 unified full-width buttons: "Save & Exit" (Red), "Discard Changes" (Black/White), and "Keep Editing" (Black/White).
+    - Implemented long-press expansion on UPI cards for centralized Edit and Delete buttons.
+    - Implemented full-card tap selection for primary UPI ID.
+    - Widened Add/Edit UPI modal dialog with custom bank/app identifier field.
+* **Behavior Before**:
+  - Profile card was enclosed in an extra container; toggle pill was flat without swipe support or expanding wave animation; status bar did not synchronize in real time; back press in Edit Profile exited without warning, risking data loss; initial save prompt opened twice and had mismatched button styles (text button for keep editing).
+* **Behavior After**:
+  - Modernized profile layout; hyper-realistic day/night capsule toggle with interactive drag and shockwave circular reveal; status bar icons invert smoothly without flickering; Edit Profile safeguards unsaved changes with a single, clean confirmation card featuring unified high-contrast buttons.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` passed with 0 errors and 0 warnings (`No issues found!`).
+  - Release APK built (`flutter build apk --release --target-platform android-arm64`) and installed on physical device (`OnePlus 12R`, `a12e2aa9`).
+  - Physical device testing verified and confirmed by user ("yes commit it and push it").
+* **Related Commit**: (Pending commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261123-05`
 * **Date**: 2026-11-23
 * **User Requirement**:

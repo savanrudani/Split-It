@@ -88,3 +88,68 @@ class ThemeController extends ChangeNotifier {
     setDark(!_isDark);
   }
 }
+
+/// Global controller to synchronize circular reveal wave transitions across
+/// both the Profile tab screen and the MainShell floating navigation bar.
+class ThemeTransitionController extends ChangeNotifier {
+  static final ThemeTransitionController instance = ThemeTransitionController._();
+  ThemeTransitionController._();
+
+  bool isTransitioning = false;
+  bool isDragging = false;
+  double progress = 0.0;
+  Offset toggleCenter = Offset.zero;
+  Rect toggleRect = Rect.zero;
+  double maxRadius = 1000.0;
+  bool targetIsDark = false;
+  bool waveTouchedTop = false;
+
+  void update({
+    required bool isTransitioning,
+    bool isDragging = false,
+    double progress = 0.0,
+    Offset toggleCenter = Offset.zero,
+    Rect toggleRect = Rect.zero,
+    double maxRadius = 1000.0,
+    bool targetIsDark = false,
+  }) {
+    this.isTransitioning = isTransitioning;
+    this.isDragging = isDragging;
+    this.progress = progress;
+    this.toggleCenter = toggleCenter;
+    this.toggleRect = toggleRect;
+    this.maxRadius = maxRadius;
+    this.targetIsDark = targetIsDark;
+
+    // Real-time status bar icon brightness tracking with hysteresis:
+    // When the expanding wave crosses the top of the screen (currentRadius >= threshold + 10),
+    // waveTouchedTop becomes true, allowing MainShell's AnnotatedRegion to update in real time
+    // on both single-tap animations and interactive drags without flickering.
+    if (isTransitioning && toggleCenter.dy > 0 && maxRadius > 0) {
+      final currentRadius = maxRadius * progress;
+      final threshold = toggleCenter.dy;
+      const hysteresis = 10.0;
+
+      if (!waveTouchedTop && currentRadius >= (threshold + hysteresis)) {
+        waveTouchedTop = true;
+      } else if (waveTouchedTop && currentRadius <= (threshold - hysteresis)) {
+        waveTouchedTop = false;
+      }
+    } else if (!isTransitioning) {
+      waveTouchedTop = false;
+    }
+
+    notifyListeners();
+  }
+
+  void reset() {
+    isTransitioning = false;
+    isDragging = false;
+    progress = 0.0;
+    toggleCenter = Offset.zero;
+    toggleRect = Rect.zero;
+    targetIsDark = false;
+    waveTouchedTop = false;
+    notifyListeners();
+  }
+}

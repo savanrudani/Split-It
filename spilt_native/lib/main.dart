@@ -89,6 +89,7 @@ class SplitItApp extends StatelessWidget {
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: ThemeController.instance.isDark ? ThemeMode.dark : ThemeMode.light,
+          themeAnimationDuration: Duration.zero,
           home: SplashScreen(initFuture: initFuture),
         );
       },
