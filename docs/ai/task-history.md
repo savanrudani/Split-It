@@ -1812,3 +1812,43 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Approved and confirmed by user.
 * **Related Git Commit**: `96d3aa8`
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261125-01`
+* **Date**: 2026-11-25
+* **User Requirement**:
+  - Implement Split Color Identifiers in Split Creation wizard and My Splits tab:
+    - In split preview: add an Identifier selector with an `Identifier (Optional)` header and `ⓘ` info button on line 1, and 6 vibrant selectable color dots on line 2 (no text around colors). Tapping a dot toggles selection.
+    - In My Splits tab: render the selected identifier color as a circular dot at the bottom right corner of each split card.
+    - Interactive Guide Sheet: Tapping `ⓘ` opens an animated guide sheet with a live demo showing 4 split cards, selecting matching yellow splits, and having the floating `TOTAL (2)` pill appear after selection.
+    - Fix guide sheet safe area / camera notch overlap: prevent the sheet from extending under the phone camera punch-hole and status bar icons.
+    - Fix card corner radius: ensure mini split cards in the demo have genuinely rounded corners (`16px`) instead of sharp rectangles.
+    - Total button behavior: floating TOTAL button appears with bounce animation only after the matching yellow splits are selected.
+* **Root Causes & Design**:
+  - In Flutter, `BoxDecoration` cannot round corners when `border: Border(...)` has non-uniform side widths (e.g. `left: 3.5, top: 0.5`), causing the card to draw sharp 90-degree corners. Resolved by applying uniform `Border.all` on the card container with `clipBehavior: Clip.antiAlias` and rendering the left accent bar via an internal child widget.
+  - `showModalBottomSheet` with unconstrained height pushed the sheet up to `y=0`, colliding with the device status bar clock, network icons, and camera punch hole. Resolved by setting `maxHeight: screenHeight * 0.86` and enabling `useSafeArea: true`.
+  - Floating TOTAL button needed to dynamically pop in only after yellow split selection occurred to clearly communicate the multi-select calculation workflow to the user.
+* **Implementation Details**:
+  - In `split_model.dart`: Added `identifierColor` field (String, default `''`) with Firestore serialization/deserialization and backwards compatibility.
+  - In `firestore_service.dart`: Updated `updateSplitCascade` to accept and persist `identifierColor` in split documents.
+  - In `split_modal.dart`:
+    - Created `_buildIdentifierSection`: `Identifier (Optional)` on the left with `ⓘ` info button on the right; horizontal row of 6 vibrant color dots (Coral Red, Amber Gold, Emerald Green, Ocean Cyan, Royal Blue, Violet Purple).
+    - Added `_IdentifierGuideSheet` with `maxHeight: screenHeight * 0.86`, `useSafeArea: true`, drag handle, and structured 3-step explanation.
+    - Built `_buildAnimatedDemo` with a 5000ms loop: idle state -> Card 1 (Yellow) selects -> Card 3 (Yellow) selects -> floating `TOTAL (2)` pill animates in with `Curves.easeOutBack` -> reset.
+    - Updated `_buildDemoMiniCard` to use uniform `Border.all`, `Clip.antiAlias`, and an inner `3.5px` red indicator strip to guarantee smooth rounded corners.
+  - In `splits_tab_screen.dart`: Added `_buildIdentifierDot` rendering the identifier color dot at the bottom-right of split cards.
+* **Behavior Before**:
+  - Splits had no visual color categorization.
+  - Users had to manually scan and remember which splits belonged to a specific trip or event to calculate totals.
+* **Behavior After**:
+  - Users can assign an optional color identifier to any split during creation.
+  - Split cards in My Splits display the colored dot at the bottom right.
+  - Interactive animated guide clearly demonstrates how to spot and calculate totals for color-coded splits.
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` completed with `No issues found!`.
+  - Release APK built and installed on OnePlus 12R (`a12e2aa9`).
+  - Tested on device: verified safe area clearance below camera cutout, rounded corners on demo cards, animated TOTAL button pop-in after selection, color dot selection during split creation, and dot rendering in My Splits tab.
+  - User confirmed and verified.
+* **Related Git Commit**: `6857893`
+* **Remaining Limitations**: None.

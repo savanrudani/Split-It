@@ -15,6 +15,7 @@ class SplitModel {
   final List<String> hiddenForExpenses;
   final Map<String, double> extraAmounts;
   final DateTime? createdAt;
+  final String identifierColor;
 
   SplitModel({
     required this.id,
@@ -30,6 +31,7 @@ class SplitModel {
     this.hiddenForExpenses = const [],
     this.extraAmounts = const {},
     this.createdAt,
+    this.identifierColor = '',
   });
 
   factory SplitModel.fromFirestore(DocumentSnapshot doc) {
@@ -126,6 +128,7 @@ class SplitModel {
         hiddenForExpenses: hiddenList,
         extraAmounts: extraMap,
         createdAt: parseDate(data['createdAt']),
+        identifierColor: data['identifierColor'] as String? ?? '',
       );
     } catch (_) {
       return SplitModel(
@@ -135,6 +138,7 @@ class SplitModel {
         createdByName: '',
         total: 0.0,
         splitType: 'equal',
+        identifierColor: '',
       );
     }
   }
@@ -152,6 +156,7 @@ class SplitModel {
       'items': items.map((i) => i.toMap()).toList(),
       'splitType': splitType,
       'hiddenForExpenses': hiddenForExpenses,
+      'identifierColor': identifierColor,
       'createdAt': FieldValue.serverTimestamp(),
     };
   }

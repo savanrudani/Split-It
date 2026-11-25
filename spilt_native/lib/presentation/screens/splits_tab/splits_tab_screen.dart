@@ -524,39 +524,50 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> with SingleTickerProv
                                     ],
                                     const SizedBox(height: 8),
 
-                                    // Participant Avatars
+                                    // Participant Avatars & Identifier Dot
                                     Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      crossAxisAlignment: CrossAxisAlignment.center,
                                       children: [
-                                        for (int i = 0; i < split.participants.take(5).length; i++) ...[
-                                          Align(
-                                            widthFactor: 0.7,
-                                            child: _buildParticipantAvatar(split.participants[i]),
-                                          ),
-                                        ],
-                                        if (split.participants.length > 5) ...[
-                                          const SizedBox(width: 4),
-                                          Container(
-                                            width: 24,
-                                            height: 24,
-                                            decoration: BoxDecoration(
-                                              color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                                                width: 2,
+                                        // Avatars (Left)
+                                        Row(
+                                          children: [
+                                            for (int i = 0; i < split.participants.take(5).length; i++) ...[
+                                              Align(
+                                                widthFactor: 0.7,
+                                                child: _buildParticipantAvatar(split.participants[i]),
                                               ),
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: Text(
-                                              '+${split.participants.length - 5}',
-                                              style: TextStyle(
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.bold,
-                                                color: isDark ? Colors.white : AppColors.textLight,
+                                            ],
+                                            if (split.participants.length > 5) ...[
+                                              const SizedBox(width: 4),
+                                              Container(
+                                                width: 24,
+                                                height: 24,
+                                                decoration: BoxDecoration(
+                                                  color: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                                    width: 2,
+                                                  ),
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: Text(
+                                                  '+${split.participants.length - 5}',
+                                                  style: TextStyle(
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: isDark ? Colors.white : AppColors.textLight,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                          ),
-                                        ],
+                                            ],
+                                          ],
+                                        ),
+
+                                        // Identifier Dot at bottom right corner
+                                        if (split.identifierColor.isNotEmpty)
+                                          _buildIdentifierDot(split.identifierColor, isDark),
                                       ],
                                     ),
                                   ],
@@ -1417,6 +1428,36 @@ class _SplitsTabScreenState extends State<SplitsTabScreen> with SingleTickerProv
       name: info.name,
       photo: info.photo,
       size: 24,
+    );
+  }
+
+  Widget _buildIdentifierDot(String hex, bool isDark) {
+    Color? color;
+    try {
+      final clean = hex.replaceFirst('#', '');
+      color = Color(int.parse(clean.length == 6 ? 'FF$clean' : clean, radix: 16));
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: 13,
+      height: 13,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: isDark ? Colors.white30 : Colors.black12,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.5),
+            blurRadius: 5,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -38,6 +38,12 @@ graph LR
 ```
 
 ### 4.1 Persistence & Atomicity
+
+### 4.2 Split Color Identifiers
+* **Purpose**: Allows users to color-code related splits (e.g. tagging all splits during a Goa trip with Amber Gold) so they can effortlessly identify them in the feed and compute trip totals in 1 tap in **My Splits**.
+* **Palette**: 6 curated vibrant dot colors: Coral Red (`#FF5252`), Amber Gold (`#FFB800`), Emerald Green (`#10B981`), Ocean Cyan (`#06B6D4`), Royal Blue (`#3B82F6`), and Violet Purple (`#A855F7`).
+* **Visual Presentation**: Displayed as a clean circular dot at the bottom-right corner of split cards in `SplitsTabScreen`.
+* **Interactive Guide**: Tapping the `ⓘ` info icon opens an animated bottom sheet demonstrating how selecting tagged splits immediately brings up the floating `TOTAL` pill to aggregate expenses.
 When the user confirms the split:
 1. **Save Split Document**: Writes to `splits/{splitId}`, recording total, items, participants, notes, and the mapped `splitDetails`.
 2. **Ledger & Chat Distribution**: For every friend participant:

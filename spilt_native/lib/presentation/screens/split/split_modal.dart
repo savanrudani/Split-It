@@ -77,6 +77,16 @@ class _SplitModalState extends State<SplitModal> {
 
   // Preview data
   Map<String, double> _splitDetails = {};
+  String _selectedIdentifierColor = '';
+
+  static const List<String> _identifierColors = [
+    '#FF5252', // Coral Red
+    '#FFB800', // Amber Gold
+    '#10B981', // Emerald Green
+    '#06B6D4', // Ocean Cyan
+    '#3B82F6', // Royal Blue
+    '#A855F7', // Violet Purple
+  ];
 
   @override
   void initState() {
@@ -87,6 +97,7 @@ class _SplitModalState extends State<SplitModal> {
       _splitNameController.text = init.splitName;
       _noteController.text = init.note;
       _splitType = init.splitType.isNotEmpty ? init.splitType : 'equal';
+      _selectedIdentifierColor = init.identifierColor;
 
       // Load friends
       _selectedFriends = widget.friends
@@ -402,6 +413,7 @@ class _SplitModalState extends State<SplitModal> {
           splitDetails: _splitDetails,
           items: parsedItems,
           extraAmounts: extraMap,
+          identifierColor: _selectedIdentifierColor,
         );
       } else {
         // Create mode:
@@ -433,6 +445,9 @@ class _SplitModalState extends State<SplitModal> {
         };
         if (_splitType == 'custom+equal') {
           splitDocData['extraAmounts'] = remappedExtra;
+        }
+        if (_selectedIdentifierColor.isNotEmpty) {
+          splitDocData['identifierColor'] = _selectedIdentifierColor;
         }
 
         final splitId = await FirestoreService.instance.saveSplit(splitDocData);
@@ -1503,6 +1518,11 @@ class _SplitModalState extends State<SplitModal> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+
+          // Identifier Selector
+          _buildIdentifierSection(isDark),
+
           const SizedBox(height: 24),
 
           // Confirm Split Button
@@ -1540,6 +1560,664 @@ class _SplitModalState extends State<SplitModal> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildIdentifierSection(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Row: Identifier (Optional) on Left, (i) info symbol on Right
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Identifier',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '(Optional)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: isDark ? Colors.white54 : const Color(0xFF888888),
+                    ),
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  _showIdentifierGuide(context);
+                },
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: isDark ? Colors.white70 : const Color(0xFF555555),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Bottom line: 6 colors in round circles to select (no text around)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: _identifierColors.map((hex) {
+              final isSelected = _selectedIdentifierColor == hex;
+              final color = Color(int.parse(hex.replaceFirst('#', '0xFF')));
+
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    _selectedIdentifierColor = isSelected ? '' : hex;
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected
+                          ? (isDark ? Colors.white : Colors.black87)
+                          : (isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.06)),
+                      width: isSelected ? 2.5 : 1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: isSelected ? 0.55 : 0.2),
+                        blurRadius: isSelected ? 8 : 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: isSelected
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 20,
+                          color: (hex == '#FFB800') ? Colors.black87 : Colors.white,
+                        )
+                      : null,
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showIdentifierGuide(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const _IdentifierGuideSheet(),
+    );
+  }
+}
+
+// ── Identifier Guide Sheet with Live Animation ──────────────────────────────
+class _IdentifierGuideSheet extends StatefulWidget {
+  const _IdentifierGuideSheet();
+
+  @override
+  State<_IdentifierGuideSheet> createState() => _IdentifierGuideSheetState();
+}
+
+class _IdentifierGuideSheetState extends State<_IdentifierGuideSheet>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 5000),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenHeight = MediaQuery.of(context).size.height;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: screenHeight * 0.86,
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF141416) : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 36,
+              offset: const Offset(0, -6),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          bottom: true,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Top Drag Handle
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF333333) : const Color(0xFFDDDDDD),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+              // Title Header
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.brandRed.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.palette_outlined,
+                      size: 20,
+                      color: AppColors.brandRed,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Split Identifier',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Color-code splits to calculate totals in 1 tap',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? Colors.white60 : const Color(0xFF666666),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close, color: isDark ? Colors.white70 : Colors.black54),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Animated Demo Preview Card
+              _buildAnimatedDemo(isDark),
+              const SizedBox(height: 20),
+
+              // 3 Easy Steps
+              _buildGuideStep(
+                icon: Icons.palette_outlined,
+                iconColor: const Color(0xFFFFB800),
+                title: '1. Pick one color for an event',
+                desc: 'For example, pick Yellow for every split during your Goa trip.',
+                isDark: isDark,
+              ),
+              const SizedBox(height: 14),
+              _buildGuideStep(
+                icon: Icons.lens_rounded,
+                iconColor: const Color(0xFFFFB800),
+                title: '2. Spot matching splits easily',
+                desc: 'All your Goa splits will display a small yellow dot at the bottom right in My Splits.',
+                isDark: isDark,
+              ),
+              const SizedBox(height: 14),
+              _buildGuideStep(
+                icon: Icons.functions_rounded,
+                iconColor: AppColors.brandRed,
+                title: '3. Select them & tap TOTAL',
+                desc: 'Select only the yellow-dot splits (skipping other expenses) and tap TOTAL to get the grand total together.',
+                isDark: isDark,
+              ),
+              const SizedBox(height: 24),
+
+              // Got it Button
+              Container(
+                height: 48,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: ElevatedButton(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: Text(
+                    'Got It',
+                    style: TextStyle(
+                      color: isDark ? Colors.black : Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+  Widget _buildAnimatedDemo(bool isDark) {
+    return AnimatedBuilder(
+      animation: _animController,
+      builder: (context, _) {
+        final val = _animController.value;
+        // Animation timeline (5000ms loop):
+        // 0.00 - 0.20: Idle (no cards selected, no TOTAL button)
+        // 0.20 - 0.42: Card 1 (Beach Resort - Yellow) selects
+        // 0.42 - 0.58: Card 3 (Scooter Rental - Yellow) selects
+        // 0.58 - 0.92: After selection is done, the TOTAL (2) button pops in!
+        // 0.92 - 1.00: Fade out / reset
+        final sel1 = val >= 0.20 && val < 0.94;
+        final sel2 = val >= 0.42 && val < 0.94;
+        final showTotal = val >= 0.58 && val < 0.94;
+
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1B1B26) : const Color(0xFFF6F7FB),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark ? const Color(0xFF2E2E3E) : const Color(0xFFE5E7EB),
+            ),
+          ),
+          child: Column(
+            children: [
+              // Top Title: My Splits Header
+              Row(
+                children: [
+                  const Icon(Icons.receipt_long_rounded, size: 16, color: AppColors.brandRed),
+                  const SizedBox(width: 6),
+                  Text(
+                    'My Splits',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'Select yellow splits only',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFFFFB800),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // 1. Goa Trip Split (Yellow) -> Selected
+              _buildDemoMiniCard(
+                title: 'Beach Resort',
+                amount: '₹6,000.00',
+                myShare: '₹2,000.00',
+                dotColor: const Color(0xFFFFB800),
+                isSelected: sel1,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 6),
+
+              // 2. Regular Split (No dot / None) -> Not selected
+              _buildDemoMiniCard(
+                title: 'City Groceries',
+                amount: '₹450.00',
+                myShare: '₹225.00',
+                dotColor: null,
+                isSelected: false,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 6),
+
+              // 3. Goa Trip Split (Yellow) -> Selected
+              _buildDemoMiniCard(
+                title: 'Scooter Rental',
+                amount: '₹1,200.00',
+                myShare: '₹400.00',
+                dotColor: const Color(0xFFFFB800),
+                isSelected: sel2,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 6),
+
+              // 4. Other Split (Cyan dot) -> Not selected
+              _buildDemoMiniCard(
+                title: 'Movie Tickets',
+                amount: '₹800.00',
+                myShare: '₹400.00',
+                dotColor: const Color(0xFF06B6D4),
+                isSelected: false,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 10),
+
+              // Animated TOTAL Pill (Matches exact My Splits tab floating button: Black in light, White in dark)
+              // Appears AFTER yellow splits are selected!
+              SizedBox(
+                height: 44,
+                child: Center(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 250),
+                    opacity: showTotal ? 1.0 : 0.0,
+                    child: AnimatedScale(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutBack,
+                      scale: showTotal ? 1.0 : 0.6,
+                      child: Container(
+                        width: 136,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white : Colors.black,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: const Alignment(0.18, 0.0),
+                                child: Text(
+                                  'TOTAL',
+                                  style: TextStyle(
+                                    color: isDark ? Colors.black : Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12.5,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              margin: const EdgeInsets.only(right: 5),
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isDark ? const Color(0xFF18181B) : Colors.white,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.15),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '2',
+                                style: TextStyle(
+                                  color: isDark ? Colors.white : Colors.black,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDemoMiniCard({
+    required String title,
+    required String amount,
+    required String myShare,
+    required Color? dotColor,
+    required bool isSelected,
+    required bool isDark,
+  }) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: isSelected
+            ? (isDark ? const Color(0xFF261517) : const Color(0xFFFFF1F1))
+            : (isDark ? AppColors.cardDark : AppColors.cardLight),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isSelected
+              ? AppColors.brandRed
+              : (isDark ? AppColors.borderDark : AppColors.borderLight),
+          width: isSelected ? 1.5 : 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Left red accent strip (exact My Splits card indicator)
+            Container(
+              width: 3.5,
+              color: AppColors.brandRed,
+            ),
+            // Card Content
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Header: Split Name + Amount
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                          ),
+                        ),
+                        Text(
+                          amount,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : AppColors.textLight,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'by You',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white60 : AppColors.textSubLight,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    // Bottom Row: My share + Identifier Dot (if any)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          'My share: $myShare',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? const Color(0xFFCCCCCC) : const Color(0xFF555555),
+                          ),
+                        ),
+                        if (dotColor != null)
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: dotColor,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isDark ? Colors.white24 : Colors.black12,
+                                width: 1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: dotColor.withValues(alpha: 0.6),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          const SizedBox(width: 10, height: 10),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGuideStep({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String desc,
+    required bool isDark,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.15),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 16, color: iconColor),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                desc,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.35,
+                  color: isDark ? Colors.white60 : const Color(0xFF666666),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
