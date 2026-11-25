@@ -41,7 +41,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Static analysis: `flutter analyze` passed with 0 issues (`No issues found!`).
   - Built release APK (`flutter build apk --release --target-platform android-arm64`, 28.4MB) and installed on physical device (`OnePlus 12R`, `a12e2aa9`).
   - Device validation: Tested in Airplane Mode with zero internet; all avatars load immediately from disk without fallback. Confirmed working by user ("ok done commit it").
-* **Related Commit**: (Pending commit)
+* **Related Commit**: `1b07595`
 * **Remaining Limitations**: None.
 
 ---
