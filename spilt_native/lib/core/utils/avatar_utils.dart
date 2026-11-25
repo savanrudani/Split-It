@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/services/avatar_cache_service.dart';
 import '../theme/app_colors.dart';
 
 class UserAvatar extends StatelessWidget {
@@ -25,17 +26,29 @@ class UserAvatar extends StatelessWidget {
 
     Widget child;
     if (photo != null && photo!.isNotEmpty) {
-      child = ClipRRect(
-        borderRadius: BorderRadius.circular(size / 2),
-        child: Image.network(
-          photo!,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, __, ___) => _buildFallback(initial),
-        ),
+      child = ListenableBuilder(
+        listenable: AvatarCacheService.instance,
+        builder: (context, _) {
+          final bytes = AvatarCacheService.instance.getBytes(photo!);
+          if (bytes != null) {
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(size / 2),
+              child: Image.memory(
+                bytes,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, __, ___) => _buildFallback(initial),
+              ),
+            );
+          }
+
+          // Trigger background load from disk or network
+          AvatarCacheService.instance.load(photo!);
+          return _buildFallback(initial);
+        },
       );
     } else {
       child = _buildFallback(initial);

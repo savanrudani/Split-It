@@ -7,6 +7,7 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/user_model.dart';
 import 'data/services/auth_service.dart';
+import 'data/services/avatar_cache_service.dart';
 import 'data/services/fcm_service.dart';
 import 'data/services/firestore_service.dart';
 import 'data/services/unread_service.dart';
@@ -17,6 +18,7 @@ import 'presentation/navigation/main_shell.dart';
 Future<void> _initializeApp() async {
   await Firebase.initializeApp();
   await ThemeController.instance.init();
+  await AvatarCacheService.instance.init();
   await AuthService.instance.loadUserFromPrefs();
   await UnreadService.instance.loadFromPrefs();
   await FirestoreService.instance.loadLedgerFromPrefs();

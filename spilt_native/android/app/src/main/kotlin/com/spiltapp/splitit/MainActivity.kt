@@ -68,6 +68,9 @@ class MainActivity : FlutterActivity() {
 
         mChannel.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "getAppFilesDirectory" -> {
+                        result.success(filesDir.absolutePath)
+                    }
                     "shareToGPay" -> {
                         val base64: String = call.argument("base64") ?: run {
                             result.error("MISSING_ARG", "base64 is required", null); return@setMethodCallHandler

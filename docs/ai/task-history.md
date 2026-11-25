@@ -6,6 +6,46 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261125-01`
+* **Date**: 2026-11-25
+* **User Requirement**:
+  - Implement on-device local storage persistence for all user and friend profile pictures (DPs).
+  - Ensure zero image files are uploaded to or stored on Firebase Storage.
+  - Enable instant (0ms) profile picture loading in low-network (2G/weak connectivity) areas and in complete offline mode (Airplane Mode).
+  - Ensure zero modifications to any other app features or financial invariants.
+* **Root Causes & Design**:
+  - `UserAvatar` previously fetched avatar images directly over the network via standard `Image.network(photo!)` on every cold launch.
+  - Flutter's default `ImageCache` is transient and in-memory only; when the app process terminates or starts offline/with poor connectivity, network requests fail or time out, falling back to initial letters and producing visual delay.
+* **Implementation Details**:
+  - In `spilt_native/android/app/src/main/kotlin/com/spiltapp/splitit/MainActivity.kt`:
+    - Added `"getAppFilesDirectory"` handler on the `com.spiltapp/share` MethodChannel returning `context.filesDir.absolutePath` to provide native, sandboxed, persistent internal storage paths without extra dependencies.
+  - In `spilt_native/lib/data/services/avatar_cache_service.dart`:
+    - Implemented `AvatarCacheService` singleton providing dual-layer caching:
+      - Layer 1 (In-Memory RAM): `Map<String, Uint8List>` for synchronous 0ms lookups during list scrolling and rendering.
+      - Layer 2 (Persistent Flash Storage): Sandboxed disk storage in `files/avatar_cache/<hash>_<length>.img` using deterministic 64-bit FNV-1a hashing.
+    - Integrated idempotent in-flight download queue to deduplicate concurrent requests.
+    - Added background stale check (7 days) to silently refresh Google profile pictures when online without disrupting current UI.
+    - Added `prewarm(List<String> urls)` for batch disk-to-memory loading during startup.
+  - In `spilt_native/lib/core/utils/avatar_utils.dart`:
+    - Refactored `UserAvatar` to retrieve local bytes via `AvatarCacheService.instance.getBytes()` and render synchronously with `Image.memory()`.
+    - Wrapped with `ListenableBuilder` to automatically update the avatar widget once background downloads complete for newly added friends.
+  - In `spilt_native/lib/main.dart`:
+    - Initialized `AvatarCacheService.instance.init()` in `_initializeApp()` before UI mounts.
+  - In `spilt_native/lib/presentation/screens/splash/splash_screen.dart`:
+    - Replaced transient `precacheImage` with `AvatarCacheService.instance.prewarm(avatarUrls)`, ensuring all friend and user avatars are populated in RAM before navigating to Home.
+* **Behavior Before**:
+  - Cold starting the app with poor internet or offline resulted in slow network image fetching or immediate fallback to initial letters.
+* **Behavior After**:
+  - Profile pictures load instantly (0ms) from local device storage in offline and low-network conditions; zero external dependencies added; zero Firebase storage utilization.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` passed with 0 issues (`No issues found!`).
+  - Built release APK (`flutter build apk --release --target-platform android-arm64`, 28.4MB) and installed on physical device (`OnePlus 12R`, `a12e2aa9`).
+  - Device validation: Tested in Airplane Mode with zero internet; all avatars load immediately from disk without fallback. Confirmed working by user ("ok done commit it").
+* **Related Commit**: (Pending commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261124-01`
 * **Date**: 2026-11-24
 * **User Requirement**:

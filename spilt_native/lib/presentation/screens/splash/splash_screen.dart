@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../data/services/auth_service.dart';
+import '../../../data/services/avatar_cache_service.dart';
 import '../../../data/services/fcm_service.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/unread_service.dart';
@@ -73,17 +74,19 @@ class _SplashScreenState extends State<SplashScreen>
         await widget.initFuture;
       }
 
-      // Pre-warm avatar images into Flutter's imageCache while splash animates
+      // Pre-warm avatar images into local disk storage & RAM cache while splash animates
       final friends = FirestoreService.instance.cachedFriends ?? [];
+      final avatarUrls = <String>[];
       for (final f in friends) {
-        if (f.photo.isNotEmpty && mounted) {
-          precacheImage(NetworkImage(f.photo), context).catchError((_) {});
+        if (f.photo.isNotEmpty) {
+          avatarUrls.add(f.photo);
         }
       }
       final user = AuthService.instance.cachedUser;
-      if (user != null && user.photo.isNotEmpty && mounted) {
-        precacheImage(NetworkImage(user.photo), context).catchError((_) {});
+      if (user != null && user.photo.isNotEmpty) {
+        avatarUrls.add(user.photo);
       }
+      AvatarCacheService.instance.prewarm(avatarUrls);
 
       // Start live unread and ledger streams immediately at Second 0 behind splash
       final currentUser = AuthService.instance.currentUser;
