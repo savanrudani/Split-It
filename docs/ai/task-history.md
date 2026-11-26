@@ -41,7 +41,7 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Static analysis: `flutter analyze` returned `No issues found!`.
   - Build verification: `flutter build apk --release --target-platform android-arm64` succeeded (28.4MB).
   - Physical device verification: Installed and verified on OnePlus 12R (`a12e2aa9`). User tested and confirmed: "OK DONE COMMIT IT".
-* **Related Commit**: (Pending local commit)
+* **Related Commit**: `b873967`
 * **Remaining Limitations**: None.
 
 ---
