@@ -39,11 +39,17 @@ graph LR
 
 ### 4.1 Persistence & Atomicity
 
-### 4.2 Split Color Identifiers
-* **Purpose**: Allows users to color-code related splits (e.g. tagging all splits during a Goa trip with Amber Gold) so they can effortlessly identify them in the feed and compute trip totals in 1 tap in **My Splits**.
+### 4.2 Split Categories & Color Identifiers
+* **Categories**: Step 2 includes an optional Category selector with 9 predefined categories (Food & Dining, Fuel & Travel, Rent & Living, Entertainment, Shopping, Study & Work, Bills & Utilities, Health & Medical, General / Others). Tapping the selector opens a dead-centered modal dialog with 44px row height, pure black `#000000` styling in dark mode, and haptic feedback.
+* **Color Identifiers**: Allows users to color-code related splits (e.g. tagging all splits during a Goa trip with Amber Gold) so they can effortlessly identify them in the feed and compute trip totals in 1 tap in **My Splits**.
 * **Palette**: 6 curated vibrant dot colors: Coral Red (`#FF5252`), Amber Gold (`#FFB800`), Emerald Green (`#10B981`), Ocean Cyan (`#06B6D4`), Royal Blue (`#3B82F6`), and Violet Purple (`#A855F7`).
 * **Visual Presentation**: Displayed as a clean circular dot at the bottom-right corner of split cards in `SplitsTabScreen`.
 * **Interactive Guide**: Tapping the `ⓘ` info icon opens an animated bottom sheet demonstrating how selecting tagged splits immediately brings up the floating `TOTAL` pill to aggregate expenses.
+
+### 4.3 WhatsApp-Style Friends Tray & Bin-Packing Chips
+* **Selected Friends Tray**: In Step 1, selected friends appear in a horizontal scrollable bar with circular avatar DPs and two-line names (first name top, last name bottom, truncated). Smooth left-shift and collapse animations occur on selection/deselection with hit-testing focused around the upper-half cross button.
+* **Participant Chips Layout**: In Step 2, selected participant chips are rendered in a compact layout computed via a theoretical branch-and-bound bin-packing algorithm that pairs longer names with shorter names into balanced rows without ragged voids.
+* **Calculator Haptic Feedback & Visibility**: The embedded calculator features tactile haptic feedback on all buttons and smoothly auto-scrolls the form into view upon expansion.
 When the user confirms the split:
 1. **Save Split Document**: Writes to `splits/{splitId}`, recording total, items, participants, notes, and the mapped `splitDetails`.
 2. **Ledger & Chat Distribution**: For every friend participant:

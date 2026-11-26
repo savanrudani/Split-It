@@ -1157,6 +1157,7 @@ class FirestoreService {
     required List<Map<String, dynamic>> items,
     Map<String, double> extraAmounts = const {},
     String? identifierColor,
+    String? category,
   }) async {
     final creatorName = originalSplit.createdByName.isNotEmpty ? originalSplit.createdByName : 'You';
     final allNames = [creatorName, ...friends.map((f) => f.name)];
@@ -1226,6 +1227,7 @@ class FirestoreService {
       'splitDetails': remappedDetails,
       'extraAmounts': remappedExtra,
       'identifierColor': identifierColor ?? originalSplit.identifierColor,
+      'category': category ?? originalSplit.category,
     };
 
     await _db.collection('splits').doc(originalSplit.id).update(updatePayload);

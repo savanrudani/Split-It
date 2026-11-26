@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 
 class GeneralCalculator extends StatefulWidget {
-  const GeneralCalculator({super.key});
+  final ValueChanged<bool>? onToggle;
+  const GeneralCalculator({super.key, this.onToggle});
 
   @override
   State<GeneralCalculator> createState() => _GeneralCalculatorState();
@@ -15,6 +17,11 @@ class _GeneralCalculatorState extends State<GeneralCalculator> {
   bool _justEvaled = false;
 
   void _press(String key) {
+    if (key == '=' || key == 'C') {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.lightImpact();
+    }
     setState(() {
       if (key == 'C') {
         _display = '0';
@@ -140,14 +147,31 @@ class _GeneralCalculatorState extends State<GeneralCalculator> {
       child: Column(
         children: [
           InkWell(
-            onTap: () => setState(() => _open = !_open),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _open = !_open);
+              widget.onToggle?.call(_open);
+            },
             borderRadius: BorderRadius.circular(16),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  const Text('🧮', style: TextStyle(fontSize: 16)),
-                  const SizedBox(width: 8),
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.calculate_outlined,
+                      size: 17,
+                      color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Text(
                     'Calculator',
                     style: TextStyle(

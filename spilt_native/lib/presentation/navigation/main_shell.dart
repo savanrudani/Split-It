@@ -44,6 +44,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _activeTab = 0; // 0: Home, 1: Splits, 2: Expense
   final _expenseTabKey = GlobalKey<ExpenseTabScreenState>();
   final _editProfileKey = GlobalKey<EditProfileScreenState>();
+  final _splitModalKey = GlobalKey<SplitModalState>();
 
   // Sub-screens stack
   FriendModel? _activeChatFriend;
@@ -245,6 +246,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               if (_pendingConfirm != null) {
                 _handleConfirmAnswer(false);
               } else if (_showSplitModal) {
+                if (_splitModalKey.currentState?.handleBackPress() ?? false) {
+                  return;
+                }
                 setState(() {
                   _showSplitModal = false;
                   _editingSplit = null;
@@ -347,6 +351,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 if (_showSplitModal)
                   Positioned.fill(
                     child: SplitModal(
+                      key: _splitModalKey,
                       user: widget.user,
                       friends: FirestoreService.instance.cachedSplitFriends ?? friends,
                       preSelectedFriends: _preSelectedFriends,

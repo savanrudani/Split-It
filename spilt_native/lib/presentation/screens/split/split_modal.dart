@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,11 +11,14 @@ import '../../../data/models/split_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../core/widgets/shake_widget.dart';
+import '../../../data/models/expense_category.dart';
 import 'widgets/general_calculator.dart';
 
 class _ItemEntry {
   final TextEditingController name;
   final TextEditingController price;
+  final GlobalKey<ShakeWidgetState> shakeKey = GlobalKey<ShakeWidgetState>();
+  final GlobalKey<ShakeWidgetState> priceShakeKey = GlobalKey<ShakeWidgetState>();
   _ItemEntry({String nameText = '', String priceText = ''})
       : name = TextEditingController(text: nameText),
         price = TextEditingController(text: priceText);
@@ -23,6 +27,19 @@ class _ItemEntry {
     name.dispose();
     price.dispose();
   }
+}
+
+class _ChipData {
+  final String name;
+  final String? photo;
+  final bool isMe;
+  final double estimatedWidth;
+  const _ChipData({
+    required this.name,
+    this.photo,
+    required this.isMe,
+    required this.estimatedWidth,
+  });
 }
 
 class SplitModal extends StatefulWidget {
@@ -44,14 +61,20 @@ class SplitModal extends StatefulWidget {
   });
 
   @override
-  State<SplitModal> createState() => _SplitModalState();
+  State<SplitModal> createState() => SplitModalState();
 }
 
-class _SplitModalState extends State<SplitModal> {
+class SplitModalState extends State<SplitModal> {
   // step: 'friends' -> 'form' -> 'preview'
   late String _step;
   late List<FriendModel> _selectedFriends;
   String _friendSearch = '';
+  bool _isSearchOpen = false;
+  final _friendSearchController = TextEditingController();
+  final _formScrollController = ScrollController();
+  final _trayScrollController = ScrollController();
+  final _friendsListScrollController = ScrollController();
+  String _selectedCategory = '';
 
   final _splitNameController = TextEditingController();
   final _manualTotalController = TextEditingController();
@@ -68,8 +91,90 @@ class _SplitModalState extends State<SplitModal> {
   bool _loading = false;
   String _error = '';
 
+  // Validation & Error animation states
+  bool _nameHasError = false;
+  bool _totalHasError = false;
+  int? _errorItemIndex;
+  int? _errorItemPriceIndex;
+  Timer? _errorResetTimer;
+
+  // Persistent error text messages (cleared when user types)
+  String _nameError = '';
+  String _totalError = '';
+  int? _itemErrorIndex;
+  String _itemErrorText = '';
+  int? _itemPriceErrorIndex;
+  String _itemPriceErrorText = '';
+
   final _splitNameShakeKey = GlobalKey<ShakeWidgetState>();
   final _splitTotalShakeKey = GlobalKey<ShakeWidgetState>();
+  final Set<String> _removingFriendUids = {};
+
+  List<FriendModel> get _filteredFriends {
+    final filtered = widget.friends.where((f) {
+      if (_friendSearch.isEmpty) return true;
+      return f.name.toLowerCase().contains(_friendSearch.toLowerCase());
+    }).toList();
+
+    filtered.sort((a, b) {
+      final aRecent = _recentSplitsCount[a.uid] ?? 0;
+      final bRecent = _recentSplitsCount[b.uid] ?? 0;
+      if (bRecent != aRecent) {
+        return bRecent.compareTo(aRecent);
+      }
+      final aTotal = _totalSplitsCount[a.uid] ?? 0;
+      final bTotal = _totalSplitsCount[b.uid] ?? 0;
+      if (bTotal != aTotal) {
+        return bTotal.compareTo(aTotal);
+      }
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return filtered;
+  }
+
+  void _triggerErrorFlash({bool name = false, bool total = false, int? itemIndex, int? itemPriceIndex}) {
+    _errorResetTimer?.cancel();
+    setState(() {
+      _nameHasError = name;
+      _totalHasError = total;
+      _errorItemIndex = itemIndex;
+      _errorItemPriceIndex = itemPriceIndex;
+    });
+    _errorResetTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) {
+        setState(() {
+          _nameHasError = false;
+          _totalHasError = false;
+          _errorItemIndex = null;
+          _errorItemPriceIndex = null;
+        });
+      }
+    });
+  }
+
+  bool handleBackPress() {
+    if (_step == 'preview') {
+      setState(() => _step = 'form');
+      return true;
+    } else if (_step == 'form') {
+      if (widget.isEdit) {
+        return false;
+      }
+      setState(() => _step = 'friends');
+      return true;
+    } else if (_step == 'friends') {
+      if (_isSearchOpen) {
+        setState(() {
+          _isSearchOpen = false;
+          _friendSearch = '';
+          _friendSearchController.clear();
+        });
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
 
   // Split frequencies for smart friend sorting
   Map<String, int> _recentSplitsCount = {};
@@ -98,6 +203,7 @@ class _SplitModalState extends State<SplitModal> {
       _noteController.text = init.note;
       _splitType = init.splitType.isNotEmpty ? init.splitType : 'equal';
       _selectedIdentifierColor = init.identifierColor;
+      _selectedCategory = init.category;
 
       // Load friends
       _selectedFriends = widget.friends
@@ -227,6 +333,11 @@ class _SplitModalState extends State<SplitModal> {
 
   @override
   void dispose() {
+    _errorResetTimer?.cancel();
+    _friendSearchController.dispose();
+    _formScrollController.dispose();
+    _trayScrollController.dispose();
+    _friendsListScrollController.dispose();
     _splitNameController.dispose();
     _manualTotalController.dispose();
     _noteController.dispose();
@@ -252,41 +363,145 @@ class _SplitModalState extends State<SplitModal> {
       : (double.tryParse(_manualTotalController.text.trim()) ?? 0.0);
 
   void _toggleFriend(FriendModel friend) {
-    setState(() {
-      final exists = _selectedFriends.any((f) => f.uid == friend.uid);
-      if (exists) {
-        _selectedFriends.removeWhere((f) => f.uid == friend.uid);
-      } else {
+    final exists = _selectedFriends.any((f) => f.uid == friend.uid);
+    if (exists) {
+      if (_removingFriendUids.contains(friend.uid)) return;
+      _removeFriendWithAnimation(friend);
+    } else {
+      HapticFeedback.selectionClick();
+      setState(() {
         _selectedFriends.add(friend);
-      }
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_trayScrollController.hasClients) {
+          _trayScrollController.animateTo(
+            _trayScrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
       _initParticipantControllers();
-    });
+    }
   }
 
   bool _computeSplitDetails() {
     setState(() => _error = '');
     final name = _splitNameController.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Give this split a name.');
-      _splitNameShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
+      setState(() {
+        _nameError = 'Give this split a name';
+      });
+      _triggerErrorFlash(name: true);
+      if (_formScrollController.hasClients) {
+        _formScrollController.animateTo(
+          0.0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        ).then((_) {
+          _splitNameShakeKey.currentState?.shake();
+        });
+      } else {
+        _splitNameShakeKey.currentState?.shake();
+      }
+      HapticFeedback.heavyImpact();
       return false;
     }
-    if (_total <= 0) {
-      setState(() => _error = 'Enter a valid total amount.');
-      _splitTotalShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
-      return false;
+
+    if (_useItems) {
+      if (_items.isEmpty) {
+        setState(() => _error = 'Add at least one item.');
+        HapticFeedback.heavyImpact();
+        return false;
+      }
+      for (int i = 0; i < _items.length; i++) {
+        final itName = _items[i].name.text.trim();
+        final itPrice = double.tryParse(_items[i].price.text.trim()) ?? 0.0;
+        if (itName.isEmpty) {
+          setState(() {
+            _itemErrorIndex = i;
+            _itemErrorText = 'Enter a name for item #${i + 1}';
+          });
+          _triggerErrorFlash(itemIndex: i);
+          if (_formScrollController.hasClients) {
+            _formScrollController.animateTo(
+              (120.0 + (i * 60.0)).clamp(0.0, _formScrollController.position.maxScrollExtent),
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            ).then((_) {
+              _items[i].shakeKey.currentState?.shake();
+            });
+          } else {
+            _items[i].shakeKey.currentState?.shake();
+          }
+          HapticFeedback.heavyImpact();
+          return false;
+        }
+        if (itPrice <= 0) {
+          setState(() {
+            _itemPriceErrorIndex = i;
+            _itemPriceErrorText = 'Enter a valid price for item #${i + 1}';
+          });
+          _triggerErrorFlash(itemPriceIndex: i);
+          if (_formScrollController.hasClients) {
+            _formScrollController.animateTo(
+              (120.0 + (i * 60.0)).clamp(0.0, _formScrollController.position.maxScrollExtent),
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            ).then((_) {
+              _items[i].priceShakeKey.currentState?.shake();
+            });
+          } else {
+            _items[i].priceShakeKey.currentState?.shake();
+          }
+          HapticFeedback.heavyImpact();
+          return false;
+        }
+      }
+    } else {
+      if (_total <= 0 || _manualTotalController.text.trim().isEmpty) {
+        setState(() {
+          _totalError = 'Enter a valid total amount';
+        });
+        _triggerErrorFlash(total: true);
+        if (_formScrollController.hasClients) {
+          _formScrollController.animateTo(
+            80.0,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          ).then((_) {
+            _splitTotalShakeKey.currentState?.shake();
+          });
+        } else {
+          _splitTotalShakeKey.currentState?.shake();
+        }
+        HapticFeedback.heavyImpact();
+        return false;
+      }
+      if (_total > 999999.0) {
+        setState(() {
+          _totalError = 'Split amount cannot exceed ₹9,99,999';
+        });
+        _triggerErrorFlash(total: true);
+        if (_formScrollController.hasClients) {
+          _formScrollController.animateTo(
+            80.0,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          ).then((_) {
+            _splitTotalShakeKey.currentState?.shake();
+          });
+        } else {
+          _splitTotalShakeKey.currentState?.shake();
+        }
+        HapticFeedback.heavyImpact();
+        return false;
+      }
     }
-    if (_total > 999999.0) {
-      setState(() => _error = 'Split amount cannot exceed ₹9,99,999.');
-      _splitTotalShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
-      return false;
-    }
+
     if (_selectedFriends.isEmpty) {
       setState(() => _error = 'Select at least one friend.');
-      HapticFeedback.vibrate();
+      HapticFeedback.heavyImpact();
       return false;
     }
 
@@ -414,6 +629,7 @@ class _SplitModalState extends State<SplitModal> {
           items: parsedItems,
           extraAmounts: extraMap,
           identifierColor: _selectedIdentifierColor,
+          category: _selectedCategory,
         );
       } else {
         // Create mode:
@@ -448,6 +664,9 @@ class _SplitModalState extends State<SplitModal> {
         }
         if (_selectedIdentifierColor.isNotEmpty) {
           splitDocData['identifierColor'] = _selectedIdentifierColor;
+        }
+        if (_selectedCategory.isNotEmpty) {
+          splitDocData['category'] = _selectedCategory;
         }
 
         final splitId = await FirestoreService.instance.saveSplit(splitDocData);
@@ -491,331 +710,461 @@ class _SplitModalState extends State<SplitModal> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GestureDetector(
-      onTap: widget.onClose,
-      child: Container(
-        color: Colors.black.withValues(alpha: 0.6),
-        alignment: Alignment.bottomCenter,
-        child: GestureDetector(
-          onTap: () {}, // prevent tap from bubbling and closing modal
-          child: Container(
-            width: double.infinity,
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.90,
-            ),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.cardDark : Colors.white,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 36,
-                  offset: const Offset(0, -6),
+    return Scaffold(
+      backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F8FC),
+      body: SafeArea(
+        child: Column(
+          children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.cardDark : Colors.white,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      width: 0.5,
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Little drag handle indicator
-                    Container(
-                      margin: const EdgeInsets.only(top: 10, bottom: 4),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.black12,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+                child: _buildHeader(isDark),
+              ),
 
-                    // Header
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Row(
-                        children: [
-                          if (_step == 'form')
-                            IconButton(
-                              icon: const Icon(Icons.arrow_back, size: 20),
-                              onPressed: () {
-                                if (widget.isEdit) {
-                                  widget.onClose();
-                                } else {
-                                  setState(() => _step = 'friends');
-                                }
-                              },
-                            )
-                          else if (_step == 'preview')
-                            IconButton(
-                              icon: const Icon(Icons.arrow_back, size: 20),
-                              onPressed: () => setState(() => _step = 'form'),
-                            ),
-                          Expanded(
-                            child: Text(
-                              _step == 'friends'
-                                  ? 'Select Friends'
-                                  : (_step == 'form'
-                                      ? (widget.isEdit ? 'Edit Split' : 'Create Split')
-                                      : 'Split Preview'),
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: isDark ? AppColors.textDark : AppColors.textLight,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close),
-                            onPressed: widget.onClose,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Divider(height: 1, color: isDark ? AppColors.borderDark : AppColors.borderLight),
+              // Step Content
+              Expanded(
+                child: _step == 'friends'
+                    ? _buildStepFriends()
+                    : (_step == 'form' ? _buildStepForm() : _buildStepPreview()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
-                    // Step Content
-                    Expanded(
-                      child: _step == 'friends'
-                          ? _buildStepFriends()
-                          : (_step == 'form' ? _buildStepForm() : _buildStepPreview()),
+  Widget _buildHeader(bool isDark) {
+    if (_step == 'friends') {
+      if (_isSearchOpen) {
+        return Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 40,
+                child: TextField(
+                  controller: _friendSearchController,
+                  autofocus: true,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Search friends…',
+                    hintStyle: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.white38 : Colors.black38,
                     ),
-                  ],
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: isDark ? Colors.white70 : Colors.black54,
+                    ),
+                    filled: true,
+                    fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onChanged: (val) => setState(() => _friendSearch = val),
                 ),
               ),
             ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: Icon(Icons.close_rounded, color: isDark ? Colors.white70 : Colors.black54),
+              onPressed: () {
+                setState(() {
+                  _isSearchOpen = false;
+                  _friendSearch = '';
+                  _friendSearchController.clear();
+                });
+              },
+            ),
+          ],
+        );
+      } else {
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Select Friends',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+              ),
+            ),
+            IconButton(
+              icon: Icon(Icons.search_rounded, color: isDark ? Colors.white : const Color(0xFF1A1A2E)),
+              onPressed: () => setState(() => _isSearchOpen = true),
+            ),
+          ],
+        );
+      }
+    } else if (_step == 'form') {
+      return Row(
+        children: [
+          IconButton(
+            icon: Icon(Icons.arrow_back_rounded, color: isDark ? Colors.white : const Color(0xFF1A1A2E)),
+            onPressed: () {
+              if (widget.isEdit) {
+                widget.onClose();
+              } else {
+                setState(() => _step = 'friends');
+              }
+            },
           ),
-        ),
-      ),
-    );
+          const SizedBox(width: 4),
+          Text(
+            widget.isEdit ? 'Edit Split' : 'Create Split',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+            ),
+          ),
+        ],
+      );
+    } else {
+      // preview
+      return Row(
+        children: [
+          IconButton(
+            icon: Icon(Icons.arrow_back_rounded, color: isDark ? Colors.white : const Color(0xFF1A1A2E)),
+            onPressed: () => setState(() => _step = 'form'),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Split Preview',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+            ),
+          ),
+        ],
+      );
+    }
   }
 
   // ── Step 1: Select Friends ─────────────────────────────────────────────────
   Widget _buildStepFriends() {
-    final filtered = widget.friends.where((f) {
-      if (_friendSearch.isEmpty) return true;
-      return f.name.toLowerCase().contains(_friendSearch.toLowerCase());
-    }).toList();
-
-    filtered.sort((a, b) {
-      final aRecent = _recentSplitsCount[a.uid] ?? 0;
-      final bRecent = _recentSplitsCount[b.uid] ?? 0;
-      if (bRecent != aRecent) {
-        return bRecent.compareTo(aRecent); // Higher recent splits first
-      }
-      final aTotal = _totalSplitsCount[a.uid] ?? 0;
-      final bTotal = _totalSplitsCount[b.uid] ?? 0;
-      if (bTotal != aTotal) {
-        return bTotal.compareTo(aTotal); // Higher all-time splits first
-      }
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-
+    final filtered = _filteredFriends;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-          child: TextField(
-            decoration: InputDecoration(
-              hintText: 'Search friends…',
-              prefixIcon: const Icon(Icons.search, size: 20),
-              filled: true,
-              fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-            ),
-            onChanged: (val) => setState(() => _friendSearch = val),
-          ),
-        ),
-
-        // Selected friends chips row
-        if (_selectedFriends.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            width: double.infinity,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _selectedFriends.map((f) {
-                return Container(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      UserAvatar(name: f.name, photo: f.photo, size: 24, showBorder: false),
-                      const SizedBox(width: 6),
-                      Text(
-                        f.name,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : AppColors.textLight,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: () => _toggleFriend(f),
-                        child: Icon(
-                          Icons.close,
-                          size: 14,
-                          color: isDark ? Colors.white70 : AppColors.textSubLight,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-
-        // Friend List
+        // Friends selection area: List underneath with overlay chips tray on top (Plan E)
         Expanded(
-          child: filtered.isEmpty
-              ? Center(
-                  child: Text(
-                    'No friends found',
-                    style: TextStyle(
-                      color: isDark ? Colors.white54 : const Color(0xFF888888),
-                      fontSize: 14,
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(top: 2, bottom: 16),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final friend = filtered[index];
-                    final isSel = _selectedFriends.any((f) => f.uid == friend.uid);
-
-                    return InkWell(
-                      onTap: () => _toggleFriend(friend),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSel
-                              ? (isDark ? AppColors.cardElevatedDark : AppColors.cardLight)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSel
-                                ? AppColors.brandRed
-                                : Colors.transparent,
-                            width: 1.5,
+          child: Stack(
+            children: [
+              // 1. Friend List underneath (slides down/up smoothly with native curve)
+              AnimatedPadding(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.only(
+                  top: _selectedFriends.isNotEmpty ? 92.0 : 0.0,
+                ),
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No friends found',
+                          style: TextStyle(
+                            color: isDark ? Colors.white54 : const Color(0xFF888888),
+                            fontSize: 14,
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Stack(
-                              children: [
-                                UserAvatar(
-                                  name: friend.name,
-                                  photo: friend.photo,
-                                  size: 40,
-                                  showBorder: false,
+                      )
+                    : ListView.builder(
+                        controller: _friendsListScrollController,
+                        padding: const EdgeInsets.only(top: 4, bottom: 20),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final friend = filtered[index];
+                          final isSel = _selectedFriends.any((f) => f.uid == friend.uid) &&
+                              !_removingFriendUids.contains(friend.uid);
+
+                          return InkWell(
+                            onTap: () => _toggleFriend(friend),
+                            borderRadius: BorderRadius.circular(14),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutCubic,
+                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isSel
+                                    ? (isDark ? AppColors.cardElevatedDark : AppColors.cardLight)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isSel ? AppColors.brandRed : Colors.transparent,
+                                  width: 1.5,
                                 ),
-                                if (isSel)
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Container(
-                                      width: 16,
-                                      height: 16,
-                                      decoration: const BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: AppColors.brandRed,
+                              ),
+                              child: Row(
+                                children: [
+                                  Stack(
+                                    children: [
+                                      UserAvatar(
+                                        name: friend.name,
+                                        photo: friend.photo,
+                                        size: 40,
+                                        showBorder: false,
                                       ),
-                                      alignment: Alignment.center,
-                                      child: const Text(
-                                        '✓',
-                                        style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                      Positioned(
+                                        right: 0,
+                                        bottom: 0,
+                                        child: AnimatedScale(
+                                          scale: isSel ? 1.0 : 0.0,
+                                          duration: const Duration(milliseconds: 200),
+                                          curve: Curves.easeOutBack,
+                                          child: Container(
+                                            width: 16,
+                                            height: 16,
+                                            decoration: const BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: AppColors.brandRed,
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const Text(
+                                              '✓',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      friend.name,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 15,
+                                        color: isDark ? Colors.white : const Color(0xFF1A1A2E),
                                       ),
                                     ),
                                   ),
-                              ],
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    curve: Curves.easeOutCubic,
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: isSel ? AppColors.brandRed : Colors.transparent,
+                                      border: Border.all(
+                                        color: isSel ? AppColors.brandRed : const Color(0xFFCCCCCC),
+                                        width: 2,
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: AnimatedScale(
+                                      scale: isSel ? 1.0 : 0.0,
+                                      duration: const Duration(milliseconds: 200),
+                                      curve: Curves.easeOutBack,
+                                      child: const Text(
+                                        '✓',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                friend.name,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                  color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                                ),
+                          );
+                        },
+                      ),
+              ),
+
+              // 2. Horizontal WhatsApp-style Tray Overlay
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ClipRect(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    height: _selectedFriends.any((f) => !_removingFriendUids.contains(f.uid)) ? 92.0 : 0.0,
+                    decoration: BoxDecoration(
+                      color: (isDark ? AppColors.bgDark : const Color(0xFFF7F8FC)).withValues(alpha: 0.98),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: _selectedFriends.any((f) => !_removingFriendUids.contains(f.uid))
+                              ? (isDark ? AppColors.borderDark : AppColors.borderLight)
+                              : Colors.transparent,
+                          width: 0.5,
+                        ),
+                      ),
+                      boxShadow: _selectedFriends.any((f) => !_removingFriendUids.contains(f.uid))
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: _selectedFriends.isEmpty
+                      ? const SizedBox.shrink()
+                      : SingleChildScrollView(
+                          controller: _trayScrollController,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                          child: Row(
+                            children: _selectedFriends
+                                .map((f) => _buildWhatsAppFriendChip(f, isDark))
+                                .toList(),
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Bottom Action (Reduced padding & Pill Buttons)
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.cardDark : Colors.white,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                width: 0.5,
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              // Pill Cancel Button
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: widget.onClose,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: isDark ? Colors.white : Colors.black,
+                      side: BorderSide(
+                        color: isDark ? Colors.white24 : Colors.black26,
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                    ),
+                    child: Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Pill Next Button (Matches TOTAL button styling)
+              Builder(
+                builder: (context) {
+                  final activeCount = _selectedFriends.where((f) => !_removingFriendUids.contains(f.uid)).length;
+                  final hasSelection = activeCount > 0;
+
+                  return Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        onPressed: !hasSelection
+                            ? null
+                            : () {
+                                _initParticipantControllers();
+                                setState(() => _step = 'form');
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isDark ? Colors.white : Colors.black,
+                          foregroundColor: isDark ? Colors.black : Colors.white,
+                          disabledBackgroundColor: isDark ? Colors.white12 : Colors.black12,
+                          disabledForegroundColor: isDark ? Colors.white38 : Colors.black38,
+                          elevation: 0,
+                          shadowColor: Colors.transparent,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const SizedBox(width: 24), // Center balance spacer
+                            Text(
+                              'NEXT',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13,
+                                letterSpacing: 0.8,
+                                color: !hasSelection
+                                    ? (isDark ? Colors.white38 : Colors.black38)
+                                    : (isDark ? Colors.black : Colors.white),
                               ),
                             ),
                             Container(
-                              width: 22,
-                              height: 22,
+                              width: 28,
+                              height: 28,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isSel ? AppColors.brandRed : Colors.transparent,
-                                border: Border.all(
-                                  color: isSel ? AppColors.brandRed : const Color(0xFFCCCCCC),
-                                  width: 2,
-                                ),
+                                color: !hasSelection
+                                    ? Colors.transparent
+                                    : (isDark ? const Color(0xFF18181B) : Colors.white),
+                                boxShadow: !hasSelection
+                                    ? null
+                                    : [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.15),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
                               ),
                               alignment: Alignment.center,
-                              child: isSel
-                                  ? const Text('✓', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))
-                                  : null,
+                              child: Text(
+                                '$activeCount',
+                                style: TextStyle(
+                                  color: !hasSelection
+                                      ? (isDark ? Colors.white38 : Colors.black38)
+                                      : (isDark ? Colors.white : Colors.black),
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-        ),
-
-        // Bottom Action
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            border: Border(top: BorderSide(color: Colors.grey.withValues(alpha: 0.2))),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: widget.onClose,
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _selectedFriends.isEmpty
-                      ? null
-                      : () {
-                          _initParticipantControllers();
-                          setState(() => _step = 'form');
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark ? Colors.white : AppColors.textLight,
-                    foregroundColor: isDark ? Colors.black : Colors.white,
-                    disabledBackgroundColor: isDark ? Colors.white24 : Colors.black12,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(
-                    'Next (${_selectedFriends.length}) →',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -824,79 +1173,299 @@ class _SplitModalState extends State<SplitModal> {
     );
   }
 
+  void _removeFriendWithAnimation(FriendModel friend) {
+    if (_removingFriendUids.contains(friend.uid)) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _removingFriendUids.add(friend.uid);
+    });
+    Future.delayed(const Duration(milliseconds: 240), () {
+      if (!mounted) return;
+      setState(() {
+        _removingFriendUids.remove(friend.uid);
+        _selectedFriends.removeWhere((f) => f.uid == friend.uid);
+      });
+      _initParticipantControllers();
+    });
+  }
+
+  Widget _buildWhatsAppFriendChip(FriendModel friend, bool isDark) {
+    final trimmed = friend.name.trim();
+    final parts = trimmed.split(RegExp(r'\s+'));
+    final firstName = parts.isNotEmpty ? parts.first : trimmed;
+    final secondName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+    final isRemoving = _removingFriendUids.contains(friend.uid);
+
+    return ClipRect(
+      key: ValueKey('chip_clip_${friend.uid}'),
+      child: AnimatedContainer(
+        key: ValueKey('chip_anim_${friend.uid}'),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeInOutCubic,
+        width: isRemoving ? 0.0 : 58.0,
+        margin: EdgeInsets.only(right: isRemoving ? 0.0 : 12.0),
+        child: AnimatedOpacity(
+          key: ValueKey('chip_op_${friend.uid}'),
+          duration: const Duration(milliseconds: 180),
+          opacity: isRemoving ? 0.0 : 1.0,
+        child: SizedBox(
+          width: 58,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Center(
+                      child: UserAvatar(
+                        name: friend.name,
+                        photo: friend.photo,
+                        size: 42,
+                        showBorder: false,
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF2C2C2E) : Colors.black87,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark ? AppColors.bgDark : Colors.white,
+                            width: 1.5,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 10,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    // Click target: upper half & around cross button only
+                    Positioned(
+                      top: -4,
+                      right: -4,
+                      width: 38,
+                      height: 32,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _removeFriendWithAnimation(friend),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                firstName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                  height: 1.15,
+                ),
+              ),
+              if (secondName.isNotEmpty)
+                Text(
+                  secondName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w400,
+                    color: isDark ? Colors.white70 : const Color(0xFF666666),
+                    height: 1.15,
+                  ),
+                )
+              else
+                const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+  double _measureTextWidth(String text) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    return painter.width;
+  }
+
+  Widget _buildOptimizedParticipantChips(bool isDark, double availableWidth) {
+    final List<_ChipData> items = [
+      _ChipData(
+        name: 'You',
+        photo: widget.user.photo,
+        isMe: true,
+        estimatedWidth: 42.0 + _measureTextWidth('You'),
+      ),
+      ..._selectedFriends.map((f) => _ChipData(
+        name: f.name,
+        photo: f.photo,
+        isMe: false,
+        estimatedWidth: 42.0 + _measureTextWidth(f.name),
+      )),
+    ];
+
+    final rows = _packChipsIntoRows(items, availableWidth);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (int r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int c = 0; c < rows[r].length; c++) ...[
+                if (c > 0) const SizedBox(width: 8),
+                _buildSingleParticipantChip(rows[r][c], isDark),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSingleParticipantChip(_ChipData chip, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 3, 9, 3),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: chip.isMe ? AppColors.brandRed : (isDark ? AppColors.borderDark : AppColors.borderLight),
+          width: 1.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UserAvatar(name: chip.name, photo: chip.photo, size: 20, showBorder: false),
+          const SizedBox(width: 5),
+          Text(
+            chip.name,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: chip.isMe
+                  ? (isDark ? Colors.white : AppColors.brandRed)
+                  : (isDark ? Colors.white : AppColors.textLight),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<List<_ChipData>> _packChipsIntoRows(List<_ChipData> items, double availableWidth) {
+    if (items.isEmpty) return [];
+    const double gap = 8.0;
+
+    // Sort items descending by estimatedWidth for optimal bin-packing
+    final sorted = List<_ChipData>.from(items)
+      ..sort((a, b) => b.estimatedWidth.compareTo(a.estimatedWidth));
+
+    double totalWidth = 0;
+    for (final it in sorted) {
+      totalWidth += it.estimatedWidth + gap;
+    }
+    // Theoretical lower bound on number of rows
+    final minRows = ((totalWidth - gap) / availableWidth).ceil().clamp(1, sorted.length);
+
+    // Try packing into k rows starting from minRows
+    for (int k = minRows; k <= sorted.length; k++) {
+      final List<List<_ChipData>> bins = List.generate(k, (_) => []);
+      final List<double> binWidths = List.filled(k, 0.0);
+
+      bool backtrack(int itemIdx) {
+        if (itemIdx == sorted.length) return true;
+        final item = sorted[itemIdx];
+
+        for (int b = 0; b < k; b++) {
+          final added = binWidths[b] == 0 ? item.estimatedWidth : (gap + item.estimatedWidth);
+          if (binWidths[b] + added <= availableWidth) {
+            bins[b].add(item);
+            binWidths[b] += added;
+
+            if (backtrack(itemIdx + 1)) return true;
+
+            bins[b].removeLast();
+            binWidths[b] -= added;
+          }
+          if (bins[b].isEmpty) break; // Symmetry breaking
+        }
+        return false;
+      }
+
+      if (backtrack(0)) {
+        return bins.where((b) => b.isNotEmpty).toList();
+      }
+    }
+
+    // Fallback: simple first-fit
+    final List<List<_ChipData>> fallback = [];
+    final List<double> fallbackWidths = [];
+    for (final item in sorted) {
+      bool placed = false;
+      for (int i = 0; i < fallback.length; i++) {
+        final added = fallbackWidths[i] == 0 ? item.estimatedWidth : (gap + item.estimatedWidth);
+        if (fallbackWidths[i] + added <= availableWidth) {
+          fallback[i].add(item);
+          fallbackWidths[i] += added;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        fallback.add([item]);
+        fallbackWidths.add(item.estimatedWidth);
+      }
+    }
+    return fallback;
+  }
+
   // ── Step 2: Form & Calculator ──────────────────────────────────────────────
   Widget _buildStepForm() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(
+      controller: _formScrollController,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Selected participants summary chips
-          Container(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ..._selectedFriends.map((f) {
-                  return Container(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UserAvatar(name: f.name, photo: f.photo, size: 22, showBorder: false),
-                        const SizedBox(width: 6),
-                        Text(
-                          f.name,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : AppColors.textLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-                // You chip
-                Container(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardLight,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: AppColors.brandRed,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      UserAvatar(name: widget.user.name, photo: widget.user.photo, size: 22, showBorder: false),
-                      const SizedBox(width: 6),
-                      Text(
-                        'You',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : AppColors.brandRed,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          // Selected participants summary chips (Optimal Bin Packing)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return Container(
+                padding: const EdgeInsets.only(bottom: 12),
+                width: double.infinity,
+                child: _buildOptimizedParticipantChips(isDark, constraints.maxWidth),
+              );
+            },
           ),
 
           // Split Name
@@ -907,14 +1476,52 @@ class _SplitModalState extends State<SplitModal> {
             child: TextField(
               controller: _splitNameController,
               textCapitalization: TextCapitalization.words,
+              onChanged: (val) {
+                if (_nameError.isNotEmpty && val.trim().isNotEmpty) {
+                  setState(() => _nameError = '');
+                }
+              },
               decoration: InputDecoration(
                 hintText: 'e.g. Dinner, Groceries, Petrol',
+                hintStyle: TextStyle(
+                  color: isDark ? Colors.white30 : Colors.black26,
+                  fontSize: 14,
+                ),
                 filled: true,
                 fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: _nameHasError
+                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                      : BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: _nameHasError
+                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                      : BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: _nameHasError
+                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                      : BorderSide(color: isDark ? Colors.white54 : Colors.black54, width: 1.5),
+                ),
               ),
             ),
           ),
+          if (_nameError.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              _nameError,
+              style: const TextStyle(
+                color: AppColors.brandRed,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
 
           // Note
@@ -929,6 +1536,10 @@ class _SplitModalState extends State<SplitModal> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
             ),
           ),
+          const SizedBox(height: 14),
+
+          // Category (Optional) Selector
+          _buildCategorySelector(isDark),
           const SizedBox(height: 14),
 
           // By Items vs Total Only Segmented Control
@@ -1021,49 +1632,140 @@ class _SplitModalState extends State<SplitModal> {
             for (int i = 0; i < _items.length; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      flex: 6,
-                      child: TextField(
-                        controller: _items[i].name,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: InputDecoration(
-                          hintText: 'Item name',
-                          filled: true,
-                          fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: ShakeWidget(
+                            key: _items[i].shakeKey,
+                            child: TextField(
+                              controller: _items[i].name,
+                              textCapitalization: TextCapitalization.words,
+                              onChanged: (val) {
+                                if (_itemErrorIndex == i && val.trim().isNotEmpty) {
+                                  setState(() {
+                                    _itemErrorIndex = null;
+                                    _itemErrorText = '';
+                                  });
+                                }
+                              },
+                              decoration: InputDecoration(
+                                hintText: 'Item ${i + 1}',
+                                hintStyle: TextStyle(
+                                  color: isDark ? Colors.white30 : Colors.black26,
+                                  fontSize: 14,
+                                ),
+                                filled: true,
+                                fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: _errorItemIndex == i
+                                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                                      : BorderSide.none,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: _errorItemIndex == i
+                                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                                      : BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: _errorItemIndex == i
+                                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                                      : BorderSide(color: isDark ? Colors.white54 : Colors.black54, width: 1.5),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 4,
+                          child: ShakeWidget(
+                            key: _items[i].priceShakeKey,
+                            child: TextField(
+                              controller: _items[i].price,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                prefixText: '₹ ',
+                                hintText: '0.00',
+                                hintStyle: TextStyle(
+                                  color: isDark ? Colors.white30 : Colors.black26,
+                                  fontSize: 14,
+                                ),
+                                filled: true,
+                                fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: _errorItemPriceIndex == i
+                                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                                      : BorderSide.none,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: _errorItemPriceIndex == i
+                                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                                      : BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: _errorItemPriceIndex == i
+                                      ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                                      : BorderSide(color: isDark ? Colors.white54 : Colors.black54, width: 1.5),
+                                ),
+                              ),
+                              onChanged: (val) {
+                                if (_itemPriceErrorIndex == i && (double.tryParse(val.trim()) ?? 0) > 0) {
+                                  setState(() {
+                                    _itemPriceErrorIndex = null;
+                                    _itemPriceErrorText = '';
+                                  });
+                                }
+                                setState(() {});
+                              },
+                            ),
+                          ),
+                        ),
+                        if (_items.length > 1) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () {
+                              setState(() {
+                                final removed = _items.removeAt(i);
+                                removed.dispose();
+                              });
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (_itemErrorIndex == i && _itemErrorText.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _itemErrorText,
+                        style: const TextStyle(
+                          color: AppColors.brandRed,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 4,
-                      child: TextField(
-                        controller: _items[i].price,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(
-                          prefixText: '₹ ',
-                          hintText: '0.00',
-                          filled: true,
-                          fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    ],
+                    if (_itemPriceErrorIndex == i && _itemPriceErrorText.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _itemPriceErrorText,
+                        style: const TextStyle(
+                          color: AppColors.brandRed,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    if (_items.length > 1) ...[
-                      const SizedBox(width: 4),
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          setState(() {
-                            final removed = _items.removeAt(i);
-                            removed.dispose();
-                          });
-                        },
                       ),
                     ],
                   ],
@@ -1101,16 +1803,54 @@ class _SplitModalState extends State<SplitModal> {
               child: TextField(
                 controller: _manualTotalController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (val) {
+                  if (_totalError.isNotEmpty && (double.tryParse(val.trim()) ?? 0) > 0) {
+                    setState(() => _totalError = '');
+                  }
+                  setState(() {});
+                },
                 decoration: InputDecoration(
                   prefixText: '₹ ',
                   hintText: 'Enter total',
+                  hintStyle: TextStyle(
+                    color: isDark ? Colors.white30 : Colors.black26,
+                    fontSize: 14,
+                  ),
                   filled: true,
                   fillColor: isDark ? AppColors.mutedDark : AppColors.mutedLight,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: _totalHasError
+                        ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                        : BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: _totalHasError
+                        ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                        : BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: _totalHasError
+                        ? const BorderSide(color: AppColors.brandRed, width: 1.5)
+                        : BorderSide(color: isDark ? Colors.white54 : Colors.black54, width: 1.5),
+                  ),
                 ),
-                onChanged: (_) => setState(() {}),
               ),
             ),
+            if (_totalError.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                _totalError,
+                style: const TextStyle(
+                  color: AppColors.brandRed,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
 
           if (_total > 0)
@@ -1185,50 +1925,77 @@ class _SplitModalState extends State<SplitModal> {
             const SizedBox(height: 14),
           ],
 
-          if (_error.isNotEmpty) ...[
+          if (_error.isNotEmpty && _nameError.isEmpty && _totalError.isEmpty && _itemErrorIndex == null) ...[
             Text(_error, style: const TextStyle(color: AppColors.negativeRed, fontSize: 13)),
             const SizedBox(height: 12),
           ],
 
           // Calculator placed cleanly above preview button
           const SizedBox(height: 6),
-          const GeneralCalculator(),
+          GeneralCalculator(
+            onToggle: (isOpen) {
+              if (isOpen) {
+                Future.delayed(const Duration(milliseconds: 150), () {
+                  if (_formScrollController.hasClients) {
+                    _formScrollController.animateTo(
+                      _formScrollController.position.maxScrollExtent,
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.easeOutCubic,
+                    );
+                  }
+                });
+              }
+            },
+          ),
           const SizedBox(height: 14),
 
           // Action Buttons: Cancel & Preview (User previews first, then confirms/saves on Preview step)
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  onPressed: _loading ? null : widget.onClose,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                child: SizedBox(
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: _loading ? null : widget.onClose,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: isDark ? Colors.white : Colors.black,
+                      side: BorderSide(
+                        color: isDark ? Colors.white24 : Colors.black26,
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                    ),
+                    child: Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
                   ),
-                  child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Container(
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white : AppColors.textLight,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                child: SizedBox(
+                  height: 44,
                   child: ElevatedButton(
-                    onPressed: _handlePreview,
+                    onPressed: _loading ? null : _handlePreview,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
+                      backgroundColor: isDark ? Colors.white : Colors.black,
+                      foregroundColor: isDark ? Colors.black : Colors.white,
+                      elevation: 0,
                       shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
                     ),
                     child: Text(
                       'Preview →',
                       style: TextStyle(
                         color: isDark ? Colors.black : Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
@@ -1238,6 +2005,262 @@ class _SplitModalState extends State<SplitModal> {
           ),
         ],
       ),
+    );
+  }
+
+  void _openCategoryPicker(bool isDark) {
+    HapticFeedback.selectionClick();
+    final categories = ExpenseCategory.predefined;
+
+    showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'CategoryPicker',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.6 : 0.4),
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (dialogCtx, anim1, anim2) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              width: 285,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.black : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? Colors.white38 : AppColors.borderLight,
+                  width: 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.7 : 0.15),
+                    blurRadius: 20,
+                    spreadRadius: 2,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: categories.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final cat = entry.value;
+                    final isLast = idx == categories.length - 1;
+
+                    return InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(dialogCtx).pop(cat.id);
+                      },
+                      child: Container(
+                        height: 44, // Generous, relaxed vertical space
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          border: isLast
+                              ? null
+                              : Border(
+                                  bottom: BorderSide(
+                                    color: isDark ? Colors.white24 : const Color(0xFFE2E8F0),
+                                    width: 1.0,
+                                  ),
+                                ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Image.asset(
+                              cat.getAsset(isDark),
+                              width: 22,
+                              height: 22,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              cat.name,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (ctx, anim, secondaryAnim, child) {
+        return ScaleTransition(
+          scale: CurvedAnimation(
+            parent: anim,
+            curve: Curves.easeOutBack,
+          ),
+          child: FadeTransition(
+            opacity: anim,
+            child: child,
+          ),
+        );
+      },
+    ).then((selected) {
+      if (selected != null && mounted) {
+        setState(() {
+          _selectedCategory = selected;
+        });
+      }
+    });
+  }
+
+  Widget _buildCategorySelector(bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Category',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+              ),
+            ),
+            Text(
+              'Optional',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: isDark ? Colors.white38 : Colors.black38,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+
+        // Main Category Selector Bar
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _openCategoryPicker(isDark),
+          child: Container(
+            height: 48,
+            decoration: BoxDecoration(
+              color: isDark ? Colors.black : AppColors.mutedLight,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isDark ? Colors.white38 : AppColors.borderLight,
+                width: 1.0,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // 1. DEAD-CENTER Category Content
+                Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_selectedCategory.isEmpty) ...[
+                        Icon(
+                          Icons.label_outline_rounded,
+                          size: 18,
+                          color: isDark ? Colors.white38 : Colors.black38,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Select category',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark ? Colors.white38 : Colors.black38,
+                          ),
+                        ),
+                      ] else ...[
+                        Builder(
+                          builder: (context) {
+                            final cat = ExpenseCategory.find(_selectedCategory);
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Image.asset(
+                                  cat.getAsset(isDark),
+                                  width: 22,
+                                  height: 22,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  cat.name,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                // 2. Right Arrow (IgnorePointer so whole bar handles tap)
+                if (_selectedCategory.isEmpty)
+                  Positioned(
+                    right: 14,
+                    child: IgnorePointer(
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: isDark ? Colors.white38 : Colors.black38,
+                      ),
+                    ),
+                  ),
+
+                // 3. Clear button (far right, when selected)
+                if (_selectedCategory.isNotEmpty)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          _selectedCategory = '';
+                        });
+                      },
+                      child: Container(
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isDark ? Colors.white12 : Colors.black12,
+                          ),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: isDark ? Colors.white70 : Colors.black54,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1526,18 +2549,17 @@ class _SplitModalState extends State<SplitModal> {
           const SizedBox(height: 24),
 
           // Confirm Split Button
-          Container(
-            height: 50,
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white : AppColors.textLight,
-              borderRadius: BorderRadius.circular(16),
-            ),
+          SizedBox(
+            height: 48,
             child: ElevatedButton(
               onPressed: _loading ? null : _handleConfirmSplit,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.transparent,
+                backgroundColor: isDark ? Colors.white : Colors.black,
+                foregroundColor: isDark ? Colors.black : Colors.white,
+                disabledBackgroundColor: isDark ? Colors.white24 : Colors.black26,
+                elevation: 0,
                 shadowColor: Colors.transparent,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               ),
               child: _loading
                   ? SizedBox(
@@ -1550,10 +2572,10 @@ class _SplitModalState extends State<SplitModal> {
                     )
                   : Text(
                       widget.isEdit ? 'Save Changes' : 'Confirm Split ✓',
-                      style: TextStyle(
-                        color: isDark ? Colors.black : Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
                       ),
                     ),
             ),

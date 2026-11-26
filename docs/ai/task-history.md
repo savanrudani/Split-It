@@ -6,6 +6,46 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261126-01`
+* **Date**: 2026-11-26
+* **User Requirement**:
+  - Implement WhatsApp-style horizontal selected friends tray in Step 1 of SplitModal with two-line names (first name top, last name bottom), smooth slide animations on add/remove, and cross-button touch isolation.
+  - Implement optimal bin-packing algorithm for participant chips in Step 2 of SplitModal to eliminate ragged right-edge gaps.
+  - Add category selection with 9 predefined categories, centered dialog route, pure black `#000000` styling in dark mode, and 44px row heights.
+  - Add haptic feedback to built-in calculator buttons and auto-scroll to reveal full calculator on expansion.
+* **Root Causes & Design**:
+  - The friend selection tray previously used full-name chips that consumed excessive horizontal space and lacked smooth shifting animations when items were added or removed.
+  - Wrap-based chip rendering in Step 2 led to sub-optimal row breaks and uneven line occupancy.
+  - Floating dialog positioning coordinates previously drifted relative to scroll offsets; centered dialog architecture ensures consistent geometry across light and dark themes.
+* **Implementation Details**:
+  - In `spilt_native/lib/presentation/screens/split/split_modal.dart`:
+    - Replaced vertical chips with horizontal `SingleChildScrollView(child: Row(...))` tray; split names into two lines (first name on top, remaining on bottom, truncated with ellipsis).
+    - Added upper-half hit testing on friend DPs for removal to avoid accidental deselects when tapping lower name labels.
+    - Added `_packChipsIntoRows` with theoretical branch-and-bound bin-packing solver to balance participant chip row widths.
+    - Implemented centered `_openCategoryPicker` dialog displaying all 9 categories with 44px comfortable row height, pure black background in dark mode, and haptic feedback.
+    - Main Category selector bar updated with dead-centered icon and label, right arrow icon (opaque gesture detection), and clear `✕` button when a category is active.
+  - In `spilt_native/lib/presentation/screens/split/widgets/general_calculator.dart`:
+    - Added `HapticFeedback.lightImpact()` on all numeric and operator keys.
+    - Added `onToggle` callback with auto-scroll integration in `SplitModal`.
+  - In `spilt_native/lib/data/models/split_model.dart` and `spilt_native/lib/data/models/expense_model.dart`:
+    - Added `category` field serialization and deserialization.
+  - In `spilt_native/lib/data/services/firestore_service.dart`:
+    - Updated `updateSplitCascade` to preserve or update split `category`.
+  - In `spilt_native/lib/presentation/navigation/main_shell.dart`:
+    - Wired `SplitModalKey` back press handling into root navigation.
+* **Behavior Before**:
+  - Selection lacked WhatsApp-style horizontal tray and smooth animations; category selection floated inconsistently; calculator lacked haptics and auto-scroll.
+* **Behavior After**:
+  - Smooth animated WhatsApp tray in Step 1, optimal chip layout in Step 2, dead-centered category dialog with pure black dark mode, and tactile calculator feedback.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Build verification: `flutter build apk --release --target-platform android-arm64` succeeded (28.4MB).
+  - Physical device verification: Installed and verified on OnePlus 12R (`a12e2aa9`). User tested and confirmed: "OK DONE COMMIT IT".
+* **Related Commit**: (Pending local commit)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261125-01`
 * **Date**: 2026-11-25
 * **User Requirement**:

@@ -154,6 +154,10 @@ class ExpenseModel {
         }
       }
 
+      if (category.isEmpty) {
+        category = data['category'] as String? ?? '';
+      }
+
       return ExpenseModel(
         id: doc.id,
         splitName: data['splitName'] as String? ?? 'Split',
