@@ -78,6 +78,9 @@ jobs:
           cache: true
 
       - name: Build Android Release APK (ARM64)
+        env:
+          JAVA_OPTS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx4096m -XX:MaxMetaspaceSize=1024m' -Dorg.gradle.daemon=false"
         run: |
           cd spilt_native
           flutter pub get
