@@ -3,7 +3,7 @@ name: Build & Release SpiltPay APK
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - 'v*'
     branches:
       - main
   pull_request:
