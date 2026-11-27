@@ -1,0 +1,124 @@
+name: Build & Release SpiltPay APK
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Version tag to release (e.g. v1.0.2)'
+        required: false
+        default: 'v1.0.1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ========================================================
+  # STAGE 1: Continuous Integration (Linter & Quality Gate)
+  # ========================================================
+  ci-quality-gate:
+    name: Flutter Code Quality & Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter Dependencies
+        run: |
+          cd spilt_native
+          flutter pub get
+
+      - name: Run Static Analysis
+        run: |
+          cd spilt_native
+          flutter analyze --no-fatal-infos
+
+  # ========================================================
+  # STAGE 2: Build Production Release APK (ARM64)
+  # ========================================================
+  build-release-apk:
+    name: Compile Android Release Binary
+    needs: ci-quality-gate
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build Android Release APK (ARM64)
+        run: |
+          cd spilt_native
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+
+      - name: Stage Artifact for Deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: spilt_native/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
+  # ========================================================
+  # STAGE 3: Continuous Delivery (Human Approval Gated)
+  # ========================================================
+  publish-release:
+    name: Production Release & OTA Distribution
+    needs: build-release-apk
+    runs-on: ubuntu-latest
+    # Requires reviewer manual sign-off under GitHub Settings > Environments > production
+    environment:
+      name: production
+      url: https://github.com/${{ github.repository }}/releases
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release
+          path: release-artifacts
+
+      - name: Publish GitHub Release Asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/app-release.apk
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          name: Release ${{ github.ref_name || inputs.version_tag }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1892,3 +1892,46 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - User confirmed and verified.
 * **Related Git Commit**: `6857893`
 * **Remaining Limitations**: None.
+
+
+---
+
+### Task ID: `TASK-20261127-01`
+* **Date**: 2026-11-27
+* **User Requirement**:
+  - Plan and execute a production-grade CI/CD and release distribution architecture suitable for DevOps career applications.
+  - Resolve cloud billing concerns, establishing a strict $0.00 footprint with bank-side and Google Cloud budget safety controls.
+  - Avoid Google Play Store $25 fee and 14-day closed testing hurdles by establishing a self-hosted Over-The-Air (OTA) distribution pipeline:
+    - Build an isolated, minimalist, high-converting download landing page ready for 1-click Vercel deployment.
+    - Rebrand entirely to SplitIt with official app icon and signature Red (`#FF2040`), Crisp White, and Obsidian Black palette.
+    - Implement an in-app OTA update service in Flutter (`spilt_native`) supporting both soft and forced update dialogs with direct APK download.
+    - Create a multi-stage GitHub Actions CI/CD workflow with automated quality gates (`flutter analyze`), release compilation, and gated Continuous Delivery with human approval.
+* **Root Causes & Architectural Design**:
+  - Commercial app stores introduce unnecessary annual fees, testing friction, and delays for peer/college internal distribution. An OTA release pipeline gives instant distribution control.
+  - Binary updates in Android outside of Google Play Archive Patcher require full APK downloads; for a 22MB native Flutter binary on 4G/5G, this downloads in 2-4 seconds cleanly without session loss.
+  - Decoupling landing page assets into an isolated `landing-page/` directory allows zero-config Vercel hosting with permanent asset links directly to GitHub Releases.
+* **Implementation Details**:
+  - In `landing-page/`:
+    - Created `index.html`, `style.css`, and `script.js` featuring single-card hero, SplitIt official branding, dynamic version telemetry, permanent direct download button, and mobile QR code.
+    - Added `vercel.json` and `version.json` for remote manifest querying and Vercel routing.
+  - In `spilt_native/lib/data/services/update_service.dart`:
+    - Implemented `UpdateService` singleton querying remote `version.json` and GitHub Releases API with 2-hour throttling.
+    - Added semantic version comparison and dark-mode `_showUpdateModal` supporting both soft (`Later` + `Update Now`) and forced updates (`PopScope(canPop: false)`).
+  - In `spilt_native/lib/presentation/navigation/main_shell.dart`:
+    - Integrated post-frame background update check in `initState()`.
+  - In `.github/workflows/release.yml`:
+    - Built 3-stage GitHub Actions workflow: CI quality gate (`flutter analyze`), ARM64 release compilation, and gated production release publication.
+* **Behavior Before**:
+  - App had no automated release distribution or update detection mechanism outside manual APK sharing.
+  - No public web presence or permanent download URL for onboarding new users.
+* **Behavior After**:
+  - New users download the latest APK directly from a dedicated Vercel landing page via web or QR scan.
+  - Existing users automatically receive non-intrusive update dialogs on app launch whenever a newer build is released.
+  - Entire release lifecycle is governed by an automated, gated GitHub Actions CI/CD pipeline.
+* **Tests Executed**:
+  - Static analysis: `flutter analyze` completed with `No issues found! (ran in 111.0s)`.
+  - Compiled release APK (`assembleRelease`, 28.5MB).
+  - Physical Device Validation: Stream-installed via ADB to connected OnePlus 12R (`a12e2aa9`) and verified execution.
+  - Web & Responsiveness: Validated on `http://localhost:8080` with browser subagent across desktop (1280x800) and mobile (390x844) viewports with 0 layout overflow and 0 console errors.
+* **Related Git Commit**: (Pending)
+* **Remaining Limitations**: None.

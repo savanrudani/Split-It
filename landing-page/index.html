@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SplitIt — Download Latest Android APK</title>
+  <meta name="description" content="Download the latest version of SplitIt for Android.">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <!-- Ambient Red Glow -->
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+
+  <div class="page-wrapper">
+    <!-- Clean Minimalist Header -->
+    <header class="header">
+      <div class="brand">
+        <img src="icon.png" alt="SplitIt Logo" class="brand-img-logo">
+        <span class="brand-title">SplitIt</span>
+      </div>
+    </header>
+
+    <!-- Centerpiece Hero Download Section -->
+    <main class="main-content">
+      <div class="hero-card">
+        
+        <!-- Live Version Badge -->
+        <div class="version-pill" id="versionBadge">
+          <span class="status-dot"></span>
+          <span id="latestVersionText">Release v1.0.1</span>
+          <span class="pill-divider">•</span>
+          <span id="apkSizeText">~22 MB</span>
+        </div>
+
+        <h1 class="hero-title">
+          Get the latest <span class="highlight-red">SplitIt</span> app.
+        </h1>
+
+        <p class="hero-sub">
+          Tap below to download the official Android APK directly to your phone.
+        </p>
+
+        <!-- Main Action Buttons & QR Grid -->
+        <div class="action-container">
+          
+          <div class="button-column">
+            <a href="https://github.com/savanrudani/spiltpay/releases/latest/download/app-release.apk" id="downloadApkBtn" class="download-btn">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <div class="btn-text">
+                <span class="btn-main">Download APK</span>
+                <span class="btn-sub" id="btnVersionLabel">Latest Build (ARM64)</span>
+              </div>
+            </a>
+
+            <div class="trust-tags">
+              <div class="trust-item">
+                <span class="check-icon">✓</span> Android 8.0+
+              </div>
+              <div class="trust-item">
+                <span class="check-icon">✓</span> Direct Install
+              </div>
+              <div class="trust-item">
+                <span class="check-icon">✓</span> 100% Free
+              </div>
+            </div>
+          </div>
+
+          <!-- QR Code for Mobile Scanning -->
+          <div class="qr-box">
+            <div class="qr-inner">
+              <div id="qrcode"></div>
+            </div>
+            <span class="qr-caption">Scan with phone camera to download</span>
+          </div>
+
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="footer">
+      <p>© SplitIt • Built for College Roommates</p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

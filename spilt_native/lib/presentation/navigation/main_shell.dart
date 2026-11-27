@@ -23,6 +23,7 @@ import '../../data/services/contacts_service.dart';
 import '../../data/services/firestore_service.dart';
 import '../../data/services/fcm_service.dart';
 import '../../data/services/unread_service.dart';
+import '../../data/services/update_service.dart';
 import '../../core/utils/upi_apps.dart';
 import '../widgets/user_qr_sheet.dart';
 
@@ -89,6 +90,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _openChatForFriendUid(pendingUid);
       });
     }
+
+    // Check for APK updates post-frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        UpdateService.instance.checkForUpdate(context);
+      }
+    });
   }
 
   @override
