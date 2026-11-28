@@ -6,6 +6,35 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261128-02`
+* **Date**: 2026-11-28
+* **User Requirement**:
+  - Fix cold-start Google Sign-In persistence regression where reopening the app prompted "Continue with Google" despite prior login.
+  - Fix OxygenOS App Lock fingerprint / `"App not installed."` OTA installation failure, re-prompt cancelled updates on app resume, and migrate public OTA hosting to the user's Vercel deployment (`https://split-it-app-gamma.vercel.app`) with free-tier Spark Firebase untouched and private-repo compatibility.
+  - Separate GitHub Actions CI and CD into two dedicated workflows (CI on push/PR only, CD strictly manual via `workflow_dispatch`) and resolve Vercel CLI double-directory deployment error.
+* **Root Causes & Design**:
+  - Device logcat showed `AndroidKeyStoreProvider` failing to load `firebear_main_key_id_for_storage_crypto` (`Key not found`), causing `FirebaseAuth.instance.currentUser` to return `null` on cold start even though `cached_user_profile` and Google Sign-In remained persisted.
+  - Launching the APK via `ACTION_VIEW` `FileProvider` URI streamed the package during OxygenOS verification, triggering `App not installed.` over App Lock.
+  - `MainShell` only checked for updates once in `initState()`, hiding cancelled updates until process kill.
+  - Passing `landing-page` to `vercel deploy` when the Vercel project already had `Root Directory = landing-page` resolved to `landing-page/landing-page`.
+* **Implementation Details**:
+  - Added `trySilentRestore()` in `AuthService` and wired it into `_initializeApp()` and `AuthGate` in `main.dart` with a `ValueNotifier<bool>` restoration guard.
+  - Rewrote native `installApk` in `MainActivity.kt` to use Android `PackageInstaller.Session` with `fsync` and mutable `PendingIntent` confirmation, pointed `UpdateService` to `https://split-it-app-gamma.vercel.app`, and added post-resume update checks in `MainShell`.
+  - Split CI into `.github/workflows/ci.yml` (`push`/`pull_request` on `main`) and CD into `.github/workflows/release.yml` (`workflow_dispatch` only), running `vercel deploy --prod --yes` from repo root.
+  - Bumped version metadata to `1.0.4+8`.
+* **Behavior Before**:
+  - Cold starts lost Firebase Auth on Keystore error, OTA installs failed on OxygenOS, cancelled updates stayed hidden, and Vercel CD failed on `landing-page/landing-page` while sharing a workflow file with CI.
+* **Behavior After**:
+  - Cold starts silently restore the Google/Firebase session behind the splash screen, OTA uses `PackageInstaller.Session`, cancelled updates re-prompt on resume, and CI/CD run in clean separate workflows with Vercel deployment from repo root.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Physical device (`a12e2aa9`, OnePlus 12R): Verified live `v1.0.2 → v1.0.3` OTA install and verified cold-start force-stop persistence landing directly on Home (`uiautomator` confirmed).
+* **Related Commits**: `7279ee4`, `68f7753`, `a7032ec`, `2adf363`, `d8ae950`, `6955ff9`, `9900ec8`
+* **Remaining Limitations**:
+  - Live `v1.0.4` CD + Vercel deployment to be verified upon manual `Run workflow` dispatch.
+
+---
+
 ### Task ID: `TASK-20261126-01`
 * **Date**: 2026-11-26
 * **User Requirement**:
