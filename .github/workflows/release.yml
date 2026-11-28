@@ -20,12 +20,11 @@ concurrency:
 
 jobs:
   # ========================================================
-  # STAGE 1: Continuous Integration (Branch Push & PRs only)
+  # STAGE 1: Continuous Integration (Always runs first)
   # ========================================================
   ci-quality-gate:
     name: Flutter Code Quality & Analysis
     runs-on: ubuntu-latest
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'pull_request'
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -53,10 +52,11 @@ jobs:
           flutter analyze --no-fatal-infos
 
   # ========================================================
-  # STAGE 2: Continuous Delivery Build (Tags & Manual Run)
+  # STAGE 2: Continuous Delivery Build (Manual Run Only)
   # ========================================================
   build-release-apk:
     name: Compile Android Release Binary
+    needs: ci-quality-gate
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
     steps:
