@@ -9,6 +9,7 @@ import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/day_night_capsule_pill.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/services/update_service.dart';
 import '../../widgets/user_qr_sheet.dart';
 
 class ProfileTabScreen extends StatefulWidget {
@@ -37,6 +38,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
   bool _showLogoutConfirm = false;
   bool _loggingOut = false;
   bool _isLogoutPressed = false;
+  String _versionLabel = '';
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _toggleKey = GlobalKey();
@@ -55,6 +57,13 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    UpdateService.instance.getAppInfo().then((info) {
+      if (mounted) {
+        setState(() {
+          _versionLabel = 'Version ${info.versionName}+${info.versionCode}';
+        });
+      }
+    });
     _revealController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 450),
@@ -648,7 +657,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.0.1+5',
+                    _versionLabel.isEmpty ? 'Version ...' : _versionLabel,
                     style: TextStyle(
                       fontSize: 11,
                       color: isDark ? AppColors.textSubDark : AppColors.textSubLight,

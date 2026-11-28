@@ -321,11 +321,13 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
 
     if (_downloadComplete) {
       setState(() {
-        _isInstalling = false;
+        final hadMissingPermission = _requiresPermission;
         _requiresPermission = !canInstall;
         if (_requiresPermission) {
+          _isInstalling = false;
           _statusMessage = 'Permission needed: Tap "Open Settings" to allow installing apps for Split It.';
-        } else {
+        } else if (hadMissingPermission) {
+          _isInstalling = false;
           _statusMessage = 'Ready to install! Tap "Install Now" to update.';
         }
       });
@@ -629,7 +631,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
       if (mounted) {
         setState(() {
           _errorMessage = null;
-          _statusMessage = 'Opening installer...';
+          _statusMessage = 'Installing update... Please wait.';
         });
       }
 
@@ -665,12 +667,24 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
       }
 
       setState(() {
+        _isInstalling = false;
         if (res == 'PERMISSION_REQUIRED') {
           _requiresPermission = true;
           _statusMessage = 'Permission needed: Allow installs for Split It in Settings, then return and tap "Install Now".';
         } else if (res == 'SUCCESS') {
           _requiresPermission = false;
-          _statusMessage = 'Installer opened! Confirm on your screen to complete.';
+          _statusMessage = 'Update installed!';
+        } else if (res == 'CANCELLED') {
+          _requiresPermission = false;
+          _statusMessage = 'Installation cancelled. Tap "Install Now" to try again.';
+        } else if (res != null && res.startsWith('SIGNATURE_CONFLICT:')) {
+          _requiresPermission = false;
+          _statusMessage = 'Package signature mismatch';
+          _errorMessage = 'App signature mismatch with existing install. Uninstall the old app once and install from the website.';
+        } else if (res != null && res.startsWith('INSTALL_FAILED:')) {
+          _requiresPermission = false;
+          _statusMessage = 'Installation failed';
+          _errorMessage = res.substring('INSTALL_FAILED:'.length).trim();
         } else {
           _statusMessage = 'Tap "Install Now" to start the installer.';
         }
@@ -679,6 +693,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
       debugPrint('[UpdateService] Trigger install error: $e');
       if (mounted) {
         setState(() {
+          _isInstalling = false;
           _statusMessage = 'Tap "Install Now" to start the installer.';
         });
       }
@@ -689,7 +704,11 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
         }
       }
     } finally {
-      _isInstalling = false;
+      if (mounted && _isInstalling) {
+        setState(() => _isInstalling = false);
+      } else {
+        _isInstalling = false;
+      }
     }
   }
 
@@ -704,7 +723,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return PopScope(
-      canPop: !widget.isForced && !_isDownloading,
+      canPop: !widget.isForced && !_isDownloading && !_isInstalling,
       child: Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24),

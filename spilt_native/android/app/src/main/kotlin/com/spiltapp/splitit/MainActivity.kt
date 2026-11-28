@@ -834,24 +834,28 @@ class MainActivity : FlutterActivity() {
                     }
 
                     val action = "$packageName.INSTALL_COMMIT_$sessionId"
+                    var replied = false
                     val receiver = object : android.content.BroadcastReceiver() {
                         override fun onReceive(context: android.content.Context?, intent: Intent?) {
-                            try {
-                                applicationContext.unregisterReceiver(this)
-                            } catch (_: Exception) {}
                             if (intent == null) {
-                                runOnUiThread { result.error("INSTALL_ERROR", "Empty installer response", null) }
+                                try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                if (!replied) {
+                                    replied = true
+                                    runOnUiThread { result.error("INSTALL_ERROR", "Empty installer response", null) }
+                                }
                                 return
                             }
                             val status = intent.getIntExtra(
                                 android.content.pm.PackageInstaller.EXTRA_STATUS,
                                 android.content.pm.PackageInstaller.STATUS_FAILURE
                             )
-                            val msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)
+                            val msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
                             android.util.Log.d("SplitItInstaller", "Session status=$status msg=$msg")
 
                             when (status) {
                                 android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                                    // Keep receiver registered so we receive the final SUCCESS / FAILURE result
+                                    // after the user finishes confirming in the system installer.
                                     val confirmIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                                         intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                                     } else {
@@ -862,21 +866,52 @@ class MainActivity : FlutterActivity() {
                                         confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         try {
                                             startActivity(confirmIntent)
-                                            runOnUiThread { result.success("SUCCESS") }
                                         } catch (e: Exception) {
                                             android.util.Log.e("SplitItInstaller", "Failed to launch confirmIntent: ${e.message}", e)
-                                            runOnUiThread { installApkViaViewIntent(file, result) }
+                                            try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                            if (!replied) {
+                                                replied = true
+                                                runOnUiThread { installApkViaViewIntent(file, result) }
+                                            }
                                         }
                                     } else {
-                                        runOnUiThread { installApkViaViewIntent(file, result) }
+                                        try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                        if (!replied) {
+                                            replied = true
+                                            runOnUiThread { installApkViaViewIntent(file, result) }
+                                        }
                                     }
                                 }
                                 android.content.pm.PackageInstaller.STATUS_SUCCESS -> {
-                                    runOnUiThread { result.success("SUCCESS") }
+                                    try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                    if (!replied) {
+                                        replied = true
+                                        runOnUiThread { result.success("SUCCESS") }
+                                    }
+                                }
+                                android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                                    try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                    if (!replied) {
+                                        replied = true
+                                        runOnUiThread { result.success("CANCELLED") }
+                                    }
+                                }
+                                android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT -> {
+                                    android.util.Log.e("SplitItInstaller", "Signature/package conflict: $msg")
+                                    try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                    if (!replied) {
+                                        replied = true
+                                        runOnUiThread { result.success("SIGNATURE_CONFLICT:$msg") }
+                                    }
                                 }
                                 else -> {
                                     android.util.Log.e("SplitItInstaller", "Session failed: $status $msg")
-                                    runOnUiThread { installApkViaViewIntent(file, result) }
+                                    try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
+                                    if (!replied) {
+                                        replied = true
+                                        val detail = if (msg.isNotEmpty()) msg else "Installation failed (code $status)"
+                                        runOnUiThread { result.success("INSTALL_FAILED:$detail") }
+                                    }
                                 }
                             }
                         }
