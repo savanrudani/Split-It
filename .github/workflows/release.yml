@@ -125,3 +125,13 @@ jobs:
           name: Split It Release ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version_tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy Landing Page & SplitIt.apk to Vercel
+        if: ${{ secrets.VERCEL_TOKEN != '' }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          cp release-artifacts/SplitIt.apk landing-page/SplitIt.apk
+          npx --yes vercel@latest deploy landing-page --prod --yes --token="$VERCEL_TOKEN"
