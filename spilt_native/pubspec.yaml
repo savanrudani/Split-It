@@ -2,7 +2,7 @@ name: splitit
 description: "A completely native Flutter application for SpiltPay."
 publish_to: 'none'
 
-version: 1.0.6+10
+version: 1.0.7+11
 
 environment:
   sdk: ^3.7.0
