@@ -20,6 +20,7 @@ Future<void> _initializeApp() async {
   await ThemeController.instance.init();
   await AvatarCacheService.instance.init();
   await AuthService.instance.loadUserFromPrefs();
+  await AuthService.instance.trySilentRestore();
   await UnreadService.instance.loadFromPrefs();
   await FirestoreService.instance.loadLedgerFromPrefs();
   await FirestoreService.instance.loadFriendsFromPrefs();
@@ -110,16 +111,31 @@ class AuthGate extends StatelessWidget {
       builder: (context, authSnapshot) {
         final firebaseUser = authSnapshot.data;
         if (firebaseUser == null) {
-          if (authSnapshot.connectionState == ConnectionState.waiting &&
-              FirebaseAuth.instance.currentUser == null) {
-            return const Scaffold(
-              backgroundColor: AppColors.bgDark,
-              body: SizedBox(),
-            );
-          }
-          return LoginScreen(
-            key: const ValueKey('login_screen'),
-            onLoginSuccess: () {},
+          return ValueListenableBuilder<bool>(
+            valueListenable: AuthService.instance.isRestoringSession,
+            builder: (context, isRestoring, _) {
+              if (isRestoring ||
+                  (authSnapshot.connectionState == ConnectionState.waiting &&
+                      FirebaseAuth.instance.currentUser == null)) {
+                return const Scaffold(
+                  backgroundColor: AppColors.bgDark,
+                  body: Center(
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: AppColors.brandRed,
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return LoginScreen(
+                key: const ValueKey('login_screen'),
+                onLoginSuccess: () {},
+              );
+            },
           );
         }
 

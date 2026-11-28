@@ -47,6 +47,30 @@ class AuthService {
   }
 
   bool isSigningIn = false;
+  final ValueNotifier<bool> isRestoringSession = ValueNotifier<bool>(false);
+
+  /// Silently restores Firebase Auth from cached Google Sign-In if Android Keystore
+  /// failed to persist the Firebase token across cold starts while a local session exists.
+  Future<void> trySilentRestore() async {
+    if (_auth.currentUser != null || _cachedUser == null) return;
+    isRestoringSession.value = true;
+    try {
+      final googleUser = await _googleSignIn.signInSilently().timeout(const Duration(seconds: 3));
+      if (googleUser == null) return;
+      final googleAuth = await googleUser.authentication.timeout(const Duration(seconds: 3));
+      if (googleAuth.idToken != null && googleAuth.idToken!.isNotEmpty) {
+        final credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+        await _auth.signInWithCredential(credential).timeout(const Duration(seconds: 4));
+      }
+    } catch (e) {
+      debugPrint('[AuthService] Silent restore skipped: $e');
+    } finally {
+      isRestoringSession.value = false;
+    }
+  }
 
   /// Stream of current user's profile document
   Stream<UserModel?> userStream(String uid) {
