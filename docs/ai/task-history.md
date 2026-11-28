@@ -1965,5 +1965,5 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Static analysis: `flutter analyze` passed with `No issues found!`.
   - Release compilation: `flutter build apk --release --target-platform android-arm64` built `app-release.apk` (`28.5MB`).
   - Physical device validation: Installed `1.0.2+6` via ADB on OnePlus 12R (`a12e2aa9`) and confirmed clean launch to Home screen with zero recurring update dialog; live `1.0.2 → 1.0.3` CI/CD release verification pending user test after push.
-* **Related Git Commit**: (Pending local commit)
+* **Related Git Commit**: `190e1c4` (landing page), `28d2452` (OTA & native installer fixes, `v1.0.3+7`), `4b38323` (CI/CD release pipeline)
 * **Remaining Limitations**: Live `1.0.3+7` OTA download check requires pushing the release or serving `version.json` / `SplitIt.apk` from a publicly reachable host if the GitHub repository remains private.
