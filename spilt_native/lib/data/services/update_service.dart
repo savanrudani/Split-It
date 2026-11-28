@@ -16,7 +16,7 @@ class UpdateService {
 
   static const MethodChannel _channel = MethodChannel('com.spiltapp/share');
   static const String _prefLastCheckKey = 'last_update_check_epoch';
-  static const String _hostingBaseUrl = 'https://landing-page-two-ecru-tcvp4qq8l8.vercel.app';
+  static const String _hostingBaseUrl = 'https://split-it-app-gamma.vercel.app';
   static const String _hostingManifestUrl = '$_hostingBaseUrl/version.json';
   static const String _manifestUrl =
       'https://raw.githubusercontent.com/savanrudani/Spilt-It/main/landing-page/version.json';
