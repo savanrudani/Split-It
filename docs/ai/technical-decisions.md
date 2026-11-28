@@ -101,3 +101,18 @@ This document records the foundational architectural decisions made in SpiltPay,
 * **Rationale & Trade-offs**:
   * **Pros**: Pixel-perfect aesthetic consistency across all devices, zero layout jitter with arbitrary number of categories, intuitive Android back button behavior matching platform standards.
 
+---
+
+## ADR 8: Native PackageManager OTA Verification & Manual User-Initiated APK Install
+* **Date**: November 2026
+* **Status**: **Accepted & Implemented**
+* **Context**:
+  1. Hardcoding the app version in Dart caused persistent false update prompts after upgrades, while `Directory.systemTemp` resolved outside standard `FileProvider` cache roots on Android.
+  2. Launching `PackageInstaller` automatically upon stream completion collided with OEM biometric/App Lock prompts (OxygenOS SafeCenter), causing `INSTALL_FAILED_VERIFICATION_FAILURE` (`App not installed.`) and leaving stale installer tasks in Recents.
+* **Decision**:
+  1. Query installed app metadata (`getAppVersion`), inspect downloaded APKs (`getApkVersion`), check unknown-sources permission (`canInstallPackages`), and prune stale update files (`cleanUpUpdateApk`) natively via Android `PackageManager`.
+  2. Never auto-launch the system installer on download completion; validate APK archive package name and `versionCode > installed` first, then launch with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`, `ClipData`, and `WidgetsBindingObserver` resume state syncing on explicit `"Install Now"` tap.
+  3. Separate GitHub Actions CI (`push`/`pull_request` on `main`) from CD (`workflow_dispatch`/`v*` tags) and publish the binary directly as `SplitIt.apk`.
+* **Rationale & Trade-offs**:
+  * **Pros**: Zero additional Flutter plugin dependencies (`package_info_plus` avoided), eliminates version-desync update loops and background biometric lock collisions, speeds up CD release dispatches.
+

@@ -1935,3 +1935,35 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
   - Web & Responsiveness: Validated on `http://localhost:8080` with browser subagent across desktop (1280x800) and mobile (390x844) viewports with 0 layout overflow and 0 console errors.
 * **Related Git Commit**: (Pending)
 * **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261128-01`
+* **Date**: 2026-11-28
+* **User Requirement**:
+  - Refine the landing page typography (`Split It` spacing and red accents), disable accidental mobile pinch-zoom, remove the desktop QR code box, and point downloads directly to `SplitIt.apk`.
+  - Simplify the Flutter in-app OTA update modal (`UpdateService`) to show concise messaging, soft vs. forced update handling, live downloaded/remaining MB progress, and a reliable `"Install Now"` button.
+  - Resolve Android / OxygenOS installer failures (`INSTALL_FAILED_VERIFICATION_FAILURE`, `AppLock` fingerprint collision, infinite loading / unresponsive `"Install Now"` button) and post-update recurring update prompt loops.
+  - Separate CI quality checks from manual CD release triggers in GitHub Actions, rename release assets to `SplitIt.apk`, and bump app/manifest version to `1.0.3+7` for OTA testing.
+* **Root Causes & Architectural Design**:
+  - `UpdateService` previously hardcoded `currentVersion = '1.0.0'` instead of reading the installed package version dynamically from Android's `PackageManager`, causing already-updated builds to keep showing the update prompt and leave stale APKs cached.
+  - `Directory.systemTemp` on Android maps to `code_cache/`, outside standard `<cache-path>` `FileProvider` scopes unless explicitly routed through `cacheDir` and configured in `qr_file_paths.xml`.
+  - Automatically invoking `startActivity` immediately on download completion collided with OxygenOS App Lock (`AppUnlockPasswordActivity`) and security verifiers, causing `"App not installed."` errors; stalled `PackageInstaller` tasks in Recents also blocked retries without `FLAG_ACTIVITY_CLEAR_TASK`.
+  - Launching `InstallApk` with `versionCode <= installedVersionCode` triggered OS verification rejection (`statusCode=-22`); pre-validating APK archive metadata on the native side prevents invalid OS prompts.
+  - `.github/workflows/release.yml` previously gated `build-release-apk` on `ci-quality-gate` during `workflow_dispatch` and used `github.ref_name` unconditionally for tag naming, while naming the asset `app-release.apk`.
+* **Implementation Details**:
+  - In `landing-page/`: Updated `index.html`, `style.css`, `script.js`, and `version.json` for **`Split It`** rebranding, red hero headline specificity fix (`.hero-title.highlight-red`), locked zoom viewport, direct `SplitIt.apk` download link, and `v1.0.3` (`versionCode: 7`) manifest prep.
+  - In `spilt_native/android/`: Updated `AndroidManifest.xml`, `qr_file_paths.xml`, `SplitItFileProvider.kt`, and `MainActivity.kt` with `REQUEST_INSTALL_PACKAGES` queries, `.apk` MIME mapping, native version/permission handlers (`getAppVersion`, `getApkVersion`, `canInstallPackages`, `cleanUpUpdateApk`), world-readable APK staging under `cacheDir/updates/`, explicit URI grants + `ClipData`, pre-launch archive/versionCode validation, and `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`.
+  - In `spilt_native/lib/data/services/update_service.dart` & `main_shell.dart`: Replaced static version string with live OS package version lookup, relative download URL resolution with local/release fallbacks, throttled chunked progress UI, versioned cached APK cleanup, lifecycle observer (`WidgetsBindingObserver`) permission/state refresh, and removed auto-launch after download so installation triggers strictly on `"Install Now"`.
+  - In `spilt_native/pubspec.yaml`: Bumped build version to `1.0.3+7` for OTA testing against devices on `1.0.2+6`.
+  - In `.github/workflows/release.yml`: Restricted `ci-quality-gate` to branch pushes/PRs, removed redundant CI dependency from CD jobs, fixed `workflow_dispatch` `tag_name` evaluation, and renamed uploaded/published release artifact to `SplitIt.apk`.
+* **Behavior Before**:
+  - App kept prompting to update after installation due to hardcoded `currentVersion`; automatic post-download launch clashed with device biometric lock and stalled on retry; manual workflow runs re-ran CI analysis and published `app-release.apk`.
+* **Behavior After**:
+  - Client compares against native installed `versionName`/`versionCode` and deletes old cached APKs when current; downloads complete cleanly and wait for manual `"Install Now"` tap with valid pre-checked APK intent flags; CD dispatches compile and publish `SplitIt.apk` directly.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` passed with `No issues found!`.
+  - Release compilation: `flutter build apk --release --target-platform android-arm64` built `app-release.apk` (`28.5MB`).
+  - Physical device validation: Installed `1.0.2+6` via ADB on OnePlus 12R (`a12e2aa9`) and confirmed clean launch to Home screen with zero recurring update dialog; live `1.0.2 → 1.0.3` CI/CD release verification pending user test after push.
+* **Related Git Commit**: (Pending local commit)
+* **Remaining Limitations**: Live `1.0.3+7` OTA download check requires pushing the release or serving `version.json` / `SplitIt.apk` from a publicly reachable host if the GitHub repository remains private.

@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Allows sharing files from the app's internal cache directory -->
+    <!-- Root filesystem fallback for code_cache and all app directories -->
+    <root-path name="root" path="." />
+    <!-- Allows sharing files from the app's internal cache and files directory -->
+    <cache-path name="cache_root" path="." />
+    <files-path name="files_root" path="." />
+    <external-cache-path name="ext_cache_root" path="." />
+    <external-files-path name="ext_files_root" path="." />
     <cache-path name="qr_share" path="qr_share/" />
     <cache-path name="shared_files" path="shared_files/" />
+    <cache-path name="updates" path="updates/" />
+    <files-path name="internal_files" path="." />
 </paths>

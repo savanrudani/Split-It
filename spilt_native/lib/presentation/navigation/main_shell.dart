@@ -94,7 +94,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // Check for APK updates post-frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        UpdateService.instance.checkForUpdate(context);
+        UpdateService.instance.checkForUpdate(context, forceCheck: true);
       }
     });
   }

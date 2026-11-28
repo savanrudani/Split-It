@@ -71,6 +71,62 @@ class MainActivity : FlutterActivity() {
                     "getAppFilesDirectory" -> {
                         result.success(filesDir.absolutePath)
                     }
+                    "getAppCacheDirectory" -> {
+                        result.success(cacheDir.absolutePath)
+                    }
+                    "getAppVersion" -> {
+                        try {
+                            val pInfo = packageManager.getPackageInfo(packageName, 0)
+                            val versionName = pInfo.versionName ?: "1.0.0"
+                            result.success(mapOf(
+                                "versionName" to versionName,
+                                "versionCode" to getVersionCodeCompat(pInfo)
+                            ))
+                        } catch (e: Exception) {
+                            result.error("VERSION_ERROR", e.message, null)
+                        }
+                    }
+                    "getApkVersion" -> {
+                        val filePath: String = call.argument("filePath") ?: run {
+                            result.error("MISSING_ARG", "filePath is required", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val file = File(filePath)
+                            if (file.exists()) {
+                                val archiveInfo = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                                if (archiveInfo != null) {
+                                    result.success(mapOf(
+                                        "packageName" to (archiveInfo.packageName ?: ""),
+                                        "versionName" to (archiveInfo.versionName ?: ""),
+                                        "versionCode" to getVersionCodeCompat(archiveInfo)
+                                    ))
+                                    return@setMethodCallHandler
+                                }
+                            }
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.success(null)
+                        }
+                    }
+                    "canInstallPackages" -> {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            result.success(packageManager.canRequestPackageInstalls())
+                        } else {
+                            result.success(true)
+                        }
+                    }
+                    "cleanUpUpdateApk" -> {
+                        try {
+                            val updatesDir = File(cacheDir, "updates")
+                            if (updatesDir.exists()) {
+                                updatesDir.deleteRecursively()
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
                     "shareToGPay" -> {
                         val base64: String = call.argument("base64") ?: run {
                             result.error("MISSING_ARG", "base64 is required", null); return@setMethodCallHandler
@@ -147,6 +203,24 @@ class MainActivity : FlutterActivity() {
                         }
                         val fileName: String = call.argument("fileName") ?: "Trip_Summary_${System.currentTimeMillis()}"
                         saveSummaryPdfFromData(jsonData, fileName, result)
+                    }
+                    "installApk" -> {
+                        val filePath: String = call.argument("filePath") ?: run {
+                            result.error("MISSING_ARG", "filePath is required", null); return@setMethodCallHandler
+                        }
+                        installApk(filePath, result)
+                    }
+                    "openInstallSettings" -> {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            val manageIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                                data = Uri.parse("package:$packageName")
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(manageIntent)
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -663,6 +737,116 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             result.error("SAVE_PDF_ERROR", e.message, null)
+        }
+    }
+
+    private fun getVersionCodeCompat(info: android.content.pm.PackageInfo): Long {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    }
+
+    private fun installApk(filePath: String, result: MethodChannel.Result) {
+        try {
+            android.util.Log.d("SplitItInstaller", "installApk called with $filePath")
+            val file = File(filePath)
+            if (!file.exists()) {
+                android.util.Log.e("SplitItInstaller", "File does not exist at $filePath")
+                result.error("FILE_NOT_FOUND", "APK file not found at $filePath", null)
+                return
+            }
+            android.util.Log.d("SplitItInstaller", "File size: ${file.length()} bytes")
+
+            // Validate APK archive before prompting permission or invoking system installer
+            val archiveInfo = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            if (archiveInfo == null) {
+                android.util.Log.e("SplitItInstaller", "Invalid or corrupted APK at $filePath")
+                try { file.delete() } catch (_: Exception) {}
+                result.success("INVALID_APK")
+                return
+            }
+            if (archiveInfo.packageName != packageName) {
+                android.util.Log.e("SplitItInstaller", "APK package mismatch: ${archiveInfo.packageName}")
+                try { file.delete() } catch (_: Exception) {}
+                result.success("PACKAGE_MISMATCH")
+                return
+            }
+            val installedInfo = packageManager.getPackageInfo(packageName, 0)
+            val installedCode = getVersionCodeCompat(installedInfo)
+            val incomingCode = getVersionCodeCompat(archiveInfo)
+            if (incomingCode <= installedCode) {
+                android.util.Log.w("SplitItInstaller", "Incoming versionCode ($incomingCode) <= installed ($installedCode)")
+                result.success("VERSION_NOT_NEWER")
+                return
+            }
+
+            // Check if app has permission to install unknown apps (Android 8.0+)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                if (!packageManager.canRequestPackageInstalls()) {
+                    android.util.Log.d("SplitItInstaller", "Permission not granted, requesting Settings")
+                    val manageIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:$packageName")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(manageIntent)
+                    result.success("PERMISSION_REQUIRED")
+                    return
+                }
+            }
+
+            // Ensure APK resides under cacheDir/updates/ for FileProvider resolution
+            val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+            val cacheTarget = File(updatesDir, file.name)
+            val targetFile = if (file.absolutePath != cacheTarget.absolutePath) {
+                file.copyTo(cacheTarget, overwrite = true)
+                cacheTarget
+            } else {
+                file
+            }
+
+            // Ensure file is world-readable so packageinstaller service and Play Protect verifier can read it
+            targetFile.setReadable(true, false)
+
+            val authority = "${applicationContext.packageName}.fileprovider"
+            val uri = FileProvider.getUriForFile(this, authority, targetFile)
+            android.util.Log.d("SplitItInstaller", "Generated URI: $uri")
+
+            // Use NEW_TASK | CLEAR_TASK to clear any stale InstallFailed task in Recents
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                clipData = android.content.ClipData.newRawUri("Split It Update", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+
+            // Explicitly grant URI read permissions to installer & verifier packages
+            val resInfoList = packageManager.queryIntentActivities(installIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            for (resolveInfo in resInfoList) {
+                try {
+                    grantUriPermission(resolveInfo.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+            }
+            listOf(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller",
+                "com.google.android.finsky",
+                "com.oplus.appdetail"
+            ).forEach { pkg ->
+                try {
+                    grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+            }
+
+            startActivity(installIntent)
+            android.util.Log.d("SplitItInstaller", "startActivity(installIntent) executed successfully")
+            result.success("SUCCESS")
+        } catch (e: Exception) {
+            android.util.Log.e("SplitItInstaller", "Exception in installApk: ${e.message}", e)
+            result.error("INSTALL_ERROR", e.message, null)
         }
     }
 

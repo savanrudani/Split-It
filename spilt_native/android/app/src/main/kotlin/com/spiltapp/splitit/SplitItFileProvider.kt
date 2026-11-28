@@ -9,6 +9,9 @@ class SplitItFileProvider : FileProvider() {
         if (path.endsWith(".pdf", ignoreCase = true)) {
             return "application/pdf"
         }
+        if (path.endsWith(".apk", ignoreCase = true)) {
+            return "application/vnd.android.package-archive"
+        }
         if (path.endsWith(".png", ignoreCase = true)) {
             return "image/png"
         }

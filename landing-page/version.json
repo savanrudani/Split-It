@@ -1,7 +1,7 @@
 {
-  "latestVersion": "1.0.1",
+  "latestVersion": "1.0.3",
+  "latestVersionCode": 7,
   "minSupportedVersion": "1.0.0",
-  "downloadUrl": "https://github.com/savanrudani/spiltpay/releases/latest/download/app-release.apk",
-  "releaseNotes": "• 100% native Flutter engine with Dart 3.7.0 AOT compilation\n• Symmetrical 2-way running ledger synchronization\n• Dynamic NPCI UPI QR force-sharing support\n• In-app auto-update telemetry for future releases",
+  "downloadUrl": "SplitIt.apk",
   "forceUpdate": false
 }
