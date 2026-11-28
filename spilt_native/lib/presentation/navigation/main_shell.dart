@@ -113,6 +113,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       await UnreadService.instance.loadFromPrefs();
       await FirestoreService.instance.loadLedgerFromPrefs();
       FirestoreService.instance.reSortHomeFriends();
+      if (mounted) {
+        UpdateService.instance.checkForUpdate(context, forceCheck: true);
+      }
     }
   }
 

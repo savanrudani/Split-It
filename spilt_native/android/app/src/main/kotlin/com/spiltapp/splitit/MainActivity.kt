@@ -797,7 +797,124 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-            // Ensure APK resides under cacheDir/updates/ for FileProvider resolution
+            // Use Android's official PackageInstaller Session API so the APK is staged and fsynced
+            // into system storage BEFORE the user confirmation dialog launches (no FileProvider handoff race).
+            Thread {
+                var session: android.content.pm.PackageInstaller.Session? = null
+                try {
+                    val installer = packageManager.packageInstaller
+                    for (existing in installer.mySessions) {
+                        try {
+                            installer.abandonSession(existing.sessionId)
+                        } catch (_: Exception) {}
+                    }
+
+                    val params = android.content.pm.PackageInstaller.SessionParams(
+                        android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL
+                    ).apply {
+                        setAppPackageName(packageName)
+                        setSize(file.length())
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                        }
+                    }
+
+                    val sessionId = installer.createSession(params)
+                    session = installer.openSession(sessionId)
+
+                    session.openWrite("SplitIt.apk", 0, file.length()).use { out ->
+                        file.inputStream().use { input ->
+                            val buffer = ByteArray(65536)
+                            var read: Int
+                            while (input.read(buffer).also { read = it } != -1) {
+                                out.write(buffer, 0, read)
+                            }
+                        }
+                        session.fsync(out)
+                    }
+
+                    val action = "$packageName.INSTALL_COMMIT_$sessionId"
+                    val receiver = object : android.content.BroadcastReceiver() {
+                        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                            try {
+                                applicationContext.unregisterReceiver(this)
+                            } catch (_: Exception) {}
+                            if (intent == null) {
+                                runOnUiThread { result.error("INSTALL_ERROR", "Empty installer response", null) }
+                                return
+                            }
+                            val status = intent.getIntExtra(
+                                android.content.pm.PackageInstaller.EXTRA_STATUS,
+                                android.content.pm.PackageInstaller.STATUS_FAILURE
+                            )
+                            val msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)
+                            android.util.Log.d("SplitItInstaller", "Session status=$status msg=$msg")
+
+                            when (status) {
+                                android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                                    val confirmIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                                    } else {
+                                        @Suppress("DEPRECATION")
+                                        intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                                    }
+                                    if (confirmIntent != null) {
+                                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        try {
+                                            startActivity(confirmIntent)
+                                            runOnUiThread { result.success("SUCCESS") }
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("SplitItInstaller", "Failed to launch confirmIntent: ${e.message}", e)
+                                            runOnUiThread { installApkViaViewIntent(file, result) }
+                                        }
+                                    } else {
+                                        runOnUiThread { installApkViaViewIntent(file, result) }
+                                    }
+                                }
+                                android.content.pm.PackageInstaller.STATUS_SUCCESS -> {
+                                    runOnUiThread { result.success("SUCCESS") }
+                                }
+                                else -> {
+                                    android.util.Log.e("SplitItInstaller", "Session failed: $status $msg")
+                                    runOnUiThread { installApkViaViewIntent(file, result) }
+                                }
+                            }
+                        }
+                    }
+
+                    val filter = android.content.IntentFilter(action)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        applicationContext.registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        applicationContext.registerReceiver(receiver, filter)
+                    }
+
+                    val callbackIntent = Intent(action).setPackage(packageName)
+                    val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            android.app.PendingIntent.FLAG_MUTABLE
+                        } else {
+                            0
+                        }
+                    val pendingIntent = android.app.PendingIntent.getBroadcast(this, sessionId, callbackIntent, flags)
+                    session.commit(pendingIntent.intentSender)
+                    session.close()
+                    session = null
+                } catch (e: Exception) {
+                    android.util.Log.e("SplitItInstaller", "PackageInstaller session failed, falling back: ${e.message}", e)
+                    try { session?.abandon() } catch (_: Exception) {}
+                    runOnUiThread { installApkViaViewIntent(file, result) }
+                }
+            }.start()
+        } catch (e: Exception) {
+            android.util.Log.e("SplitItInstaller", "Exception in installApk: ${e.message}", e)
+            result.error("INSTALL_ERROR", e.message, null)
+        }
+    }
+
+    private fun installApkViaViewIntent(file: File, result: MethodChannel.Result) {
+        try {
             val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
             val cacheTarget = File(updatesDir, file.name)
             val targetFile = if (file.absolutePath != cacheTarget.absolutePath) {
@@ -806,15 +923,10 @@ class MainActivity : FlutterActivity() {
             } else {
                 file
             }
-
-            // Ensure file is world-readable so packageinstaller service and Play Protect verifier can read it
             targetFile.setReadable(true, false)
 
             val authority = "${applicationContext.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(this, authority, targetFile)
-            android.util.Log.d("SplitItInstaller", "Generated URI: $uri")
-
-            // Use NEW_TASK | CLEAR_TASK to clear any stale InstallFailed task in Recents
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 clipData = android.content.ClipData.newRawUri("Split It Update", uri)
@@ -822,30 +934,9 @@ class MainActivity : FlutterActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }
-
-            // Explicitly grant URI read permissions to installer & verifier packages
-            val resInfoList = packageManager.queryIntentActivities(installIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            for (resolveInfo in resInfoList) {
-                try {
-                    grantUriPermission(resolveInfo.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: Exception) {}
-            }
-            listOf(
-                "com.google.android.packageinstaller",
-                "com.android.packageinstaller",
-                "com.google.android.finsky",
-                "com.oplus.appdetail"
-            ).forEach { pkg ->
-                try {
-                    grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: Exception) {}
-            }
-
             startActivity(installIntent)
-            android.util.Log.d("SplitItInstaller", "startActivity(installIntent) executed successfully")
             result.success("SUCCESS")
         } catch (e: Exception) {
-            android.util.Log.e("SplitItInstaller", "Exception in installApk: ${e.message}", e)
             result.error("INSTALL_ERROR", e.message, null)
         }
     }

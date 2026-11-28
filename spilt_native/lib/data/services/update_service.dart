@@ -16,10 +16,12 @@ class UpdateService {
 
   static const MethodChannel _channel = MethodChannel('com.spiltapp/share');
   static const String _prefLastCheckKey = 'last_update_check_epoch';
+  static const String _hostingBaseUrl = 'https://landing-page-two-ecru-tcvp4qq8l8.vercel.app';
+  static const String _hostingManifestUrl = '$_hostingBaseUrl/version.json';
   static const String _manifestUrl =
-      'https://raw.githubusercontent.com/savanrudani/spiltpay/main/landing-page/version.json';
+      'https://raw.githubusercontent.com/savanrudani/Spilt-It/main/landing-page/version.json';
   static const String _githubApiUrl =
-      'https://api.github.com/repos/savanrudani/spiltpay/releases/latest';
+      'https://api.github.com/repos/savanrudani/Spilt-It/releases/latest';
 
   bool _isChecking = false;
 
@@ -147,7 +149,7 @@ class UpdateService {
     return false;
   }
 
-  /// Attempts to fetch version info from local server (for dev/testing) or GitHub
+  /// Attempts to fetch version info from local dev server, Firebase Hosting, or GitHub
   Future<Map<String, dynamic>?> _fetchRemoteManifest() async {
     // 1. Try local dev server via localhost:8080 (adb reverse) or LAN IP 192.168.1.7:8080
     for (final host in ['http://localhost:8080', 'http://192.168.1.7:8080']) {
@@ -161,24 +163,34 @@ class UpdateService {
       } catch (_) {}
     }
 
-    // 2. Try remote version.json from GitHub repository
+    // 2. Try public Firebase Hosting static manifest (works even with private GitHub repo)
     try {
-      final res = await http.get(Uri.parse(_manifestUrl)).timeout(const Duration(seconds: 4));
+      final res = await http.get(Uri.parse(_hostingManifestUrl)).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
         final parsed = jsonDecode(res.body) as Map<String, dynamic>;
-        parsed['_manifestBaseUrl'] = 'https://raw.githubusercontent.com/savanrudani/spiltpay/main/landing-page/';
+        parsed['_manifestBaseUrl'] = '$_hostingBaseUrl/';
         return parsed;
       }
     } catch (_) {}
 
-    // 3. Fallback to GitHub Releases API
+    // 3. Try remote version.json from GitHub repository
+    try {
+      final res = await http.get(Uri.parse(_manifestUrl)).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final parsed = jsonDecode(res.body) as Map<String, dynamic>;
+        parsed['_manifestBaseUrl'] = 'https://raw.githubusercontent.com/savanrudani/Spilt-It/main/landing-page/';
+        return parsed;
+      }
+    } catch (_) {}
+
+    // 4. Fallback to GitHub Releases API
     try {
       final res = await http.get(Uri.parse(_githubApiUrl)).timeout(const Duration(seconds: 3));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final tag = (data['tag_name'] as String? ?? '').replaceAll('v', '').trim();
         if (tag.isNotEmpty) {
-          String download = 'https://github.com/savanrudani/spiltpay/releases/latest/download/SplitIt.apk';
+          String download = 'https://github.com/savanrudani/Spilt-It/releases/latest/download/SplitIt.apk';
           final assets = data['assets'] as List<dynamic>?;
           if (assets != null) {
             for (final a in assets) {
@@ -430,10 +442,11 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> with Widgets
       } catch (_) {}
     }
 
+    addUnique('${UpdateService._hostingBaseUrl}/SplitIt.apk');
     addUnique('http://localhost:8080/SplitIt.apk');
     addUnique('http://192.168.1.7:8080/SplitIt.apk');
-    addUnique('https://github.com/savanrudani/spiltpay/releases/latest/download/SplitIt.apk');
-    addUnique('https://github.com/savanrudani/spiltpay/releases/latest/download/app-release.apk');
+    addUnique('https://github.com/savanrudani/Spilt-It/releases/latest/download/SplitIt.apk');
+    addUnique('https://github.com/savanrudani/Spilt-It/releases/latest/download/app-release.apk');
     return candidates;
   }
 
