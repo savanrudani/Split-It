@@ -2,15 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SplitIt — Download Latest Android APK</title>
-  <meta name="description" content="Download the latest version of SplitIt for Android.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Split It — Download Latest Android APK</title>
+  <meta name="description" content="Download the latest version of Split It for Android. Built for college students and hostel roommates.">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 </head>
 <body>
   <!-- Ambient Red Glow -->
@@ -18,11 +17,11 @@
   <div class="glow-orb orb-2"></div>
 
   <div class="page-wrapper">
-    <!-- Clean Minimalist Header -->
+    <!-- Clean Header -->
     <header class="header">
       <div class="brand">
-        <img src="icon.png" alt="SplitIt Logo" class="brand-img-logo">
-        <span class="brand-title">SplitIt</span>
+        <img src="icon.png" alt="Split It Logo" class="brand-img-logo">
+        <span class="brand-title">Split <span class="highlight-red">It</span></span>
       </div>
     </header>
 
@@ -33,24 +32,23 @@
         <!-- Live Version Badge -->
         <div class="version-pill" id="versionBadge">
           <span class="status-dot"></span>
-          <span id="latestVersionText">Release v1.0.1</span>
+          <span id="latestVersionText">Release v1.0.3</span>
           <span class="pill-divider">•</span>
-          <span id="apkSizeText">~22 MB</span>
+          <span id="apkSizeText">28.5 MB</span>
         </div>
 
-        <h1 class="hero-title">
-          Get the latest <span class="highlight-red">SplitIt</span> app.
+        <h1 class="hero-title highlight-red">
+          Get the latest Split It app.
         </h1>
 
         <p class="hero-sub">
-          Tap below to download the official Android APK directly to your phone.
+          Built for college students and hostel roommates. Tap below to download the official Android APK directly to your phone.
         </p>
 
-        <!-- Main Action Buttons & QR Grid -->
+        <!-- Direct Download Action Button -->
         <div class="action-container">
-          
           <div class="button-column">
-            <a href="https://github.com/savanrudani/spiltpay/releases/latest/download/app-release.apk" id="downloadApkBtn" class="download-btn">
+            <a href="SplitIt.apk" download="SplitIt.apk" id="downloadApkBtn" class="download-btn">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
@@ -58,7 +56,7 @@
               </svg>
               <div class="btn-text">
                 <span class="btn-main">Download APK</span>
-                <span class="btn-sub" id="btnVersionLabel">Latest Build (ARM64)</span>
+                <span class="btn-sub" id="btnVersionLabel">SplitIt.apk (ARM64)</span>
               </div>
             </a>
 
@@ -74,23 +72,14 @@
               </div>
             </div>
           </div>
-
-          <!-- QR Code for Mobile Scanning -->
-          <div class="qr-box">
-            <div class="qr-inner">
-              <div id="qrcode"></div>
-            </div>
-            <span class="qr-caption">Scan with phone camera to download</span>
-          </div>
-
         </div>
 
       </div>
     </main>
 
-    <!-- Minimal Footer -->
+    <!-- Minimal Clean Footer -->
     <footer class="footer">
-      <p>© SplitIt • Built for College Roommates</p>
+      <p>© <span class="footer-brand">Split It</span> • Built for College Students & Hostel Roommates</p>
     </footer>
   </div>
 
