@@ -1017,8 +1017,10 @@ class ExpenseTabScreenState extends State<ExpenseTabScreen> with SingleTickerPro
               categoryTotals['uncategorized'] = (categoryTotals['uncategorized'] ?? 0.0) + e.myShare;
               categoryCounts['uncategorized'] = (categoryCounts['uncategorized'] ?? 0) + 1;
             } else {
-              categoryTotals[catName] = (categoryTotals[catName] ?? 0.0) + e.myShare;
-              categoryCounts[catName] = (categoryCounts[catName] ?? 0) + 1;
+              // Normalize both category IDs (from splits, e.g. 'food') and names (from manual expenses, e.g. 'Food & Dining')
+              final canonicalKey = ExpenseCategory.find(catName).id;
+              categoryTotals[canonicalKey] = (categoryTotals[canonicalKey] ?? 0.0) + e.myShare;
+              categoryCounts[canonicalKey] = (categoryCounts[canonicalKey] ?? 0) + 1;
             }
           }
 

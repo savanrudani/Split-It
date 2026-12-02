@@ -119,6 +119,6 @@ Long-pressing an expense card reveals an in-card **`🗑️ Delete Expense`** bu
 ## 7. Statistics View & Category Drill-Down
 Displays categorized spending breakdown for the active month:
 * **Uncategorized Reminder Card**: Single-row compact banner (`[Icon] X expenses uncategorized ₹total ›`) directing user to review pending items.
-* **Category Progress Cards**: Full-width cards with high-contrast icon banners, spend totals, percentage bars, and expense counts.
+* **Category Progress Cards**: Full-width cards with high-contrast icon banners, spend totals, percentage bars, and expense counts. Categories are normalized via `ExpenseCategory.find(...).id` so split categories (stored as IDs) and personal expenses (stored as names) merge into a single row.
 * **Category Drill-Down**: Tapping any category displays an in-place list of all contributing expenses for that category, with full card details and category reassignment.
 * **Predictable Hardware Navigation**: Pressing the Android hardware back button inside the category drill-down pops back to the monthly Statistics view without navigating away to the Home screen.
