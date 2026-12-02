@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/split_logo_loader.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/firestore_service.dart';
 
@@ -60,15 +61,6 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
-
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      statusBarBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.dark,
-      systemNavigationBarDividerColor: Colors.transparent,
-    ));
 
     _animController = AnimationController(
       vsync: this,
@@ -128,6 +120,10 @@ class _LoginScreenState extends State<LoginScreen>
     final user = widget.initialFirebaseUser;
     if (user != null) {
       _populateUserData(user);
+    } else if (AuthService.instance.isSigningIn) {
+      // Preserve active Google sign-in loading state across AuthGate branch switches
+      _loading = true;
+      _animController.value = 1.0;
     }
   }
 
@@ -671,20 +667,21 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         systemNavigationBarDividerColor: Colors.transparent,
       ),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
         body: Stack(
         children: [
-          // Subtle top-center crimson glow for modern light aesthetic
+          // Subtle top-center crimson glow
           Positioned(
             top: -120,
             left: 0,
@@ -693,13 +690,13 @@ class _LoginScreenState extends State<LoginScreen>
             child: FadeTransition(
               opacity: _glowFade,
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: RadialGradient(
                     center: Alignment.topCenter,
                     radius: 0.95,
                     colors: [
-                      Color(0x14FF2040),
-                      Color(0x05FF2040),
+                      isDark ? const Color(0x22FF2040) : const Color(0x14FF2040),
+                      isDark ? const Color(0x08FF2040) : const Color(0x05FF2040),
                       Colors.transparent,
                     ],
                   ),
@@ -709,31 +706,32 @@ class _LoginScreenState extends State<LoginScreen>
           ),
 
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 320),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.05),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 320),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.05),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: _needsProfile
+                  ? Center(
+                      key: const ValueKey('profile_setup_wrapper'),
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                        child: _buildProfileSetupCard(),
                       ),
-                    );
-                  },
-                  child: _needsProfile
-                      ? _buildProfileSetupCard()
-                      : _buildSignInCard(),
-                ),
-              ),
+                    )
+                  : _buildSignInCard(isDark),
             ),
           ),
         ],
@@ -742,10 +740,15 @@ class _LoginScreenState extends State<LoginScreen>
   );
 }
 
-  Widget _buildSignInCard() {
-    return SizedBox(
+  Widget _buildSignInCard(bool isDark) {
+    final textPrimary = isDark ? Colors.white : const Color(0xFF111827);
+    final textSecondary = isDark ? Colors.white60 : const Color(0xFF6B7280);
+    final buttonBg = isDark ? AppColors.cardElevatedDark : Colors.white;
+    final buttonBorder = isDark ? Colors.white24 : const Color(0xFFE5E7EB);
+
+    return Padding(
       key: const ValueKey('sign_in_card'),
-      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: AnimatedBuilder(
         animation: _shakeController,
         builder: (context, child) {
@@ -757,152 +760,159 @@ class _LoginScreenState extends State<LoginScreen>
           );
         },
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            // Animated App Logo with ambient breathing shadow
-            ScaleTransition(
-              scale: _logoScale,
-              child: FadeTransition(
-                opacity: _logoFade,
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 20,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.asset(
-                    'assets/icon.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: const Color(0xFFF3F4F6),
-                      child: const Center(
-                        child: Text(
-                          '₹',
-                          style: TextStyle(
-                            fontSize: 40,
-                            color: Color(0xFF111827),
-                            fontWeight: FontWeight.bold,
+            // Top: Big "Welcome" text
+            const SizedBox(height: 16),
+            FadeTransition(
+              opacity: _logoFade,
+              child: Text(
+                'Welcome',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
+                  letterSpacing: -0.8,
+                ),
+              ),
+            ),
+
+            // Middle: Logo + Split It + Split your expenses
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ScaleTransition(
+                      scale: _logoScale,
+                      child: FadeTransition(
+                        opacity: _logoFade,
+                        child: Container(
+                          width: 90,
+                          height: 90,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(26),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                                blurRadius: 20,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.asset(
+                            'assets/icon.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: isDark ? AppColors.cardDark : const Color(0xFFF3F4F6),
+                              child: Center(
+                                child: Text(
+                                  '₹',
+                                  style: TextStyle(
+                                    fontSize: 42,
+                                    color: textPrimary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 24),
+                    SlideTransition(
+                      position: _contentSlide,
+                      child: FadeTransition(
+                        opacity: _contentFade,
+                        child: Column(
+                          children: [
+                            RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Split ',
+                                    style: TextStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w800,
+                                      color: textPrimary,
+                                      letterSpacing: -0.6,
+                                    ),
+                                  ),
+                                  const TextSpan(
+                                    text: 'It',
+                                    style: TextStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.brandRed,
+                                      letterSpacing: -0.6,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Split your expenses',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 22),
 
-            // Animated Titles & Features
+            // Bottom: Error + Google Sign-In Button
             SlideTransition(
               position: _contentSlide,
               child: FadeTransition(
                 opacity: _contentFade,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    RichText(
-                      text: const TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Split ',
-                            style: TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF111827),
-                              letterSpacing: -0.6,
-                            ),
-                          ),
-                          TextSpan(
-                            text: 'It',
-                            style: TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.brandRed,
-                              letterSpacing: -0.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Split expenses, settle instantly',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF6B7280),
-                      ),
-                    ),
-                    const SizedBox(height: 26),
-
-                    // Feature Highlights (Clean light chips)
-                    _buildFeatureItem(
-                      icon: Icons.receipt_long_rounded,
-                      title: 'Shared Balances',
-                      subtitle: 'Track who owes who in real time',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildFeatureItem(
-                      icon: Icons.call_split_rounded,
-                      title: 'Instant Splits',
-                      subtitle: 'Split bills equally or custom in seconds',
-                    ),
-                    const SizedBox(height: 10),
-                    _buildFeatureItem(
-                      icon: Icons.account_balance_wallet_rounded,
-                      title: 'Direct UPI',
-                      subtitle: 'Zero commissions, direct to your bank',
-                    ),
-                    const SizedBox(height: 26),
-
                     if (_error.isNotEmpty) ...[
                       _buildErrorBox(_error),
                       const SizedBox(height: 16),
                     ],
-
-                    // Continue with Google CTA Button (Clean elevated white pill)
                     SizedBox(
                       width: double.infinity,
-                      height: 54,
+                      height: 56,
                       child: ElevatedButton(
                         onPressed: _loading ? null : _handleGoogleSignIn,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF111827),
-                          elevation: 2,
+                          backgroundColor: buttonBg,
+                          disabledBackgroundColor: buttonBg,
+                          foregroundColor: textPrimary,
+                          elevation: isDark ? 0 : 2,
                           shadowColor: Colors.black.withValues(alpha: 0.1),
-                          side: const BorderSide(color: Color(0xFFE5E7EB), width: 1.2),
+                          side: BorderSide(color: buttonBorder, width: 1.2),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                         ),
                         child: _loading
-                            ? const Row(
+                            ? Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.2,
-                                      color: Color(0xFF111827),
-                                    ),
+                                  SplitLogoLoader(
+                                    size: 32,
+                                    primaryColor: textPrimary,
                                   ),
-                                  SizedBox(width: 12),
+                                  const SizedBox(width: 12),
                                   Text(
                                     'Connecting to Google…',
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF111827),
+                                      color: textPrimary,
                                     ),
                                   ),
                                 ],
@@ -912,12 +922,12 @@ class _LoginScreenState extends State<LoginScreen>
                                 children: [
                                   _buildGoogleIcon(),
                                   const SizedBox(width: 12),
-                                  const Text(
+                                  Text(
                                     'Continue with Google',
                                     style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF111827),
+                                      color: textPrimary,
                                       letterSpacing: -0.2,
                                     ),
                                   ),
@@ -925,7 +935,7 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
@@ -1502,59 +1512,6 @@ class _LoginScreenState extends State<LoginScreen>
               : (isFocused ? const Color(0xFF16A34A) : AppColors.brandRed),
           width: 1.8,
         ),
-      ),
-    );
-  }
-
-  Widget _buildFeatureItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.brandRed.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 20, color: AppColors.brandRed),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -7,8 +7,10 @@ SpiltPay allows users to quickly connect with friends, hostel roommates, and pee
 
 ## 2. Authentication & Profile Flow
 
-### 2.1 Sign-In Methods
+### 2.1 Sign-In Methods & Login Experience
 * **Google Sign-In**: Native Android one-tap authentication (`GoogleAuthProvider`).
+* **Minimal Theme-Aware Sign-In UI**: Displays `"Welcome"` at the top, centered **Split It** logo and `"Split your expenses"` headline in the middle, and `"Continue with Google"` anchored at the bottom, adapting to Light and Dark themes.
+* **Custom Z-Axis Logo Loader**: Uses `SplitLogoLoader` (sequentially lifting the 3 logo panels along the Z-axis) while `"Connecting to Google…"` and preserves loading state seamlessly across `AuthGate` transitions.
 * **Email & Password**: Secondary standard credential authentication.
 
 ### 2.2 Profile Initialization
