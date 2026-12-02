@@ -6,6 +6,52 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261202-02`
+* **Date**: 2026-12-02
+* **User Requirement**:
+  - Fix post-Google-Sign-In static login screen flash before Home screen appears.
+  - Redesign the Login screen to be minimal and follow the app's Light/Dark theme: `"Welcome"` in large text at the top, Split It logo + name + `"Split your expenses"` centered in the middle, and Google login button at the bottom.
+  - Build a custom 3-part Z-axis logo processing loader (`SplitLogoLoader`) where the 3 tiles lift sequentially (`1 → 2 → 3 → 1…`) with shadows and clean spacing without touching.
+* **Root Causes & Design**:
+  - When `authStateChanges` emitted the signed-in user after `signInWithGoogle()`, `AuthGate` switched branches and mounted a fresh `LoginScreen` instance where `_loading` defaulted to `false`, briefly showing `"Continue with Google"` before `MainShell` mounted.
+  - `LoginScreen` previously used a hardcoded light background and 3 feature highlight cards.
+* **Implementation Details**:
+  - Created `spilt_native/lib/core/widgets/split_logo_loader.dart` using the exact 3 SVG panel paths, staggered cosine Z-axis lift (`0.88` to `1.08` scale), Z-order sorting, and drop shadows.
+  - Updated `spilt_native/lib/presentation/screens/login/login_screen.dart` to preserve `AuthService.instance.isSigningIn` in `initState()`, adapt to Light/Dark theme, use the top-middle-bottom minimal layout, and render `SplitLogoLoader` inside `"Connecting to Google…"`.
+* **Behavior Before**:
+  - Static `"Continue with Google"` flashed briefly after account selection; login screen had hardcoded light styling and extra feature cards; button used a generic `CircularProgressIndicator`.
+* **Behavior After**:
+  - Smooth continuous `"Connecting to Google…"` state with custom 3-tile Z-axis `SplitLogoLoader` until Home mounts; minimal theme-aware login screen.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Build verification: `flutter build apk --release --target-platform android-arm64` succeeded (`28.5MB`).
+  - Physical device verification: Installed and verified on OnePlus 12R (`a12e2aa9`). Confirmed and approved by user (`ok done commit it`).
+* **Related Commit**: `ea375b6`
+* **Remaining Limitations**: None.
+
+---
+
+### Task ID: `TASK-20261202-01`
+* **Date**: 2026-12-02
+* **User Requirement**:
+  - Fix duplicate categories appearing in **Expense → Statistics** (e.g., `Entertainment` and `Food & Dining` appearing twice).
+* **Root Causes & Design**:
+  - Group splits save category IDs (e.g., `'entertainment'`, `'food'`), whereas manual expenses save category names (e.g., `'Entertainment'`, `'Food & Dining'`). `_buildStatisticsContent` grouped by raw `e.category.trim()`, creating two separate map keys that later rendered with the same category title and icon.
+* **Implementation Details**:
+  - Normalized every non-uncategorized key in `_buildStatisticsContent` using `ExpenseCategory.find(catName).id` so split expenses and manual expenses in the same category aggregate together.
+* **Behavior Before**:
+  - Categories like `Entertainment` and `Food & Dining` appeared as two separate rows when both splits and manual expenses existed.
+* **Behavior After**:
+  - All expenses in the same category merge cleanly into a single row with accurate totals, counts, and percentages.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Build verification: `flutter build apk --release --target-platform android-arm64` succeeded (`28.5MB`).
+  - Physical device verification: Installed and verified on OnePlus 12R (`a12e2aa9`). Confirmed and approved by user (`ok done commit it`).
+* **Related Commit**: `0238157`
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261128-02`
 * **Date**: 2026-11-28
 * **User Requirement**:
