@@ -32,6 +32,9 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
   List<DeviceContactUser> _contactSuggestions = [];
   bool _loadingSuggestions = false;
 
+  static bool _isRealPhone(String norm) =>
+      norm.isNotEmpty && !RegExp(r'^0+$').hasMatch(norm);
+
   List<DeviceContactUser> get _nonFriendSuggestions {
     final myUid = widget.user.uid;
     final myNormPhone = Formatters.normalizePhone(widget.user.phone);
@@ -39,19 +42,19 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     final friendUids = widget.existingFriends.map((f) => f.uid).toSet();
     final friendPhones = widget.existingFriends
         .map((f) => Formatters.normalizePhone(f.phone))
-        .where((p) => p.isNotEmpty)
+        .where(_isRealPhone)
         .toSet();
 
     return _contactSuggestions.where((cu) {
       // 1. Never show oneself
       if (cu.user.uid == myUid) return false;
       final normPhone = Formatters.normalizePhone(cu.user.phone);
-      if (myNormPhone.isNotEmpty && normPhone == myNormPhone) return false;
+      if (_isRealPhone(myNormPhone) && normPhone == myNormPhone) return false;
       if (myEmail.isNotEmpty && cu.user.email.toLowerCase().trim() == myEmail) return false;
 
       // 2. Never show existing friends
       if (friendUids.contains(cu.user.uid)) return false;
-      if (normPhone.isNotEmpty && friendPhones.contains(normPhone)) return false;
+      if (_isRealPhone(normPhone) && friendPhones.contains(normPhone)) return false;
 
       return true;
     }).toList();
@@ -124,7 +127,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         _searchResults = found.where((u) {
           if (u.uid == myUid) return false;
           final norm = Formatters.normalizePhone(u.phone);
-          if (myNormPhone.isNotEmpty && norm == myNormPhone) return false;
+          if (_isRealPhone(myNormPhone) && norm == myNormPhone) return false;
           if (myEmail.isNotEmpty && u.email.toLowerCase().trim() == myEmail) return false;
           return true;
         }).toList();
