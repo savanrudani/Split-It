@@ -6,6 +6,29 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261203-01`
+* **Date**: 2026-12-03
+* **User Requirement**:
+  - Fix friend search bug where searching for users (such as `rushi` or `Tester 2`) worked from the main account (`rudanisavan249@gmail.com`) but returned no results from test account `tester 1` (`savanrudani2007@gmail.com`).
+* **Root Causes & Design**:
+  - Commit `4a04319` filtered search results and contact suggestions by matching normalized phone numbers (`norm == myNormPhone`), which excluded other test accounts sharing the placeholder `0000000000` phone number.
+  - Commit `0e007d6` added a `nameLower` prefix query in `searchUsersByName` that returned early whenever `fastSnap.docs.isNotEmpty` (even if only the searching user or another prefix match was found), skipping the fallback and missing legacy users without `nameLower` as well as middle/last-name substring matches.
+* **Implementation Details**:
+  - Added `_isRealPhone(norm)` guard in `AddFriendScreen` so all-zero placeholder numbers are not used in self/friend phone exclusion (`u.uid == myUid` and email checks remain active).
+  - Updated `FirestoreService.searchUsersByName` to perform a case-insensitive substring match across `users` (capped at 20 results), guaranteeing recall for prefix, middle/last-name, and legacy accounts.
+* **Behavior Before**:
+  - Test accounts sharing `0000000000` filtered each other out, and non-contact users with middle/last-name matches or missing `nameLower` were skipped when prefix queries returned any doc.
+* **Behavior After**:
+  - Searching by name finds matching users consistently across all accounts regardless of placeholder phone numbers or contact book presence.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Release build: `flutter build apk --release --target-platform android-arm64` succeeded (`28.5MB`).
+  - Physical device verification: Installed on OnePlus 12R (`a12e2aa9`) and confirmed working by user (`ok you commit this search is working now`).
+* **Related Commit**: `9983575`
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261202-02`
 * **Date**: 2026-12-02
 * **User Requirement**:

@@ -86,11 +86,12 @@ To prevent UI flickering, scroll reset, or duplicate network queries when local 
 ### 3.1 Dialogs & Modals: Centered Stack Overlay vs. Bottom Sheet
 * **ConfirmDialog**: Modals that require explicit confirmation (e.g., delete confirmation, logout confirmation) are rendered as **centered overlays inside a `Stack`** (`ConfirmDialog`), rather than native bottom sheets, preventing unwanted sheet dragging and providing focused modal UX.
 * **SplitModal**: Rendered as an aligned bottom sheet inside a full-screen `GestureDetector` with custom rounded top borders, matching the bottom-edge design of the original web application.
-* **Double-Tap Prevention**: Action buttons (like Delete, Pay, Settle, Remind) are guarded by `_isProcessing` boolean flags and/or the `ProcessingOverlay` widget to reject concurrent taps while asynchronous operations are pending.
+* **Double-Tap Prevention**: Action buttons (like Delete, Pay, Settle, Remind) in `ChatScreen` and other screens are guarded by `_isBusy` / `_isProcessing` boolean flags and `ConfirmDialog(isLoading: ...)` / button-level spinners to reject concurrent taps while asynchronous operations are pending. Note: `ProcessingOverlay` (`core/widgets/processing_overlay.dart`) was ported from the React reference app's `global-processing-overlay` in the initial `flutter native` commit (`85a3b7f`), but was never wired into `ChatScreen` or other screens.
 
 ### 3.2 Theme System (Light & Dark Mode)
 * Managed by `ThemeController.instance` (`app_theme.dart`).
 * Persisted across app restarts via `shared_preferences`.
-* The entire color system is defined in `AppColors` (`app_colors.dart`):
-  * Light background: `#F7F8FC`, Card: `#FFFFFF`, Primary Gradient: `[#667EEA, #764BA2, #D83180]`.
-  * Dark background: `#12121E`, Card: `#1A1A2E`, Input: `#252540`, Muted Text: `#8888AA`.
+* The entire color system is defined in `AppColors` (`app_colors.dart`, updated in the monochrome overhaul):
+  * Light background: `#FFFFFF`, Card: `#F7F7F8`, Muted: `#EEEEF0`, Border: `#E5E5E8`.
+  * Dark background: `#000000`, Card: `#121212`, Elevated Card: `#1A1A1A`, Muted: `#1C1C1E`, Border: `#262626`.
+  * Brand Accent: `#FF2040` (`brandRed`).
