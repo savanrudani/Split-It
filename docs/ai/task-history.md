@@ -6,6 +6,32 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261204-01`
+* **Date**: 2026-12-04
+* **User Requirement**:
+  - Update all `ConfirmDialog` Cancel buttons to solid Black (Light Mode) / solid White (Dark Mode) with exact button height parity.
+  - Fix `Log out?` dialog to dim the entire screen including the bottom navbar, remove the red box, and replace the logout icon with the custom circular `LogoutIcon` (Light/Dark themed).
+  - Update `"Did you send the payment?"` card to show **Your DP → Amount + Arrow → Friend's DP**, green `Yes, I Paid` button, and black/white `No, I didn't` button.
+  - Remove the UPI section from Home, apply elevated white shadow cards to Home (`SummaryBar` and `FriendCard`) in Light Mode, redesign `FriendRequestsSection` with full-width bottom buttons, replace the blue `👥` empty state with `FriendsIcon`, and fix deleted friends persisting in `Create Split` when 0 friends remain.
+  - Replace the `🧾` emoji on chat `SplitCard` with `AppSvgIcon('receipt')`.
+  - Make **Reason** compulsory in Request Money (on top, auto-focused, with its own shake key) and display Reason on top / Amount below on `MoneyRequestCard`.
+  - Post themed `splitDeleted` / `requestDeleted` audit cards in chat when splits or money requests are deleted (no delete icon, bottom-right time/ticks, and `"Delete for everyone"` disabled).
+* **Root Causes & Design**:
+  - `ProfileTabScreen` rendered `ConfirmDialog` inside its own `Stack` underneath `MainShell`'s floating navbar; switching to `showGeneralDialog(..., useRootNavigator: true)` dims the full viewport.
+  - `deleteSplitCascade` called `addMessage` without `createdAt`, causing Firestore's `.orderBy('createdAt')` chat stream to exclude the audit message even though notifications fired. `Cancel Request` in `_showMoneyRequestOptions` also lacked `requestDeleted` posting.
+  - `friendsStream` and `prewarmFriends` returned early on `list.isEmpty` without clearing `_cachedHomeFriends`, `_cachedSplitFriends`, and `_saveFriendsToPrefs([])`, leaving deleted friends cached in `Create Split`.
+  - `ListView.separated` in `FriendRequestsSection` lacked `padding: EdgeInsets.zero`, inheriting top status-bar padding.
+* **Implementation Details**:
+  - Standardized `ConfirmDialog` button heights (`46px`), added `LogoutIcon` and `FriendsIcon` `CustomPainter` widgets, updated `MainShell` payment confirm UI, polished `HomeScreen`/`SummaryBar`/`FriendCard`/`FriendRequestsSection`, added `SplitDeletedCard`, updated `MoneyRequestCard` & `SplitCard`, fixed `FirestoreService` empty-list cache clearing and `addMessage` default `createdAt`, and updated `ChatScreen` request modal & delete guards.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Release build: `flutter build apk --release --target-platform android-arm64` succeeded (`28.5MB`).
+  - Physical device verification: Installed and verified end-to-end on OnePlus 12R (`a12e2aa9`). Confirmed and approved by user (`ok done so commit it and push it`).
+* **Related Commits**: `e15ba85`, `42fb168`
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261203-01`
 * **Date**: 2026-12-03
 * **User Requirement**:

@@ -50,10 +50,15 @@ Depending on whether the user owes money or is owed money:
   * **`⚠️ Did Not Receive`**: Marks card as `disputed: true` with a red warning banner alerting both parties to check their banking app.
 
 ### 3.3 Money Request Card (`moneyRequest`)
-* **Sender View**: Displays "You requested ₹X". **Invariant: The sender's card NEVER shows a Pay button!**
-* **Receiver View**: Displays "[Sender] requested ₹X" with an embedded **`Pay ₹X`** button to settle immediately.
+* **Compulsory Reason**: Creating a money request requires a `Reason` (displayed on top of the card, with the amount below it; legacy requests without a reason still render cleanly).
+* **Sender View**: Displays "YOU REQUESTED" with Reason and ₹X. **Invariant: The sender's card NEVER shows a Pay button!**
+* **Receiver View**: Displays "REQUESTING" with Reason and ₹X.
 
-### 3.4 30-Minute Reminder Cooldown (`paymentRequest`)
+### 3.4 Deletion Audit Cards (`splitDeleted` / `requestDeleted`)
+* Deleting a split (`deleteSplitCascade`) or deleting/cancelling a money request posts a themed audit card (`SplitDeletedCard`) into chat showing who deleted which split/request and the reversed/removed amount (falling back to `"Money Request"` for legacy requests without a reason).
+* Deletion audit cards can only be hidden locally (`Delete for me`) and cannot be deleted for everyone.
+
+### 3.5 30-Minute Reminder Cooldown (`paymentRequest`)
 * To prevent notification spamming between peers, the **Remind** button enforces a strict **30-minute cooldown per friend**.
 * Cooldown timestamp is stored in `shared_preferences` under `remindCooldown_${friendUid}`.
 * While active:
