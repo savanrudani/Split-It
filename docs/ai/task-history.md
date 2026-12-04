@@ -6,6 +6,30 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261204-03`
+* **Date**: 2026-12-04
+* **User Requirement**:
+  - In the **Request Money** modal inside Chat, place the **Amount (`₹`)** field back on top and the **Reason** field below it.
+  - Auto-focus the **Amount** field (opening the numeric keyboard immediately) when tapping **Request**, while keeping validation errors and field shake animations working for both fields.
+* **Root Causes & Design**:
+  - A prior update placed the Reason field above Amount and focused `_requestReasonFocusNode` on modal open, opening the text keyboard instead of the numeric keyboard.
+* **Implementation Details**:
+  - Reordered `_buildRequestMoneyModal` so the Amount `TextField` (`_requestShakeKey`, `_requestAmountFocusNode`, `autofocus: true`) appears above the Reason `TextField` (`_requestReasonShakeKey`, `_requestReasonFocusNode`).
+  - Updated the Request button `addPostFrameCallback` to focus `_requestAmountFocusNode`.
+  - Updated `_handleSendMoneyRequest` to validate Amount (`<= 0` / `> 999999`) before Reason (`note.isEmpty`) so errors and shake animations trigger top-to-bottom.
+* **Behavior Before**:
+  - Reason appeared above Amount and received initial focus/text keyboard on opening the Request Money modal.
+* **Behavior After**:
+  - Amount appears above Reason, receives initial cursor focus and numeric keyboard on opening, and both fields validate with independent error messages and shake animations.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Release build: `flutter build apk --release --target-platform android-arm64` succeeded (`28.5MB`).
+  - Physical device verification: Installed and verified on OnePlus 12R (`a12e2aa9`). Confirmed by user.
+* **Related Commit**: Pending (see Git log for `feat(chat): reorder Request Money modal fields and auto-focus amount`)
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261204-02`
 * **Date**: 2026-12-04
 * **User Requirement**:

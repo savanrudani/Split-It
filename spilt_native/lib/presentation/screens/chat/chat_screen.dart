@@ -398,13 +398,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _handleSendMoneyRequest() async {
     final amt = double.tryParse(_requestAmountController.text.trim()) ?? 0.0;
     if (_isBusy) return;
-    final note = _requestNoteController.text.trim();
-    if (note.isEmpty) {
-      setState(() => _requestMoneyError = 'Please enter a reason');
-      _requestReasonShakeKey.currentState?.shake();
-      HapticFeedback.vibrate();
-      return;
-    }
     if (amt <= 0) {
       setState(() => _requestMoneyError = 'Please enter a valid amount');
       _requestShakeKey.currentState?.shake();
@@ -414,6 +407,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (amt > 999999.0) {
       setState(() => _requestMoneyError = 'Amount cannot exceed ₹9,99,999');
       _requestShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
+    final note = _requestNoteController.text.trim();
+    if (note.isEmpty) {
+      setState(() => _requestMoneyError = 'Please enter a reason');
+      _requestReasonShakeKey.currentState?.shake();
       HapticFeedback.vibrate();
       return;
     }
@@ -1077,7 +1077,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           });
                           WidgetsBinding.instance.addPostFrameCallback((_) {
                             if (mounted && _showRequestModal) {
-                              _requestReasonFocusNode.requestFocus();
+                              _requestAmountFocusNode.requestFocus();
                             }
                           });
                         },
@@ -2701,15 +2701,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 14),
                   ShakeWidget(
-                    key: _requestReasonShakeKey,
+                    key: _requestShakeKey,
                     child: TextField(
-                      controller: _requestNoteController,
-                      focusNode: _requestReasonFocusNode,
-                      textCapitalization: TextCapitalization.sentences,
+                      controller: _requestAmountController,
+                      focusNode: _requestAmountFocusNode,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       autofocus: true,
-                      style: TextStyle(color: isDark ? Colors.white : Colors.black),
+                      style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
                       decoration: InputDecoration(
-                        hintText: 'Reason',
+                        prefixText: '₹ ',
+                        prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
+                        hintText: '0.00',
                         hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                         filled: true,
                         fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
@@ -2730,16 +2732,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 10),
                   ShakeWidget(
-                    key: _requestShakeKey,
+                    key: _requestReasonShakeKey,
                     child: TextField(
-                      controller: _requestAmountController,
-                      focusNode: _requestAmountFocusNode,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
+                      controller: _requestNoteController,
+                      focusNode: _requestReasonFocusNode,
+                      textCapitalization: TextCapitalization.sentences,
+                      style: TextStyle(color: isDark ? Colors.white : Colors.black),
                       decoration: InputDecoration(
-                        prefixText: '₹ ',
-                        prefixStyle: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
-                        hintText: '0.00',
+                        hintText: 'Reason',
                         hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
                         filled: true,
                         fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
