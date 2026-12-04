@@ -6,7 +6,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/circular_reveal.dart';
 import '../../core/widgets/day_night_capsule_pill.dart';
+import '../../core/utils/avatar_utils.dart';
 import '../../core/utils/chat_id.dart';
+import '../../core/utils/formatters.dart';
 import '../../data/models/friend_model.dart';
 import '../../data/models/split_model.dart';
 import '../../data/models/user_model.dart';
@@ -588,8 +590,60 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text('💸', style: TextStyle(fontSize: 40)),
-                              const SizedBox(height: 10),
+                              Builder(
+                                builder: (_) {
+                                  final amt = (_pendingConfirm!['amount'] as num?)?.toDouble() ?? 0.0;
+                                  final fUid = _pendingConfirm!['friendUid'] as String? ?? '';
+                                  final fName = _pendingConfirm!['friendName'] as String? ?? 'Friend';
+                                  final matchedFriends = friends.where((f) => f.uid == fUid);
+                                  final fPhoto = matchedFriends.isNotEmpty ? matchedFriends.first.photo : null;
+                                  return Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      UserAvatar(
+                                        name: widget.user.name,
+                                        photo: widget.user.photo,
+                                        size: 46,
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.positiveGreen.withValues(alpha: isDark ? 0.20 : 0.12),
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                              child: Text(
+                                                Formatters.currency(amt),
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.positiveGreen,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Icon(
+                                              Icons.arrow_forward_rounded,
+                                              size: 20,
+                                              color: isDark ? Colors.white70 : const Color(0xFF444444),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      UserAvatar(
+                                        name: fName,
+                                        photo: fPhoto,
+                                        size: 46,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 16),
                               Text(
                                 'Did you send the payment?',
                                 style: TextStyle(
@@ -610,19 +664,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               Row(
                                 children: [
                                   Expanded(
-                                    child: OutlinedButton(
+                                    child: ElevatedButton(
                                       onPressed: _confirmLoading ? null : () => _handleConfirmAnswer(false),
-                                      style: OutlinedButton.styleFrom(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: isDark ? Colors.white : Colors.black,
+                                        foregroundColor: isDark ? Colors.black : Colors.white,
+                                        elevation: 0,
                                         padding: const EdgeInsets.symmetric(vertical: 12),
-                                        side: BorderSide(
-                                          color: isDark ? const Color(0xFF2C2C33) : const Color(0xFFE0E0E0),
-                                        ),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
                                       child: Text(
                                         "No, I didn't",
                                         style: TextStyle(
-                                          color: isDark ? AppColors.textSubDark : const Color(0xFF555555),
+                                          color: isDark ? Colors.black : Colors.white,
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -634,23 +688,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                     child: ElevatedButton(
                                       onPressed: _confirmLoading ? null : () => _handleConfirmAnswer(true),
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor: isDark ? Colors.white : Colors.black,
+                                        backgroundColor: AppColors.positiveGreen,
+                                        foregroundColor: Colors.white,
+                                        elevation: 0,
                                         padding: const EdgeInsets.symmetric(vertical: 12),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
                                       child: _confirmLoading
-                                          ? SizedBox(
+                                          ? const SizedBox(
                                               width: 16,
                                               height: 16,
                                               child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color: isDark ? Colors.black : Colors.white,
+                                                color: Colors.white,
                                               ),
                                             )
-                                          : Text(
+                                          : const Text(
                                               'Yes, I Paid',
                                               style: TextStyle(
-                                                color: isDark ? Colors.black : Colors.white,
+                                                color: Colors.white,
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 13,
                                               ),

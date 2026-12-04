@@ -28,7 +28,7 @@ class FriendCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Color cardBg = isDark ? AppColors.cardDark : AppColors.cardLight;
+    Color cardBg = isDark ? AppColors.cardDark : Colors.white;
     if (isSelected) {
       cardBg = isDark ? const Color(0xFF1E1E22) : const Color(0xFFF2F2F5);
     }
@@ -57,10 +57,13 @@ class FriendCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: isSelected
             ? Border.all(color: AppColors.brandRed, width: 1.8)
-            : Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight, width: 1),
+            : Border.all(
+                color: isDark ? AppColors.borderDark : Colors.transparent,
+                width: isDark ? 1 : 1.2,
+              ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.04),
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.045),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),

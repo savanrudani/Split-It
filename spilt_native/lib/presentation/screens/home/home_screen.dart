@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/friends_icon.dart';
+import '../../../core/widgets/logout_icon.dart';
 import '../../../data/models/friend_model.dart';
 import '../../../data/models/friend_request_model.dart';
 import '../../../data/models/user_model.dart';
@@ -9,12 +11,10 @@ import '../../../data/services/contacts_service.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/unread_service.dart';
 import '../../../core/widgets/app_svg_icon.dart';
-import 'widgets/home_header.dart';
 import 'widgets/summary_bar.dart';
 import 'widgets/friend_card.dart';
 import 'widgets/friend_requests_section.dart';
 import 'widgets/selection_bottom_bar.dart';
-import '../../widgets/user_qr_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -176,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
                   ),
                   child: Scaffold(
-                    backgroundColor: isDark ? AppColors.bgDark : AppColors.bgLight,
+                    backgroundColor: isDark ? AppColors.bgDark : const Color(0xFFF7F7F8),
                     body: GestureDetector(
                       behavior: HitTestBehavior.translucent,
                       onTap: () {
@@ -190,11 +190,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       Column(
                         children: [
                           if (!_showSearch) ...[
-                            // 1. Sticky Top: Minimal Header with Active UPI ID
-                            HomeHeader(
-                              user: widget.user,
-                              onUpiClick: () => showUserQrBottomSheet(context, widget.user),
-                            ),
+                            // 1. Safe-area top spacing (UPI header removed per user preference)
+                            SizedBox(height: MediaQuery.of(context).padding.top + 10),
 
                             // 2. Summary Bar
                             SummaryBar(
@@ -484,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       // Logout Confirmation Dialog
                       if (_showLogoutConfirm)
                         ConfirmDialog(
-                          iconEmoji: '👋',
+                          iconWidget: const LogoutIcon(size: 52),
                           title: 'Log out?',
                           subtitle: "You'll need to sign in again to access your account.",
                           cancelText: 'Cancel',
@@ -592,16 +589,20 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildEmptyState() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
       child: Column(
-        children: const [
-          Text('👥', style: TextStyle(fontSize: 48)),
-          SizedBox(height: 12),
+        children: [
+          const FriendsIcon(size: 96),
+          const SizedBox(height: 16),
           Text(
             'No friends yet. Add someone to split expenses.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: Color(0xFFAAAAAA)),
+            style: TextStyle(
+              fontSize: 14,
+              color: isDark ? AppColors.textSubDark : const Color(0xFF888888),
+            ),
           ),
         ],
       ),

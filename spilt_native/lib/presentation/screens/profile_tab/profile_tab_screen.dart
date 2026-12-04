@@ -8,6 +8,7 @@ import '../../../core/utils/avatar_utils.dart';
 import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/day_night_capsule_pill.dart';
+import '../../../core/widgets/logout_icon.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/update_service.dart';
 import '../../widgets/user_qr_sheet.dart';
@@ -35,8 +36,6 @@ class ProfileTabScreen extends StatefulWidget {
 }
 
 class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerProviderStateMixin {
-  bool _showLogoutConfirm = false;
-  bool _loggingOut = false;
   bool _isLogoutPressed = false;
   String _versionLabel = '';
 
@@ -192,59 +191,11 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
 
         return Scaffold(
           backgroundColor: currentIsDark ? AppColors.bgDark : AppColors.bgLight,
-          body: Stack(
-            children: [
-              _buildScreenContent(
-                context: context,
-                isDark: currentIsDark,
-                effectiveOrbFraction: effectiveOrbFraction,
-                isOverlay: widget.isOverlay,
-              ),
-
-              // Logout Confirm Dialog
-              if (_showLogoutConfirm && !widget.isOverlay)
-                ConfirmDialog(
-                  iconWidget: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: currentIsDark
-                            ? Colors.white.withValues(alpha: 0.2)
-                            : const Color(0xFFEF4444).withValues(alpha: 0.3),
-                        width: 1.5,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: AppSvgIcon('logout', size: 28, forceDark: currentIsDark),
-                  ),
-                  title: 'Log out?',
-                  subtitle: "You'll need to sign in again to access your account.",
-                  cancelText: 'Cancel',
-                  confirmText: 'Log Out',
-                  isDanger: true,
-                  isLoading: _loggingOut,
-                  onCancel: _loggingOut ? () {} : () => setState(() => _showLogoutConfirm = false),
-                  onConfirm: () async {
-                    setState(() => _loggingOut = true);
-                    final messenger = ScaffoldMessenger.of(context);
-                    try {
-                      await widget.onLogout();
-                    } catch (e) {
-                      if (!mounted) return;
-                      setState(() {
-                        _loggingOut = false;
-                        _showLogoutConfirm = false;
-                      });
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Logout failed: $e')),
-                      );
-                    }
-                  },
-                ),
-            ],
+          body: _buildScreenContent(
+            context: context,
+            isDark: currentIsDark,
+            effectiveOrbFraction: effectiveOrbFraction,
+            isOverlay: widget.isOverlay,
           ),
         );
       },
@@ -573,7 +524,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
                       ? null
                       : () {
                           HapticFeedback.mediumImpact();
-                          setState(() => _showLogoutConfirm = true);
+                          _showLogoutDialog(context, isDark);
                         },
                   borderRadius: BorderRadius.circular(28),
                   child: Container(
@@ -603,12 +554,11 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Raw Multi-Color Door Icon (without solid red colorFilter)
+                        // Circular Logout Icon
                         Positioned(
-                          left: 20,
-                          child: AppSvgIcon(
-                            'logout',
-                            size: 22,
+                          left: 16,
+                          child: LogoutIcon(
+                            size: 32,
                             forceDark: isDark,
                           ),
                         ),
@@ -759,6 +709,57 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> with SingleTickerPr
               key: _toggleKey,
               effectiveOrbFraction: effectiveOrbFraction,
             ),
+    );
+  }
+
+  void _showLogoutDialog(BuildContext context, bool isDark) {
+    bool loggingOut = false;
+    showGeneralDialog(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: false,
+      barrierLabel: 'LogOut',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dlgCtx, anim, secondaryAnim) {
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            return PopScope(
+              canPop: !loggingOut,
+              child: ConfirmDialog(
+                iconWidget: LogoutIcon(size: 52, forceDark: isDark),
+                title: 'Log out?',
+                subtitle: "You'll need to sign in again to access your account.",
+                cancelText: 'Cancel',
+                confirmText: 'Log Out',
+                isDanger: true,
+                isLoading: loggingOut,
+                onCancel: () {
+                  if (!loggingOut) Navigator.of(dlgCtx).pop();
+                },
+                onConfirm: () async {
+                  setDlgState(() => loggingOut = true);
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await widget.onLogout();
+                    if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                  } catch (e) {
+                    if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Logout failed: $e')),
+                      );
+                    }
+                  }
+                },
+              ),
+            );
+          },
+        );
+      },
+      transitionBuilder: (ctx, anim, secondaryAnim, child) {
+        return FadeTransition(opacity: anim, child: child);
+      },
     );
   }
 }
