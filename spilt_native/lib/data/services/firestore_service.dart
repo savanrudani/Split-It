@@ -681,6 +681,25 @@ class FirestoreService {
       return Stream.value({});
     }
 
+    if (friendUids.length == 1) {
+      // Dedicated single-friend stream (e.g. ChatScreen) so it never clobbers
+      // HomeScreen's multi-friend _activeLedgerStream or suppresses cached emissions.
+      final fid = friendUids.first;
+      final cid = getChatId(myUid, fid);
+      return _db.collection('ledger').doc(cid).snapshots().map((snap) {
+        final balance = snap.exists
+            ? ((snap.data()?[myUid] as num?)?.toDouble() ?? 0.0)
+            : 0.0;
+        if (snap.exists) {
+          _cachedLedger[fid] = balance;
+        } else {
+          _cachedLedger.remove(fid);
+        }
+        _saveLedgerToPrefs(_cachedLedger);
+        return {fid: balance};
+      });
+    }
+
     final sortedUids = List<String>.from(friendUids)..sort();
     final key = '$myUid:${sortedUids.join(',')}';
     if (_activeLedgerStream != null && _activeLedgerKey == key && _activeLedgerController != null && !_activeLedgerController!.isClosed) {
@@ -696,34 +715,7 @@ class FirestoreService {
     _activeLedgerStream = controller.stream;
     _activeLedgerKey = key;
 
-    if (friendUids.length == 1) {
-      final fid = friendUids.first;
-      final cid = getChatId(myUid, fid);
-      final sub = _db.collection('ledger').doc(cid).snapshots().listen((snap) {
-        double balance = 0.0;
-        if (snap.exists) {
-          final data = snap.data() ?? {};
-          balance = (data[myUid] as num?)?.toDouble() ?? 0.0;
-        }
-        final oldBalance = currentLedger[fid] ?? 0.0;
-        final existenceMatches = snap.exists == currentLedger.containsKey(fid);
-        if (existenceMatches && (oldBalance - balance).abs() < 0.001) {
-          // Balance already identical to cache: do not emit redundant event
-          return;
-        }
-        if (snap.exists) {
-          currentLedger[fid] = balance;
-        } else {
-          currentLedger.remove(fid);
-        }
-        _cachedLedger = Map<String, double>.from(currentLedger);
-        _saveLedgerToPrefs(_cachedLedger);
-        if (!controller.isClosed) {
-          controller.add(Map<String, double>.from(currentLedger));
-        }
-      });
-      controllers.add(sub);
-    } else {
+    {
       // Multiple friends (Home screen / Splash screen)
       // Batch into chunks of 30 using FieldPath.documentId to reduce N listeners by 30x
       const chunkSize = 30;

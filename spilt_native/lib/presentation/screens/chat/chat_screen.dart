@@ -12,6 +12,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/upi_apps.dart';
 import '../../../core/widgets/app_svg_icon.dart';
 import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/processing_overlay.dart';
 import '../../../core/widgets/shake_widget.dart';
 import '../../../core/widgets/split_qr_view.dart';
 import '../../../data/models/friend_model.dart';
@@ -81,6 +82,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   // Action busy lock to prevent double clicks
   bool _isBusy = false;
+  String _busyText = 'Processing…';
+  bool _isSendingText = false;
 
   // Modals state
   MessageModel? _deleteTarget;
@@ -327,9 +330,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   // Send normal text message
   Future<void> _handleSendMessage() async {
     final text = _textController.text.trim();
-    if (text.isEmpty || _isBusy) return;
+    if (text.isEmpty || _isSendingText || _isBusy) return;
 
-    setState(() => _isBusy = true);
+    setState(() => _isSendingText = true);
     _textController.clear();
     try {
       await FirestoreService.instance.addMessage(_chatId, {
@@ -341,7 +344,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
       _scrollToBottom(true);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _isSendingText = false);
     }
   }
 
@@ -738,8 +741,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     return StreamBuilder<Map<String, double>>(
       stream: _ledgerStream,
+      initialData: {
+        widget.friend.uid: widget.initialBalance ??
+            FirestoreService.instance.cachedLedger[widget.friend.uid] ??
+            0.0,
+      },
       builder: (context, ledgerSnap) {
-        final balance = ledgerSnap.data?[widget.friend.uid] ?? widget.initialBalance ?? 0.0;
+        final balance = ledgerSnap.data?[widget.friend.uid] ??
+            widget.initialBalance ??
+            FirestoreService.instance.cachedLedger[widget.friend.uid] ??
+            0.0;
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
@@ -750,7 +761,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: PopScope(
             canPop: false,
             onPopInvokedWithResult: (didPop, result) {
-              if (didPop) return;
+              if (didPop || _isBusy) return;
               if (_editSplitTarget != null) {
                 setState(() => _editSplitTarget = null);
                 return;
@@ -1246,6 +1257,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   }),
                   onConfirm: () => _executeCancelPendingPayment(_pendingCancelTarget!),
                 ),
+
+              // Global Z-axis SplitLogoLoader overlay blocking double-taps during processing
+              ProcessingOverlay(
+                visible: _isBusy,
+                text: _busyText,
+              ),
             ],
           ),
         ),
@@ -1913,41 +1930,54 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             const SizedBox(width: 12),
                             Expanded(
                               child: ElevatedButton(
-                                onPressed: () async {
-                                  final amt = double.tryParse(_cashAmountController.text.trim()) ?? 0.0;
-                                  if (amt <= 0) {
-                                    setState(() => _cashSettleError = 'Please enter a valid amount');
-                                    _cashShakeKey.currentState?.shake();
-                                    HapticFeedback.vibrate();
-                                    return;
-                                  }
-                                  if (amt > 999999.0) {
-                                    setState(() => _cashSettleError = 'Amount cannot exceed ₹9,99,999');
-                                    _cashShakeKey.currentState?.shake();
-                                    HapticFeedback.vibrate();
-                                    return;
-                                  }
+                                onPressed: _isBusy
+                                    ? null
+                                    : () async {
+                                        final amt = double.tryParse(_cashAmountController.text.trim()) ?? 0.0;
+                                        if (amt <= 0) {
+                                          setState(() => _cashSettleError = 'Please enter a valid amount');
+                                          _cashShakeKey.currentState?.shake();
+                                          HapticFeedback.vibrate();
+                                          return;
+                                        }
+                                        if (amt > 999999.0) {
+                                          setState(() => _cashSettleError = 'Amount cannot exceed ₹9,99,999');
+                                          _cashShakeKey.currentState?.shake();
+                                          HapticFeedback.vibrate();
+                                          return;
+                                        }
 
-                                  setState(() {
-                                    _showCashModal = false;
-                                    _cashSettleError = '';
-                                  });
-                                  _cashAmountController.clear();
+                                        setState(() {
+                                          _showCashModal = false;
+                                          _cashSettleError = '';
+                                          _isBusy = true;
+                                          _busyText = 'Settling…';
+                                        });
+                                        _cashAmountController.clear();
 
-                                  await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
-                                  await FirestoreService.instance.addMessage(_chatId, {
-                                    'type': 'payment',
-                                    'method': 'cash',
-                                    'senderUid': widget.user.uid,
-                                    'senderName': widget.user.name,
-                                    'confirmedByUid': widget.user.uid,
-                                    'confirmedByName': widget.user.name,
-                                    'amount': amt,
-                                    'text': 'Settled: ${Formatters.currency(amt)}',
-                                    'createdAt': DateTime.now(),
-                                  });
-                                  _scrollToBottom(true);
-                                },
+                                        try {
+                                          await FirestoreService.instance.settlePayment(widget.friend.uid, widget.user.uid, amt);
+                                          await FirestoreService.instance.addMessage(_chatId, {
+                                            'type': 'payment',
+                                            'method': 'cash',
+                                            'senderUid': widget.user.uid,
+                                            'senderName': widget.user.name,
+                                            'confirmedByUid': widget.user.uid,
+                                            'confirmedByName': widget.user.name,
+                                            'amount': amt,
+                                            'text': 'Settled: ${Formatters.currency(amt)}',
+                                            'createdAt': DateTime.now(),
+                                          });
+                                          _scrollToBottom(true);
+                                        } finally {
+                                          if (mounted) {
+                                            setState(() {
+                                              _isBusy = false;
+                                              _busyText = 'Processing…';
+                                            });
+                                          }
+                                        }
+                                      },
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: isDark ? Colors.white : Colors.black,
                                   foregroundColor: isDark ? Colors.black : Colors.white,
@@ -2237,32 +2267,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 isDark: isDark,
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  DocumentSnapshot? splitDoc;
-                  if (msg.splitDocId != null && msg.splitDocId!.isNotEmpty) {
-                    final doc = await FirebaseFirestore.instance.collection('splits').doc(msg.splitDocId).get();
-                    if (doc.exists) splitDoc = doc;
-                  }
-                  if (splitDoc == null && msg.splitName != null && msg.splitName!.isNotEmpty) {
-                    final snap = await FirebaseFirestore.instance
-                        .collection('splits')
-                        .where('createdBy', isEqualTo: widget.user.uid)
-                        .where('splitName', isEqualTo: msg.splitName)
-                        .limit(1)
-                        .get();
-                    if (snap.docs.isNotEmpty) splitDoc = snap.docs.first;
-                  }
-
-                  if (splitDoc != null) {
-                    await FirestoreService.instance.deleteSplitCascade(
-                      split: SplitModel.fromFirestore(splitDoc),
-                      creatorUid: widget.user.uid,
-                    );
-                  } else {
-                    final friendShare = msg.friendShare ?? msg.myShare ?? 0.0;
-                    if (friendShare > 0) {
-                      await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -friendShare);
+                  if (_isBusy) return;
+                  setState(() {
+                    _isBusy = true;
+                    _busyText = 'Deleting split…';
+                  });
+                  try {
+                    DocumentSnapshot? splitDoc;
+                    if (msg.splitDocId != null && msg.splitDocId!.isNotEmpty) {
+                      final doc = await FirebaseFirestore.instance.collection('splits').doc(msg.splitDocId).get();
+                      if (doc.exists) splitDoc = doc;
                     }
-                    await FirestoreService.instance.deleteMessage(_chatId, msg.id);
+                    if (splitDoc == null && msg.splitName != null && msg.splitName!.isNotEmpty) {
+                      final snap = await FirebaseFirestore.instance
+                          .collection('splits')
+                          .where('createdBy', isEqualTo: widget.user.uid)
+                          .where('splitName', isEqualTo: msg.splitName)
+                          .limit(1)
+                          .get();
+                      if (snap.docs.isNotEmpty) splitDoc = snap.docs.first;
+                    }
+
+                    if (splitDoc != null) {
+                      await FirestoreService.instance.deleteSplitCascade(
+                        split: SplitModel.fromFirestore(splitDoc),
+                        creatorUid: widget.user.uid,
+                      );
+                    } else {
+                      final friendShare = msg.friendShare ?? msg.myShare ?? 0.0;
+                      if (friendShare > 0) {
+                        await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -friendShare);
+                      }
+                      await FirestoreService.instance.deleteMessage(_chatId, msg.id);
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() {
+                        _isBusy = false;
+                        _busyText = 'Processing…';
+                      });
+                    }
                   }
                 },
               ),
@@ -2272,27 +2316,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 isDark: isDark,
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  final existingPending = await FirebaseFirestore.instance
-                      .collection('chats')
-                      .doc(_chatId)
-                      .collection('messages')
-                      .where('type', isEqualTo: 'deleteRequest')
-                      .where('targetMsgId', isEqualTo: msg.id)
-                      .where('status', isEqualTo: 'pending')
-                      .limit(1)
-                      .get();
-                  if (existingPending.docs.isNotEmpty) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('A delete request is already pending for this split.')),
-                      );
-                    }
-                    return;
-                  }
+                  if (_isBusy) return;
                   setState(() {
-                    _splitDeleteTarget = msg;
-                    _showSplitDeleteReasonModal = true;
+                    _isBusy = true;
+                    _busyText = 'Checking…';
                   });
+                  try {
+                    final existingPending = await FirebaseFirestore.instance
+                        .collection('chats')
+                        .doc(_chatId)
+                        .collection('messages')
+                        .where('type', isEqualTo: 'deleteRequest')
+                        .where('targetMsgId', isEqualTo: msg.id)
+                        .where('status', isEqualTo: 'pending')
+                        .limit(1)
+                        .get();
+                    if (existingPending.docs.isNotEmpty) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('A delete request is already pending for this split.')),
+                        );
+                      }
+                      return;
+                    }
+                    if (mounted) {
+                      setState(() {
+                        _splitDeleteTarget = msg;
+                        _showSplitDeleteReasonModal = true;
+                      });
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() {
+                        _isBusy = false;
+                        _busyText = 'Processing…';
+                      });
+                    }
+                  }
                 },
               ),
             ],
@@ -2368,20 +2428,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 isDark: isDark,
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  final amt = msg.amount ?? 0.0;
-                  final reqReason = (msg.note ?? '').trim();
-                  final displayTitle = reqReason.isNotEmpty ? reqReason : 'Money Request';
-                  await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
-                  await FirestoreService.instance.deleteMessage(_chatId, msg.id);
-                  await FirestoreService.instance.addMessage(_chatId, {
-                    'type': 'requestDeleted',
-                    'senderUid': widget.user.uid,
-                    'senderName': widget.user.name,
-                    'splitName': reqReason,
-                    'amount': amt,
-                    'text': '${widget.user.name} deleted "$displayTitle" (₹${amt.toStringAsFixed(2)})',
-                    'createdAt': DateTime.now(),
+                  if (_isBusy) return;
+                  setState(() {
+                    _isBusy = true;
+                    _busyText = 'Cancelling request…';
                   });
+                  try {
+                    final amt = msg.amount ?? 0.0;
+                    final reqReason = (msg.note ?? '').trim();
+                    final displayTitle = reqReason.isNotEmpty ? reqReason : 'Money Request';
+                    await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
+                    await FirestoreService.instance.deleteMessage(_chatId, msg.id);
+                    await FirestoreService.instance.addMessage(_chatId, {
+                      'type': 'requestDeleted',
+                      'senderUid': widget.user.uid,
+                      'senderName': widget.user.name,
+                      'splitName': reqReason,
+                      'amount': amt,
+                      'text': '${widget.user.name} deleted "$displayTitle" (₹${amt.toStringAsFixed(2)})',
+                      'createdAt': DateTime.now(),
+                    });
+                  } finally {
+                    if (mounted) {
+                      setState(() {
+                        _isBusy = false;
+                        _busyText = 'Processing…';
+                      });
+                    }
+                  }
                 },
               )
             else
@@ -2390,27 +2464,43 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 isDark: isDark,
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  final existingPending = await FirebaseFirestore.instance
-                      .collection('chats')
-                      .doc(_chatId)
-                      .collection('messages')
-                      .where('type', isEqualTo: 'deleteRequest')
-                      .where('targetMsgId', isEqualTo: msg.id)
-                      .where('status', isEqualTo: 'pending')
-                      .limit(1)
-                      .get();
-                  if (existingPending.docs.isNotEmpty) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('A delete request is already pending for this request.')),
-                      );
-                    }
-                    return;
-                  }
+                  if (_isBusy) return;
                   setState(() {
-                    _splitDeleteTarget = msg;
-                    _showSplitDeleteReasonModal = true;
+                    _isBusy = true;
+                    _busyText = 'Checking…';
                   });
+                  try {
+                    final existingPending = await FirebaseFirestore.instance
+                        .collection('chats')
+                        .doc(_chatId)
+                        .collection('messages')
+                        .where('type', isEqualTo: 'deleteRequest')
+                        .where('targetMsgId', isEqualTo: msg.id)
+                        .where('status', isEqualTo: 'pending')
+                        .limit(1)
+                        .get();
+                    if (existingPending.docs.isNotEmpty) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('A delete request is already pending for this request.')),
+                        );
+                      }
+                      return;
+                    }
+                    if (mounted) {
+                      setState(() {
+                        _splitDeleteTarget = msg;
+                        _showSplitDeleteReasonModal = true;
+                      });
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() {
+                        _isBusy = false;
+                        _busyText = 'Processing…';
+                      });
+                    }
+                  }
                 },
               ),
             _buildSheetAction(
