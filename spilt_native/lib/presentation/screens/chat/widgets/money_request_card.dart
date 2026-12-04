@@ -95,36 +95,30 @@ class _MoneyRequestCardState extends State<MoneyRequestCard> {
               ),
               const SizedBox(height: 6),
 
-              // Large bold amount
+              // Reason on top (when present), then Amount below
+              if (note != null && note.trim().isNotEmpty) ...[
+                Text(
+                  note.trim(),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                    color: isDark ? Colors.white : AppColors.textLight,
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
+
+              // Bold amount
               Text(
                 Formatters.currency(amount),
                 style: TextStyle(
-                  fontSize: 26,
+                  fontSize: (note != null && note.trim().isNotEmpty) ? 22 : 26,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
                   color: isDark ? AppColors.textDark : AppColors.textLight,
                 ),
               ),
-
-              // Note in quotes
-              if (note != null && note.trim().isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.cardElevatedDark : AppColors.cardElevatedLight,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '"$note"',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontStyle: FontStyle.italic,
-                      color: isDark ? AppColors.textSubDark : AppColors.textSubLight,
-                    ),
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 4),
               // Subtitle

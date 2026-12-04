@@ -324,6 +324,9 @@ class FirestoreService {
       final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
       if (list.isEmpty) {
         _cachedFriends = [];
+        _cachedHomeFriends = [];
+        _cachedSplitFriends = [];
+        _saveFriendsToPrefs([]);
         return [];
       }
 
@@ -423,6 +426,9 @@ class FirestoreService {
       final list = snap.docs.map((doc) => FriendModel.fromFirestore(doc)).toList();
       if (list.isEmpty) {
         _cachedFriends = [];
+        _cachedHomeFriends = [];
+        _cachedSplitFriends = [];
+        _saveFriendsToPrefs([]);
         return [];
       }
 
@@ -916,14 +922,18 @@ class FirestoreService {
 
   /// Add message to chat
   Future<DocumentReference> addMessage(String cid, Map<String, dynamic> data) async {
+    final payload = <String, dynamic>{
+      'createdAt': FieldValue.serverTimestamp(),
+      ...data,
+    };
     final ref = await _db
         .collection('chats')
         .doc(cid)
         .collection('messages')
-        .add(data);
+        .add(payload);
 
     // Asynchronously dispatch FCM push notification to recipient
-    _sendNotificationForMessage(cid, data, ref.id);
+    _sendNotificationForMessage(cid, payload, ref.id);
 
     return ref;
   }
@@ -1135,6 +1145,18 @@ class FirestoreService {
       for (final doc in snapByName.docs) {
         await doc.reference.delete();
       }
+
+      // 2b. Leave a clear audit message in chat so participants see what split & amount were reversed
+      final creatorLabel = split.createdByName.isNotEmpty ? split.createdByName : 'Creator';
+      await addMessage(cid, {
+        'type': 'splitDeleted',
+        'senderUid': creatorUid,
+        'senderName': creatorLabel,
+        'splitName': split.splitName,
+        'amount': friendShare,
+        'text': '$creatorLabel deleted "${split.splitName}" (₹${friendShare.toStringAsFixed(2)} reversed)',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     }
 
     // 3. Delete the split document itself

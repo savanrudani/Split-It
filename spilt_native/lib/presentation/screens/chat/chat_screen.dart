@@ -32,6 +32,7 @@ import 'widgets/payment_request_card.dart';
 import 'widgets/pending_payment_card.dart';
 import 'widgets/request_status_card.dart';
 import 'widgets/split_card.dart';
+import 'widgets/split_deleted_card.dart';
 
 class _ChatItem {
   final String? dateLabel;
@@ -94,9 +95,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _requestAmountController = TextEditingController();
   final _requestNoteController = TextEditingController();
   final _requestAmountFocusNode = FocusNode();
+  final _requestReasonFocusNode = FocusNode();
   bool _showRequestModal = false;
   String _requestMoneyError = '';
   final _requestShakeKey = GlobalKey<ShakeWidgetState>();
+  final _requestReasonShakeKey = GlobalKey<ShakeWidgetState>();
 
   // Cash Settle Modal
   final _cashAmountController = TextEditingController();
@@ -190,6 +193,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _requestAmountController.dispose();
     _requestNoteController.dispose();
     _requestAmountFocusNode.dispose();
+    _requestReasonFocusNode.dispose();
     _cashAmountController.dispose();
     _partialPayController.dispose();
     _deleteReasonController.dispose();
@@ -391,6 +395,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _handleSendMoneyRequest() async {
     final amt = double.tryParse(_requestAmountController.text.trim()) ?? 0.0;
     if (_isBusy) return;
+    final note = _requestNoteController.text.trim();
+    if (note.isEmpty) {
+      setState(() => _requestMoneyError = 'Please enter a reason');
+      _requestReasonShakeKey.currentState?.shake();
+      HapticFeedback.vibrate();
+      return;
+    }
     if (amt <= 0) {
       setState(() => _requestMoneyError = 'Please enter a valid amount');
       _requestShakeKey.currentState?.shake();
@@ -403,9 +414,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       HapticFeedback.vibrate();
       return;
     }
-    final note = _requestNoteController.text.trim();
 
     _requestAmountFocusNode.unfocus();
+    _requestReasonFocusNode.unfocus();
     setState(() {
       _showRequestModal = false;
       _requestMoneyError = '';
@@ -746,6 +757,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               }
               if (_showRequestModal) {
                 _requestAmountFocusNode.unfocus();
+    _requestReasonFocusNode.unfocus();
                 setState(() => _showRequestModal = false);
                 return;
               }
@@ -984,6 +996,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   onLongPress: () => _showMessageDeleteSheet(msg),
                                 );
 
+                              case 'splitDeleted':
+                              case 'requestDeleted':
+                                return SplitDeletedCard(
+                                  message: msg,
+                                  isMe: isMe,
+                                  timeStr: timeStr,
+                                  status: status,
+                                  onLongPress: () => _showMessageDeleteSheet(msg),
+                                );
+
                               case 'paymentRewound':
                                 return _buildPaymentRewoundCard(msg, isMe, timeStr, status);
 
@@ -1044,7 +1066,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           });
                           WidgetsBinding.instance.addPostFrameCallback((_) {
                             if (mounted && _showRequestModal) {
-                              _requestAmountFocusNode.requestFocus();
+                              _requestReasonFocusNode.requestFocus();
                             }
                           });
                         },
@@ -1121,14 +1143,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     setState(() => _isBusy = true);
                     try {
                       if (_deleteScope == 'all') {
-                        if (_deleteTarget!.type == 'moneyRequest' && _deleteTarget!.senderUid == widget.user.uid) {
+                        final deletedTarget = _deleteTarget!;
+                        if (deletedTarget.type == 'moneyRequest' && deletedTarget.senderUid == widget.user.uid) {
+                          final amt = deletedTarget.amount ?? 0.0;
                           await FirestoreService.instance.updateLedgerAfterSplit(
                             widget.user.uid,
                             widget.friend.uid,
-                            -(_deleteTarget!.amount ?? 0.0),
+                            -amt,
                           );
+                          final reqReason = (deletedTarget.note ?? '').trim();
+                          final displayTitle = reqReason.isNotEmpty ? reqReason : 'Money Request';
+                          await FirestoreService.instance.deleteMessage(_chatId, deletedTarget.id);
+                          await FirestoreService.instance.addMessage(_chatId, {
+                            'type': 'requestDeleted',
+                            'senderUid': widget.user.uid,
+                            'senderName': widget.user.name,
+                            'splitName': reqReason,
+                            'amount': amt,
+                            'text': '${widget.user.name} deleted "$displayTitle" (₹${amt.toStringAsFixed(2)})',
+                            'createdAt': DateTime.now(),
+                          });
+                        } else {
+                          await FirestoreService.instance.deleteMessage(_chatId, deletedTarget.id);
                         }
-                        await FirestoreService.instance.deleteMessage(_chatId, _deleteTarget!.id);
                       } else {
                         await FirestoreService.instance.deleteMessageForMe(_chatId, _deleteTarget!.id, widget.user.uid);
                       }
@@ -2057,7 +2094,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 });
               },
             ),
-            if (msg.senderUid == widget.user.uid && !isPayment)
+            if (msg.senderUid == widget.user.uid &&
+                !isPayment &&
+                msg.type != 'splitDeleted' &&
+                msg.type != 'requestDeleted')
               _buildSheetAction(
                 label: 'Delete for everyone',
                 isDanger: true,
@@ -2329,8 +2369,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 onTap: () async {
                   Navigator.of(ctx).pop();
                   final amt = msg.amount ?? 0.0;
+                  final reqReason = (msg.note ?? '').trim();
+                  final displayTitle = reqReason.isNotEmpty ? reqReason : 'Money Request';
                   await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
                   await FirestoreService.instance.deleteMessage(_chatId, msg.id);
+                  await FirestoreService.instance.addMessage(_chatId, {
+                    'type': 'requestDeleted',
+                    'senderUid': widget.user.uid,
+                    'senderName': widget.user.name,
+                    'splitName': reqReason,
+                    'amount': amt,
+                    'text': '${widget.user.name} deleted "$displayTitle" (₹${amt.toStringAsFixed(2)})',
+                    'createdAt': DateTime.now(),
+                  });
                 },
               )
             else
@@ -2455,15 +2506,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           await FirestoreService.instance.deleteMessage(_chatId, targetId);
         }
       } else if (targetType == 'moneyRequest') {
-        if (targetMsg != null) {
-          final amt = targetMsg.amount ?? 0.0;
-          if (amt > 0) {
-            await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
-          }
+        final amt = targetMsg?.amount ?? 0.0;
+        final reqReason = (targetMsg?.note ?? '').trim();
+        final displayTitle = reqReason.isNotEmpty ? reqReason : 'Money Request';
+        if (targetMsg != null && amt > 0) {
+          await FirestoreService.instance.updateLedgerAfterSplit(widget.user.uid, widget.friend.uid, -amt);
         }
         if (targetId.isNotEmpty) {
           await FirestoreService.instance.deleteMessage(_chatId, targetId);
         }
+        await FirestoreService.instance.addMessage(_chatId, {
+          'type': 'requestDeleted',
+          'senderUid': widget.user.uid,
+          'senderName': widget.user.name,
+          'splitName': reqReason,
+          'amount': amt,
+          'text': '${widget.user.name} deleted "$displayTitle" (₹${amt.toStringAsFixed(2)})',
+          'createdAt': DateTime.now(),
+        });
       }
 
       await FirestoreService.instance.addMessage(_chatId, {
@@ -2516,6 +2576,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return GestureDetector(
       onTap: () {
         _requestAmountFocusNode.unfocus();
+    _requestReasonFocusNode.unfocus();
         setState(() {
           _showRequestModal = false;
           _requestMoneyError = '';
@@ -2550,12 +2611,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 14),
                   ShakeWidget(
+                    key: _requestReasonShakeKey,
+                    child: TextField(
+                      controller: _requestNoteController,
+                      focusNode: _requestReasonFocusNode,
+                      textCapitalization: TextCapitalization.sentences,
+                      autofocus: true,
+                      style: TextStyle(color: isDark ? Colors.white : Colors.black),
+                      decoration: InputDecoration(
+                        hintText: 'Reason',
+                        hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ShakeWidget(
                     key: _requestShakeKey,
                     child: TextField(
                       controller: _requestAmountController,
                       focusNode: _requestAmountFocusNode,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      autofocus: true,
                       style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600),
                       decoration: InputDecoration(
                         prefixText: '₹ ',
@@ -2590,29 +2679,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _requestNoteController,
-                    style: TextStyle(color: isDark ? Colors.white : Colors.black),
-                    decoration: InputDecoration(
-                      hintText: 'Note (optional)',
-                      hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF888888)),
-                      filled: true,
-                      fillColor: isDark ? const Color(0xFF1E1E24) : const Color(0xFFF7F8FC),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: isDark ? const BorderSide(color: AppColors.borderDark) : BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: isDark ? Colors.white : Colors.black, width: 1.5),
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -2620,6 +2686,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         child: OutlinedButton(
                           onPressed: () {
                             _requestAmountFocusNode.unfocus();
+    _requestReasonFocusNode.unfocus();
                             setState(() {
                               _showRequestModal = false;
                               _requestMoneyError = '';
@@ -2903,6 +2970,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 }
 
                                 final isMoneyReq = _splitDeleteTarget!.type == 'moneyRequest';
+                                final moneyReqReason = (_splitDeleteTarget!.note ?? '').trim();
                                 await FirestoreService.instance.addMessage(_chatId, {
                                   'type': 'deleteRequest',
                                   'senderUid': widget.user.uid,
@@ -2910,7 +2978,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   'targetMsgId': targetId,
                                   'targetType': isMoneyReq ? 'moneyRequest' : 'split',
                                   'targetLabel': isMoneyReq
-                                      ? '₹${(_splitDeleteTarget!.amount ?? 0).toStringAsFixed(2)} request'
+                                      ? (moneyReqReason.isNotEmpty ? moneyReqReason : 'Money Request')
                                       : (_splitDeleteTarget!.splitName ?? 'split'),
                                   if (_splitDeleteTarget!.splitDocId != null)
                                     'splitDocId': _splitDeleteTarget!.splitDocId,

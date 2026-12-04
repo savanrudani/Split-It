@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/avatar_utils.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../../data/models/friend_model.dart';
 import '../../../../data/models/message_model.dart';
 import '../../../../data/models/user_model.dart';
@@ -157,7 +158,7 @@ class _SplitCardState extends State<SplitCard> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('🧾', style: TextStyle(fontSize: 16)),
+                  const AppSvgIcon('receipt', size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
