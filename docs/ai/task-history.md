@@ -6,6 +6,30 @@ This document maintains a chronological audit trail of completed tasks, bug fixe
 
 ## Task Audit Log
 
+### Task ID: `TASK-20261204-02`
+* **Date**: 2026-12-04
+* **User Requirement**:
+  - Fix stale `SETTLED ₹0.00` balance when opening a chat directly from a cold-start push notification.
+  - Add a visible `SplitLogoLoader` processing overlay and double-tap prevention across all financial and deletion actions in Chat (`Delete Split`, `Cancel Request`, `Cash Settle`, etc.).
+* **Root Causes & Design**:
+  - Single-friend `ledgerStream` shared the singleton `_activeLedgerStream` / `_activeLedgerKey` with `HomeScreen` and suppressed emission when `_cachedLedger[fid]` matched the snapshot, leaving `ChatScreen`'s `StreamBuilder` with `null` data and falling back to `widget.initialBalance ?? 0.0`.
+  - `Delete Split`, `Cancel Request`, and `Cash Settle` lacked `_isBusy` guards, and `ChatScreen` did not mount `ProcessingOverlay`.
+* **Implementation Details**:
+  - Returned a dedicated single-friend Firestore snapshot stream in `FirestoreService.ledgerStream` when `friendUids.length == 1` and seeded `ChatScreen`'s `StreamBuilder` with `initialData` from `widget.initialBalance ?? cachedLedger`.
+  - Upgraded `ProcessingOverlay` to render the Light/Dark-themed Z-axis `SplitLogoLoader` with an `AbsorbPointer` touch blocker, mounted it in `ChatScreen`, and guarded all financial/deletion actions with `_isBusy` while keeping plain text messaging lightweight via `_isSendingText`.
+* **Behavior Before**:
+  - Notification-opened chats flashed `SETTLED ₹0.00` until navigating back to Home; deleting splits/requests or settling cash had no loader or double-tap lock.
+* **Behavior After**:
+  - Notification-opened chats show the live balance immediately; all financial/delete actions display the `SplitLogoLoader` overlay and block double-taps.
+* **Tests Performed**:
+  - Static analysis: `flutter analyze` returned `No issues found!`.
+  - Release build: `flutter build apk --release --target-platform android-arm64` succeeded (`28.5MB`).
+  - Physical device verification: Installed and verified on OnePlus 12R (`a12e2aa9`). Confirmed by user.
+* **Related Commit**: `639b687`
+* **Remaining Limitations**: None.
+
+---
+
 ### Task ID: `TASK-20261204-01`
 * **Date**: 2026-12-04
 * **User Requirement**:
